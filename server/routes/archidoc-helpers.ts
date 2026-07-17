@@ -60,9 +60,24 @@ export async function archidocJsonPost<T = unknown>(
   context: string,
   timeout?: number
 ): Promise<ArchidocHttpResult<T>> {
+  // ARCHIDOC now enforces authentication on all intake endpoints (security
+  // hardening on their side, ~2026-07-16). Every archidocJsonPost call targets
+  // the ARCHIDOC API, so the Bearer key is attached centrally here — matching
+  // the pattern already used by the dqe/snags/uploads/contractors routers.
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    console.error(
+      `[${context}] Server misconfigured: OUVRO_API_KEY is not set — refusing to forward unauthenticated request to ARCHIDOC`
+    );
+    return { error: "Server misconfigured: missing ARCHIDOC credentials", status: 500 };
+  }
+
   const response = await archidocFetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(body),
     timeout,
   });
