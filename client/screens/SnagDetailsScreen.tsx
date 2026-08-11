@@ -127,7 +127,7 @@ export default function SnagDetailsScreen() {
   if (!mode) {
     return (
       <ThemedView style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.emptyContainer}>
           <ThemedText>No active capture mode</ThemedText>
         </View>
@@ -138,7 +138,7 @@ export default function SnagDetailsScreen() {
   if (!mediaItems || mediaItems.length === 0) {
     return (
       <ThemedView style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.emptyContainer}>
           <ThemedText>No media captured</ThemedText>
         </View>
@@ -210,7 +210,7 @@ export default function SnagDetailsScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} />
+      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
       <KeyboardAwareScrollViewCompat
         bottomOffset={Spacing.xl}
         contentContainerStyle={[

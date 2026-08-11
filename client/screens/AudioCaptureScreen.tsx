@@ -62,7 +62,7 @@ export default function AudioCaptureScreen() {
   if (permissionStatus === "loading") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>
@@ -73,7 +73,7 @@ export default function AudioCaptureScreen() {
   if (permissionStatus === "denied") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.permissionContainer}>
           <Feather name="mic-off" size={64} color={theme.textTertiary} />
           <ThemedText style={styles.permissionText}>
@@ -95,7 +95,7 @@ export default function AudioCaptureScreen() {
 
   return (
     <View style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} />
+      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
       <ScrollView
         contentContainerStyle={[
           styles.content,

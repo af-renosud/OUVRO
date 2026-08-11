@@ -6,6 +6,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { CrossPlatformImage } from "@/components/CrossPlatformImage";
+import { LogoVoiceTrigger } from "@/components/LogoVoiceTrigger";
 import { Spacing, BrandColors, BorderRadius } from "@/constants/theme";
 import { ThemedText } from "@/components/ThemedText";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -58,7 +59,7 @@ export default function CaptureModalScreen() {
     return project;
   };
 
-  const handleButtonPress = (type: "photo" | "video" | "audio" | "action" | "dqe" | "voice") => {
+  const handleButtonPress = (type: "photo" | "video" | "audio" | "action" | "dqe") => {
     const project = getProject();
     if (!project) return;
 
@@ -77,9 +78,6 @@ export default function CaptureModalScreen() {
         break;
       case "dqe":
         navigation.navigate("DQECapture", { projectId: project.id, projectName: project.name });
-        break;
-      case "voice":
-        navigation.navigate("VoiceCommand", { projectId: project.id, projectName: project.name });
         break;
     }
   };
@@ -105,10 +103,9 @@ export default function CaptureModalScreen() {
               contentFit="contain"
             />
           </Pressable>
-          <CrossPlatformImage
-            source={require("../../assets/images/ouvro-logo.png")}
-            style={styles.logo}
-            contentFit="contain"
+          <LogoVoiceTrigger
+            projectId={(isLocked && lockedProject ? lockedProject : selectedProject || projects[0])?.id}
+            projectName={(isLocked && lockedProject ? lockedProject : selectedProject || projects[0])?.name}
           />
           <View style={styles.backButton} />
         </View>
@@ -262,18 +259,6 @@ export default function CaptureModalScreen() {
               </Pressable>
             </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.captureCardWrapper,
-                pressed ? styles.pressed : null,
-              ]}
-              onPress={() => handleButtonPress("voice")}
-            >
-              <View style={[styles.iconCircle, { width: buttonSize, height: buttonSize }]}>
-                <Feather name="message-circle" size={buttonSize * 0.38} color={BrandColors.accent} />
-              </View>
-              <ThemedText style={styles.captureLabel}>Commande vocale</ThemedText>
-            </Pressable>
           </View>
         </View>
       </View>
@@ -349,10 +334,6 @@ const styles = StyleSheet.create({
   backButtonImage: {
     width: 28,
     height: 28,
-  },
-  logo: {
-    width: 180,
-    height: 56,
   },
   content: {
     flex: 1,

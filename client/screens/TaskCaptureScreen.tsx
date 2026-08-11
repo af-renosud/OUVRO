@@ -218,7 +218,7 @@ export default function TaskCaptureScreen() {
   if (permissionStatus === "loading") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.centeredContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>
@@ -229,7 +229,7 @@ export default function TaskCaptureScreen() {
   if (permissionStatus === "denied") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.centeredContainer}>
           <Feather name="mic-off" size={64} color={theme.textTertiary} />
           <ThemedText style={styles.permissionText}>Microphone Access Required</ThemedText>
@@ -250,7 +250,7 @@ export default function TaskCaptureScreen() {
   if (step === "transcribing") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <View style={styles.centeredContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
           <ThemedText style={styles.transcribingTitle}>Transcribing your task...</ThemedText>
@@ -277,7 +277,7 @@ export default function TaskCaptureScreen() {
   if (step === "review") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} />
+        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
         <KeyboardAwareScrollViewCompat
           contentContainerStyle={[
             styles.reviewContent,
@@ -443,7 +443,7 @@ export default function TaskCaptureScreen() {
 
   return (
     <View style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} />
+      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
       <ScrollView
         contentContainerStyle={[
           styles.recordContent,

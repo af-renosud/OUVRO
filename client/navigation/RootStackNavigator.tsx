@@ -25,6 +25,7 @@ import SiteRemindersScreen from "@/screens/SiteRemindersScreen";
 import VoiceCommandScreen from "@/screens/VoiceCommandScreen";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { HeaderTitle } from "@/components/HeaderTitle";
 import type { FileCategory, ProjectFile, ProjectLink, DQEItem, DQEQualityTier } from "@/lib/archidoc-api";
 
 export type ShareObservation = {
@@ -97,7 +98,22 @@ export default function RootStackNavigator() {
   const screenOptions = useScreenOptions();
 
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator
+      screenOptions={({ route }) => {
+        // Route project context flows into the header logo's voice-command
+        // trigger so screens like ProjectDetail/Plans/Docs never fall back
+        // to the locked project (which may differ from the opened one).
+        const params = route.params as
+          | { projectId?: string; projectName?: string }
+          | undefined;
+        return {
+          ...screenOptions,
+          headerTitle: () => (
+            <HeaderTitle projectId={params?.projectId} projectName={params?.projectName} />
+          ),
+        };
+      }}
+    >
       <Stack.Screen
         name="Main"
         component={MainTabNavigator}
@@ -160,7 +176,6 @@ export default function RootStackNavigator() {
       <Stack.Screen
         name="ProjectAssetHub"
         component={ProjectAssetHubScreen}
-        options={{ headerTitle: "" }}
       />
       <Stack.Screen
         name="ShareModal"
@@ -180,37 +195,30 @@ export default function RootStackNavigator() {
       <Stack.Screen
         name="ProjectFiles"
         component={ProjectFilesScreen}
-        options={{ headerTitle: "Project Files" }}
       />
       <Stack.Screen
         name="DQEBrowser"
         component={DQEBrowserScreen}
-        options={{ headerTitle: "DQE" }}
       />
       <Stack.Screen
         name="SiteReminders"
         component={SiteRemindersScreen}
-        options={{ headerTitle: "Points à vérifier" }}
       />
       <Stack.Screen
         name="ProjectLinks"
         component={ProjectLinksScreen}
-        options={{ headerTitle: "Liens Projet" }}
       />
       <Stack.Screen
         name="PlansScreen"
         component={PlansScreen}
-        options={{ headerTitle: "Plans & Dessins" }}
       />
       <Stack.Screen
         name="DocsScreen"
         component={DocsScreen}
-        options={{ headerTitle: "Documents" }}
       />
       <Stack.Screen
         name="FichesScreen"
         component={FichesScreen}
-        options={{ headerTitle: "Fiches Techniques" }}
       />
     </Stack.Navigator>
   );
