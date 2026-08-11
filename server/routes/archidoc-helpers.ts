@@ -54,6 +54,24 @@ export function requireArchidocUrl(req: Request, res: Response, next: NextFuncti
 
 export type ArchidocHttpResult<T> = { data: T } | { error: string; status: number };
 
+/**
+ * Builds the standard headers for any request to ARCHIDOC, including the
+ * mandatory Bearer key (their intake endpoints reject unauthenticated
+ * requests). Returns null when OUVRO_API_KEY is missing — callers must fail
+ * closed instead of forwarding an unauthenticated request (ARCHIDOC would
+ * 401 it anyway).
+ */
+export function archidocAuthHeaders(context: string): Record<string, string> | null {
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (!apiKey) {
+    console.error(
+      `[${context}] Server misconfigured: OUVRO_API_KEY is not set — refusing to forward unauthenticated request to ARCHIDOC`
+    );
+    return null;
+  }
+  return { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
+}
+
 export async function archidocJsonPost<T = unknown>(
   url: string,
   body: object,

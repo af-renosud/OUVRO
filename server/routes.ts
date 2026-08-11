@@ -8,6 +8,8 @@ import { snagsRouter } from "./routes/snags";
 import { siteRemindersRouter } from "./routes/site-reminders";
 import { contractorsRouter } from "./routes/contractors";
 import { uploadsRouter } from "./routes/uploads";
+import { voiceRouter } from "./routes/voice";
+import { notesRouter } from "./routes/notes";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", (_req, res) => {
@@ -22,6 +24,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", siteRemindersRouter);
   app.use("/api", uploadsRouter);
   app.use("/api", contractorsRouter);
+  app.use("/api", voiceRouter);
+  app.use("/api", notesRouter);
 
   const httpServer = createServer(app);
   return httpServer;

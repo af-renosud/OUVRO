@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -20,6 +20,8 @@ import { CaptureModeLockProvider } from "@/hooks/useCaptureModeLock";
 import { DQESyncProvider } from "@/hooks/useDQESync";
 import { SnagSyncProvider } from "@/hooks/useSnagSync";
 import { SiteRemindersProvider } from "@/hooks/useSiteReminders";
+import { offlineNoteService } from "@/lib/offline-notes";
+import { offlineVoiceCommandService } from "@/lib/offline-voice-commands";
 
 const defaultHandler = (ErrorUtils as any).getGlobalHandler?.();
 (ErrorUtils as any).setGlobalHandler?.((error: Error, isFatal?: boolean) => {
@@ -31,6 +33,17 @@ const defaultHandler = (ErrorUtils as any).getGlobalHandler?.();
 
 export default function App() {
   const [navReady, setNavReady] = useState(false);
+
+  // App-level init so queued "Notes du projet" keep their NetInfo listener
+  // and retry timer for the whole session — a waiting note must sync
+  // automatically once ARCHIDOC activates its endpoint, even if the voice
+  // or queue screens are never reopened.
+  useEffect(() => {
+    offlineNoteService.initialize();
+    // Voice commands recorded offline are surfaced in the sync queue too,
+    // so their store must load at startup — not only on the voice screen.
+    offlineVoiceCommandService.initialize();
+  }, []);
 
   return (
     <ErrorBoundary>

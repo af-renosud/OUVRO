@@ -58,7 +58,7 @@ export default function CaptureModalScreen() {
     return project;
   };
 
-  const handleButtonPress = (type: "photo" | "video" | "audio" | "action" | "dqe") => {
+  const handleButtonPress = (type: "photo" | "video" | "audio" | "action" | "dqe" | "voice") => {
     const project = getProject();
     if (!project) return;
 
@@ -77,6 +77,9 @@ export default function CaptureModalScreen() {
         break;
       case "dqe":
         navigation.navigate("DQECapture", { projectId: project.id, projectName: project.name });
+        break;
+      case "voice":
+        navigation.navigate("VoiceCommand", { projectId: project.id, projectName: project.name });
         break;
     }
   };
@@ -258,6 +261,19 @@ export default function CaptureModalScreen() {
                 <ThemedText style={styles.captureLabel}>Action</ThemedText>
               </Pressable>
             </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.captureCardWrapper,
+                pressed ? styles.pressed : null,
+              ]}
+              onPress={() => handleButtonPress("voice")}
+            >
+              <View style={[styles.iconCircle, { width: buttonSize, height: buttonSize }]}>
+                <Feather name="message-circle" size={buttonSize * 0.38} color={BrandColors.accent} />
+              </View>
+              <ThemedText style={styles.captureLabel}>Commande vocale</ThemedText>
+            </Pressable>
           </View>
         </View>
       </View>

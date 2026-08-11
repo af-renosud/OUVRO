@@ -22,6 +22,7 @@ import DQECaptureScreen from "@/screens/DQECaptureScreen";
 import DQECaptureReviewScreen from "@/screens/DQECaptureReviewScreen";
 import SnagDetailsScreen from "@/screens/SnagDetailsScreen";
 import SiteRemindersScreen from "@/screens/SiteRemindersScreen";
+import VoiceCommandScreen from "@/screens/VoiceCommandScreen";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import type { FileCategory, ProjectFile, ProjectLink, DQEItem, DQEQualityTier } from "@/lib/archidoc-api";
@@ -46,6 +47,7 @@ export type RootStackParamList = {
   VideoCapture: { projectId: string; projectName?: string };
   AudioCapture: { projectId: string; projectName?: string };
   TaskCapture: { projectId: string; projectName: string };
+  VoiceCommand: { projectId: string; projectName: string; autoProcessCommandId?: string };
   DQECapture: { projectId: string; projectName: string };
   DQECaptureReview: {
     projectId: string;
@@ -124,6 +126,11 @@ export default function RootStackNavigator() {
       <Stack.Screen
         name="TaskCapture"
         component={TaskCaptureScreen}
+        options={{ presentation: "fullScreenModal", headerShown: false }}
+      />
+      <Stack.Screen
+        name="VoiceCommand"
+        component={VoiceCommandScreen}
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen

@@ -1,194 +1,20 @@
-var __defProp = Object.defineProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-
 // server/index.ts
 import express from "express";
 
 // server/routes.ts
 import { createServer } from "node:http";
 
-// server/replit_integrations/chat/routes.ts
+// server/routes/ai.ts
+import { Router } from "express";
+
+// server/ai-client.ts
 import { GoogleGenAI } from "@google/genai";
-
-// server/db.ts
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
-
-// shared/schema.ts
-var schema_exports = {};
-__export(schema_exports, {
-  conversations: () => conversations,
-  insertConversationSchema: () => insertConversationSchema,
-  insertMessageSchema: () => insertMessageSchema,
-  insertObservationMediaSchema: () => insertObservationMediaSchema,
-  insertObservationSchema: () => insertObservationSchema,
-  insertProjectFileSchema: () => insertProjectFileSchema,
-  insertProjectSchema: () => insertProjectSchema,
-  insertUserSchema: () => insertUserSchema,
-  messages: () => messages,
-  observationMedia: () => observationMedia,
-  observationMediaRelations: () => observationMediaRelations,
-  observations: () => observations,
-  observationsRelations: () => observationsRelations,
-  projectFiles: () => projectFiles,
-  projectFilesRelations: () => projectFilesRelations,
-  projects: () => projects,
-  projectsRelations: () => projectsRelations,
-  users: () => users
-});
-import { sql as sql2, relations } from "drizzle-orm";
-import { pgTable as pgTable2, text as text2, varchar, serial as serial2, integer as integer2, timestamp as timestamp2, boolean } from "drizzle-orm/pg-core";
-import { createInsertSchema as createInsertSchema2 } from "drizzle-zod";
-
-// shared/models/chat.ts
-import { pgTable, serial, integer, text, timestamp } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { sql } from "drizzle-orm";
-var conversations = pgTable("conversations", {
-  id: serial("id").primaryKey(),
-  title: text("title").notNull(),
-  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull()
-});
-var messages = pgTable("messages", {
-  id: serial("id").primaryKey(),
-  conversationId: integer("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
-  role: text("role").notNull(),
-  content: text("content").notNull(),
-  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull()
-});
-var insertConversationSchema = createInsertSchema(conversations).omit({
-  id: true,
-  createdAt: true
-});
-var insertMessageSchema = createInsertSchema(messages).omit({
-  id: true,
-  createdAt: true
-});
-
-// shared/schema.ts
-var users = pgTable2("users", {
-  id: varchar("id").primaryKey().default(sql2`gen_random_uuid()`),
-  username: text2("username").notNull().unique(),
-  password: text2("password").notNull()
-});
-var insertUserSchema = createInsertSchema2(users).pick({
-  username: true,
-  password: true
-});
-var projects = pgTable2("projects", {
-  id: serial2("id").primaryKey(),
-  name: text2("name").notNull(),
-  location: text2("location"),
-  status: text2("status").default("active"),
-  thumbnailUrl: text2("thumbnail_url"),
-  createdAt: timestamp2("created_at").default(sql2`CURRENT_TIMESTAMP`).notNull(),
-  updatedAt: timestamp2("updated_at").default(sql2`CURRENT_TIMESTAMP`).notNull()
-});
-var projectsRelations = relations(projects, ({ many }) => ({
-  observations: many(observations),
-  projectFiles: many(projectFiles)
-}));
-var observations = pgTable2("observations", {
-  id: serial2("id").primaryKey(),
-  projectId: integer2("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  title: text2("title").notNull(),
-  description: text2("description"),
-  transcription: text2("transcription"),
-  translatedText: text2("translated_text"),
-  syncStatus: text2("sync_status").default("pending"),
-  archidocProjectId: text2("archidoc_project_id"),
-  projectName: text2("project_name"),
-  contractorName: text2("contractor_name"),
-  contractorEmail: text2("contractor_email"),
-  createdAt: timestamp2("created_at").default(sql2`CURRENT_TIMESTAMP`).notNull(),
-  syncedAt: timestamp2("synced_at")
-});
-var observationsRelations = relations(observations, ({ one, many }) => ({
-  project: one(projects, {
-    fields: [observations.projectId],
-    references: [projects.id]
-  }),
-  media: many(observationMedia)
-}));
-var observationMedia = pgTable2("observation_media", {
-  id: serial2("id").primaryKey(),
-  observationId: integer2("observation_id").notNull().references(() => observations.id, { onDelete: "cascade" }),
-  type: text2("type").notNull(),
-  localUri: text2("local_uri"),
-  remoteUrl: text2("remote_url"),
-  thumbnailUri: text2("thumbnail_uri"),
-  duration: integer2("duration"),
-  createdAt: timestamp2("created_at").default(sql2`CURRENT_TIMESTAMP`).notNull()
-});
-var observationMediaRelations = relations(observationMedia, ({ one }) => ({
-  observation: one(observations, {
-    fields: [observationMedia.observationId],
-    references: [observations.id]
-  })
-}));
-var projectFiles = pgTable2("project_files", {
-  id: serial2("id").primaryKey(),
-  projectId: integer2("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  name: text2("name").notNull(),
-  type: text2("type").notNull(),
-  remoteUrl: text2("remote_url"),
-  localUri: text2("local_uri"),
-  fileSize: integer2("file_size"),
-  isDownloaded: boolean("is_downloaded").default(false),
-  createdAt: timestamp2("created_at").default(sql2`CURRENT_TIMESTAMP`).notNull()
-});
-var projectFilesRelations = relations(projectFiles, ({ one }) => ({
-  project: one(projects, {
-    fields: [projectFiles.projectId],
-    references: [projects.id]
-  })
-}));
-var insertProjectSchema = createInsertSchema2(projects).omit({ id: true, createdAt: true, updatedAt: true });
-var insertObservationSchema = createInsertSchema2(observations).omit({ id: true, createdAt: true, syncedAt: true });
-var insertObservationMediaSchema = createInsertSchema2(observationMedia).omit({ id: true, createdAt: true });
-var insertProjectFileSchema = createInsertSchema2(projectFiles).omit({ id: true, createdAt: true });
-
-// server/db.ts
-var { Pool } = pg;
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?"
-  );
+if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+  console.warn("[AI Client] WARNING: AI_INTEGRATIONS_GEMINI_API_KEY is not set");
 }
-var pool = new Pool({ connectionString: process.env.DATABASE_URL });
-var db = drizzle(pool, { schema: schema_exports });
-
-// server/replit_integrations/chat/storage.ts
-import { eq, desc } from "drizzle-orm";
-var chatStorage = {
-  async getConversation(id) {
-    const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
-    return conversation;
-  },
-  async getAllConversations() {
-    return db.select().from(conversations).orderBy(desc(conversations.createdAt));
-  },
-  async createConversation(title) {
-    const [conversation] = await db.insert(conversations).values({ title }).returning();
-    return conversation;
-  },
-  async deleteConversation(id) {
-    await db.delete(messages).where(eq(messages.conversationId, id));
-    await db.delete(conversations).where(eq(conversations.id, id));
-  },
-  async getMessagesByConversation(conversationId) {
-    return db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(messages.createdAt);
-  },
-  async createMessage(conversationId, role, content) {
-    const [message] = await db.insert(messages).values({ conversationId, role, content }).returning();
-    return message;
-  }
-};
-
-// server/replit_integrations/chat/routes.ts
+if (!process.env.GEMINI_DIRECT_API_KEY) {
+  console.warn("[AI Client] WARNING: GEMINI_DIRECT_API_KEY is not set \u2014 Files API uploads will fail");
+}
 var ai = new GoogleGenAI({
   apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
   httpOptions: {
@@ -196,471 +22,37 @@ var ai = new GoogleGenAI({
     baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL
   }
 });
-function registerChatRoutes(app2) {
-  app2.get("/api/conversations", async (req, res) => {
-    try {
-      const conversations2 = await chatStorage.getAllConversations();
-      res.json(conversations2);
-    } catch (error) {
-      console.error("Error fetching conversations:", error);
-      res.status(500).json({ error: "Failed to fetch conversations" });
-    }
-  });
-  app2.get("/api/conversations/:id", async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      const conversation = await chatStorage.getConversation(id);
-      if (!conversation) {
-        return res.status(404).json({ error: "Conversation not found" });
-      }
-      const messages2 = await chatStorage.getMessagesByConversation(id);
-      res.json({ ...conversation, messages: messages2 });
-    } catch (error) {
-      console.error("Error fetching conversation:", error);
-      res.status(500).json({ error: "Failed to fetch conversation" });
-    }
-  });
-  app2.post("/api/conversations", async (req, res) => {
-    try {
-      const { title } = req.body;
-      const conversation = await chatStorage.createConversation(title || "New Chat");
-      res.status(201).json(conversation);
-    } catch (error) {
-      console.error("Error creating conversation:", error);
-      res.status(500).json({ error: "Failed to create conversation" });
-    }
-  });
-  app2.delete("/api/conversations/:id", async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      await chatStorage.deleteConversation(id);
-      res.status(204).send();
-    } catch (error) {
-      console.error("Error deleting conversation:", error);
-      res.status(500).json({ error: "Failed to delete conversation" });
-    }
-  });
-  app2.post("/api/conversations/:id/messages", async (req, res) => {
-    try {
-      const conversationId = parseInt(req.params.id);
-      const { content } = req.body;
-      await chatStorage.createMessage(conversationId, "user", content);
-      const messages2 = await chatStorage.getMessagesByConversation(conversationId);
-      const chatMessages = messages2.map((m) => ({
-        role: m.role,
-        parts: [{ text: m.content }]
-      }));
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-      const stream = await ai.models.generateContentStream({
-        model: "gemini-2.5-flash",
-        contents: chatMessages
-      });
-      let fullResponse = "";
-      for await (const chunk of stream) {
-        const content2 = chunk.text || "";
-        if (content2) {
-          fullResponse += content2;
-          res.write(`data: ${JSON.stringify({ content: content2 })}
-
-`);
-        }
-      }
-      await chatStorage.createMessage(conversationId, "assistant", fullResponse);
-      res.write(`data: ${JSON.stringify({ done: true })}
-
-`);
-      res.end();
-    } catch (error) {
-      console.error("Error sending message:", error);
-      if (res.headersSent) {
-        res.write(`data: ${JSON.stringify({ error: "Failed to send message" })}
-
-`);
-        res.end();
-      } else {
-        res.status(500).json({ error: "Failed to send message" });
-      }
-    }
-  });
-}
-
-// server/replit_integrations/image/routes.ts
-import { Modality as Modality2 } from "@google/genai";
-
-// server/replit_integrations/image/client.ts
-import { GoogleGenAI as GoogleGenAI2, Modality } from "@google/genai";
-var ai2 = new GoogleGenAI2({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL
-  }
+var directAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_DIRECT_API_KEY
 });
 
-// server/replit_integrations/image/routes.ts
-function registerImageRoutes(app2) {
-  app2.post("/api/generate-image", async (req, res) => {
-    try {
-      const { prompt } = req.body;
-      if (!prompt) {
-        return res.status(400).json({ error: "Prompt is required" });
-      }
-      const response = await ai2.models.generateContent({
-        model: "gemini-2.5-flash-image",
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: {
-          responseModalities: [Modality2.TEXT, Modality2.IMAGE]
-        }
-      });
-      const candidate = response.candidates?.[0];
-      const imagePart = candidate?.content?.parts?.find((part) => part.inlineData);
-      if (!imagePart?.inlineData?.data) {
-        return res.status(500).json({ error: "No image data in response" });
-      }
-      const mimeType = imagePart.inlineData.mimeType || "image/png";
-      res.json({
-        b64_json: imagePart.inlineData.data,
-        mimeType
-      });
-    } catch (error) {
-      console.error("Error generating image:", error);
-      res.status(500).json({ error: "Failed to generate image" });
-    }
-  });
-}
-
-// server/routes/projects.ts
-import { Router } from "express";
-
-// server/storage.ts
-import { eq as eq2, desc as desc2 } from "drizzle-orm";
-var DatabaseStorage = class {
-  async getUser(id) {
-    const [user] = await db.select().from(users).where(eq2(users.id, id));
-    return user || void 0;
-  }
-  async getUserByUsername(username) {
-    const [user] = await db.select().from(users).where(eq2(users.username, username));
-    return user || void 0;
-  }
-  async createUser(insertUser) {
-    const [user] = await db.insert(users).values(insertUser).returning();
-    return user;
-  }
-  async getProjects() {
-    return db.select().from(projects).orderBy(desc2(projects.updatedAt));
-  }
-  async getProject(id) {
-    const [project] = await db.select().from(projects).where(eq2(projects.id, id));
-    return project || void 0;
-  }
-  async createProject(project) {
-    const [newProject] = await db.insert(projects).values(project).returning();
-    return newProject;
-  }
-  async updateProject(id, project) {
-    const [updated] = await db.update(projects).set(project).where(eq2(projects.id, id)).returning();
-    return updated || void 0;
-  }
-  async deleteProject(id) {
-    await db.delete(projects).where(eq2(projects.id, id));
-  }
-  async getObservations(projectId) {
-    if (projectId) {
-      return db.select().from(observations).where(eq2(observations.projectId, projectId)).orderBy(desc2(observations.createdAt));
-    }
-    return db.select().from(observations).orderBy(desc2(observations.createdAt));
-  }
-  async getObservation(id) {
-    const [observation] = await db.select().from(observations).where(eq2(observations.id, id));
-    return observation || void 0;
-  }
-  async createObservation(observation) {
-    const [newObservation] = await db.insert(observations).values(observation).returning();
-    return newObservation;
-  }
-  async updateObservation(id, observation) {
-    const [updated] = await db.update(observations).set(observation).where(eq2(observations.id, id)).returning();
-    return updated || void 0;
-  }
-  async deleteObservation(id) {
-    await db.delete(observations).where(eq2(observations.id, id));
-  }
-  async getPendingObservations() {
-    return db.select().from(observations).where(eq2(observations.syncStatus, "pending")).orderBy(desc2(observations.createdAt));
-  }
-  async getObservationMedia(observationId) {
-    return db.select().from(observationMedia).where(eq2(observationMedia.observationId, observationId));
-  }
-  async createObservationMedia(media) {
-    const [newMedia] = await db.insert(observationMedia).values(media).returning();
-    return newMedia;
-  }
-  async deleteObservationMedia(id) {
-    await db.delete(observationMedia).where(eq2(observationMedia.id, id));
-  }
-  async getProjectFiles(projectId) {
-    return db.select().from(projectFiles).where(eq2(projectFiles.projectId, projectId)).orderBy(desc2(projectFiles.createdAt));
-  }
-  async getProjectFile(id) {
-    const [file] = await db.select().from(projectFiles).where(eq2(projectFiles.id, id));
-    return file || void 0;
-  }
-  async createProjectFile(file) {
-    const [newFile] = await db.insert(projectFiles).values(file).returning();
-    return newFile;
-  }
-  async updateProjectFile(id, file) {
-    const [updated] = await db.update(projectFiles).set(file).where(eq2(projectFiles.id, id)).returning();
-    return updated || void 0;
-  }
-  async deleteProjectFile(id) {
-    await db.delete(projectFiles).where(eq2(projectFiles.id, id));
-  }
-};
-var storage = new DatabaseStorage();
-
-// server/routes/projects.ts
-var projectsRouter = Router();
-projectsRouter.get("/projects", async (req, res) => {
-  try {
-    const projects2 = await storage.getProjects();
-    res.json(projects2);
-  } catch (error) {
-    console.error("Error fetching projects:", error);
-    res.status(500).json({ error: "Failed to fetch projects" });
-  }
-});
-projectsRouter.get("/projects/:id", async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const project = await storage.getProject(id);
-    if (!project) {
-      return res.status(404).json({ error: "Project not found" });
-    }
-    res.json(project);
-  } catch (error) {
-    console.error("Error fetching project:", error);
-    res.status(500).json({ error: "Failed to fetch project" });
-  }
-});
-projectsRouter.post("/projects", async (req, res) => {
-  try {
-    const parsed = insertProjectSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: parsed.error.message });
-    }
-    const project = await storage.createProject(parsed.data);
-    res.status(201).json(project);
-  } catch (error) {
-    console.error("Error creating project:", error);
-    res.status(500).json({ error: "Failed to create project" });
-  }
-});
-projectsRouter.get("/projects/:id/files", async (req, res) => {
-  try {
-    const projectId = parseInt(req.params.id);
-    const files = await storage.getProjectFiles(projectId);
-    res.json(files);
-  } catch (error) {
-    console.error("Error fetching project files:", error);
-    res.status(500).json({ error: "Failed to fetch project files" });
-  }
-});
-projectsRouter.post("/projects/:id/files", async (req, res) => {
-  try {
-    const projectId = parseInt(req.params.id);
-    const parsed = insertProjectFileSchema.safeParse({ ...req.body, projectId });
-    if (!parsed.success) {
-      return res.status(400).json({ error: parsed.error.message });
-    }
-    const file = await storage.createProjectFile(parsed.data);
-    res.status(201).json(file);
-  } catch (error) {
-    console.error("Error creating project file:", error);
-    res.status(500).json({ error: "Failed to create project file" });
-  }
-});
-
-// server/routes/observations.ts
-import { Router as Router2 } from "express";
-var observationsRouter = Router2();
-observationsRouter.get("/observations", async (req, res) => {
-  try {
-    const projectId = req.query.projectId ? parseInt(req.query.projectId) : void 0;
-    const observations2 = await storage.getObservations(projectId);
-    res.json(observations2);
-  } catch (error) {
-    console.error("Error fetching observations:", error);
-    res.status(500).json({ error: "Failed to fetch observations" });
-  }
-});
-observationsRouter.get("/observations/pending", async (req, res) => {
-  try {
-    const observations2 = await storage.getPendingObservations();
-    const observationsWithMedia = await Promise.all(
-      observations2.map(async (obs) => {
-        const media = await storage.getObservationMedia(obs.id);
-        const project = await storage.getProject(obs.projectId);
-        return {
-          ...obs,
-          media,
-          projectName: obs.projectName || project?.name || "Unknown Project"
-        };
-      })
-    );
-    res.json(observationsWithMedia);
-  } catch (error) {
-    console.error("Error fetching pending observations:", error);
-    res.status(500).json({ error: "Failed to fetch pending observations" });
-  }
-});
-observationsRouter.get("/observations/:id", async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const observation = await storage.getObservation(id);
-    if (!observation) {
-      return res.status(404).json({ error: "Observation not found" });
-    }
-    const media = await storage.getObservationMedia(id);
-    res.json({ ...observation, media });
-  } catch (error) {
-    console.error("Error fetching observation:", error);
-    res.status(500).json({ error: "Failed to fetch observation" });
-  }
-});
-observationsRouter.post("/observations", async (req, res) => {
-  try {
-    const parsed = insertObservationSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: parsed.error.message });
-    }
-    const observation = await storage.createObservation(parsed.data);
-    res.status(201).json(observation);
-  } catch (error) {
-    console.error("Error creating observation:", error);
-    res.status(500).json({ error: "Failed to create observation" });
-  }
-});
-observationsRouter.patch("/observations/:id", async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const observation = await storage.updateObservation(id, req.body);
-    if (!observation) {
-      return res.status(404).json({ error: "Observation not found" });
-    }
-    res.json(observation);
-  } catch (error) {
-    console.error("Error updating observation:", error);
-    res.status(500).json({ error: "Failed to update observation" });
-  }
-});
-observationsRouter.delete("/observations/:id", async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const existing = await storage.getObservation(id);
-    if (!existing) {
-      return res.status(204).send();
-    }
-    await storage.deleteObservation(id);
-    res.status(204).send();
-  } catch (error) {
-    console.error("Error deleting observation:", error);
-    res.status(500).json({ error: "Failed to delete observation" });
-  }
-});
-observationsRouter.post("/observations/:id/media", async (req, res) => {
-  try {
-    const observationId = parseInt(req.params.id);
-    const parsed = insertObservationMediaSchema.safeParse({ ...req.body, observationId });
-    if (!parsed.success) {
-      return res.status(400).json({ error: parsed.error.message });
-    }
-    const media = await storage.createObservationMedia(parsed.data);
-    res.status(201).json(media);
-  } catch (error) {
-    console.error("Error creating media:", error);
-    res.status(500).json({ error: "Failed to create media" });
-  }
-});
-
-// server/routes/ai.ts
-import { Router as Router3 } from "express";
-import { GoogleGenAI as GoogleGenAI3 } from "@google/genai";
-var ai3 = new GoogleGenAI3({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL
-  }
-});
-var aiRouter = Router3();
-aiRouter.post("/transcribe", async (req, res) => {
-  try {
-    const { audioBase64, mimeType = "audio/mp4" } = req.body;
-    if (!audioBase64) {
-      return res.status(400).json({ error: "Audio data is required" });
-    }
-    const response = await ai3.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: "Please transcribe the following audio accurately into English text. Only output the transcription, nothing else." },
-            {
-              inlineData: {
-                mimeType,
-                data: audioBase64
-              }
+// server/routes/ai-helpers.ts
+async function transcribeAudio(audioBase64, mimeType = "audio/mp4", language) {
+  const instruction = language ? `Please transcribe the following audio accurately, verbatim, in ${language} (the language being spoken). Do not translate. Only output the transcription, nothing else.` : "Please transcribe the following audio accurately into English text. Only output the transcription, nothing else.";
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: instruction
+          },
+          {
+            inlineData: {
+              mimeType,
+              data: audioBase64
             }
-          ]
-        }
-      ]
-    });
-    const transcription = response.text || "";
-    res.json({ transcription });
-  } catch (error) {
-    console.error("Error transcribing audio:", error);
-    const errorMessage = error?.message || "Failed to transcribe audio";
-    res.status(500).json({ error: errorMessage });
-  }
-});
-aiRouter.post("/translate", async (req, res) => {
-  try {
-    const { text: text3, targetLanguage = "French" } = req.body;
-    if (!text3) {
-      return res.status(400).json({ error: "Text is required" });
-    }
-    const response = await ai3.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: `Translate the following text to ${targetLanguage}. Only output the translation, nothing else:
-
-${text3}` }
-          ]
-        }
-      ]
-    });
-    const translation = response.text || "";
-    res.json({ translation });
-  } catch (error) {
-    console.error("Error translating text:", error);
-    res.status(500).json({ error: "Failed to translate text" });
-  }
-});
-
-// server/routes/archidoc.ts
-import { Router as Router4 } from "express";
+          }
+        ]
+      }
+    ]
+  });
+  return response.text || "";
+}
 
 // server/routes/archidoc-helpers.ts
 var ARCHIDOC_TIMEOUT_MS = 15e3;
-var ARCHIDOC_UPLOAD_TIMEOUT_MS = 6e4;
 function archidocFetch(url, options = {}) {
   const timeoutMs = options.timeout || ARCHIDOC_TIMEOUT_MS;
   const controller = new AbortController();
@@ -702,16 +94,43 @@ function requireArchidocUrl(req, res, next) {
   res.locals.archidocApiUrl = archidocApiUrl;
   next();
 }
+function archidocAuthHeaders(context) {
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (!apiKey) {
+    console.error(
+      `[${context}] Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC`
+    );
+    return null;
+  }
+  return { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
+}
 async function archidocJsonPost(url, body, context, timeout) {
+  const headers = { "Content-Type": "application/json" };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    console.error(
+      `[${context}] Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC`
+    );
+    return { error: "Server misconfigured: missing ARCHIDOC credentials", status: 500 };
+  }
   const response = await archidocFetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(body),
     timeout
   });
   if (!response.ok) {
     const errorText = await response.text();
     console.error(`[${context}] ARCHIDOC error:`, errorText);
+    const looksLikeFirewallBlock = response.status === 403 && /<\s*(?:!doctype|html)/i.test(errorText);
+    if (looksLikeFirewallBlock) {
+      return {
+        error: "Blocked by the ARCHIDOC firewall (403). The ARCHIDOC team must allow this request \u2014 see server logs for details.",
+        status: response.status
+      };
+    }
     return { error: `Failed to ${context.toLowerCase()}`, status: response.status };
   }
   const data = await response.json();
@@ -731,16 +150,63 @@ function buildArchidocObservationPayload(fields) {
   };
 }
 
+// server/routes/ai.ts
+var aiRouter = Router();
+aiRouter.post("/transcribe", async (req, res) => {
+  try {
+    const { audioBase64, mimeType = "audio/mp4", language } = req.body;
+    if (!audioBase64) {
+      return res.status(400).json({ error: "Audio data is required" });
+    }
+    const transcription = await transcribeAudio(audioBase64, mimeType, language);
+    return res.json({ transcription });
+  } catch (error) {
+    console.error("Error transcribing audio:", error);
+    const { status, message } = formatServerError(error, "Transcribe Audio");
+    return res.status(status).json({ error: message });
+  }
+});
+aiRouter.post("/translate", async (req, res) => {
+  try {
+    const { text, targetLanguage = "French" } = req.body;
+    if (!text) {
+      return res.status(400).json({ error: "Text is required" });
+    }
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `Translate the following text to ${targetLanguage}. Only output the translation, nothing else:
+
+${text}`
+            }
+          ]
+        }
+      ]
+    });
+    const translation = response.text || "";
+    return res.json({ translation });
+  } catch (error) {
+    console.error("Error translating text:", error);
+    const { status, message } = formatServerError(error, "Translate Text");
+    return res.status(status).json({ error: message });
+  }
+});
+
 // server/routes/archidoc.ts
-var archidocRouter = Router4();
+import { Router as Router2 } from "express";
+var archidocRouter = Router2();
 archidocRouter.use(requireArchidocUrl);
 archidocRouter.post("/archidoc/upload-url", async (req, res) => {
   try {
-    const { fileName, contentType, assetType } = req.body;
+    const { fileName, contentType } = req.body;
     const archidocApiUrl = res.locals.archidocApiUrl;
     const result = await archidocJsonPost(
       `${archidocApiUrl}/api/field-observations/upload-url`,
-      { fileName, contentType, assetType },
+      { fileName, contentType },
       "Upload URL request"
     );
     if ("error" in result) {
@@ -752,57 +218,35 @@ archidocRouter.post("/archidoc/upload-url", async (req, res) => {
     res.status(status).json({ error: message });
   }
 });
-archidocRouter.post("/archidoc/proxy-upload", async (req, res) => {
+archidocRouter.post("/archidoc/download-url", async (req, res) => {
   try {
-    const { observationId, fileName, contentType, assetType, fileBase64 } = req.body;
+    const { objectPath } = req.body;
+    if (!objectPath) {
+      return res.status(400).json({ error: "objectPath is required" });
+    }
     const archidocApiUrl = res.locals.archidocApiUrl;
-    console.log(`[Proxy Upload] Starting upload for ${assetType}: ${fileName}`);
-    const urlResult = await archidocJsonPost(
-      `${archidocApiUrl}/api/field-observations/upload-url`,
-      { fileName, contentType, assetType },
-      "Get upload URL"
+    const result = await archidocJsonPost(
+      `${archidocApiUrl}/api/field-observations/download-url`,
+      { objectPath },
+      "Download URL request"
     );
-    if ("error" in urlResult) {
-      return res.status(500).json({ error: "Failed to get upload URL from ARCHIDOC" });
+    if ("error" in result) {
+      return res.status(result.status).json({ error: result.error });
     }
-    const { uploadURL, objectPath } = urlResult.data;
-    console.log(`[Proxy Upload] Got upload URL, objectPath: ${objectPath}`);
-    const fileBuffer = Buffer.from(fileBase64, "base64");
-    console.log(`[Proxy Upload] Uploading ${fileBuffer.length} bytes to storage...`);
-    const uploadResponse = await archidocFetch(uploadURL, {
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      body: fileBuffer,
-      timeout: ARCHIDOC_UPLOAD_TIMEOUT_MS
-    });
-    if (!uploadResponse.ok) {
-      const errorText = await uploadResponse.text();
-      console.error("[Proxy Upload] Failed to upload to storage:", uploadResponse.status, errorText);
-      return res.status(500).json({ error: "Failed to upload file to storage" });
-    }
-    console.log(`[Proxy Upload] Upload successful, registering asset...`);
-    const registerResult = await archidocJsonPost(
-      `${archidocApiUrl}/api/field-observations/${observationId}/assets`,
-      { assetType, objectPath, fileName, mimeType: contentType },
-      "Register asset"
-    );
-    if ("error" in registerResult) {
-      return res.status(500).json({ error: "Failed to register asset in ARCHIDOC" });
-    }
-    console.log(`[Proxy Upload] Asset registered successfully: ${fileName}`);
-    res.json({ success: true, asset: registerResult.data, objectPath });
+    res.json(result.data);
   } catch (error) {
-    const { status, message } = formatServerError(error, "Proxy Upload");
+    const { status, message } = formatServerError(error, "Download URL request");
     res.status(status).json({ error: message });
   }
 });
 archidocRouter.post("/archidoc/register-asset", async (req, res) => {
   try {
-    const { observationId, assetType, objectPath, fileName, mimeType } = req.body;
+    const { observationId, assetType, mediaCategory, objectPath, fileName, mimeType } = req.body;
     const archidocApiUrl = res.locals.archidocApiUrl;
+    const category = mediaCategory ?? assetType;
     const result = await archidocJsonPost(
       `${archidocApiUrl}/api/field-observations/${observationId}/assets`,
-      { assetType, objectPath, fileName, mimeType },
+      { mediaCategory: category, objectPath, fileName, mimeType },
       "Register asset"
     );
     if ("error" in result) {
@@ -838,8 +282,9 @@ archidocRouter.post("/archidoc/create-observation", async (req, res) => {
     if ("error" in result) {
       return res.status(500).json({ error: result.error });
     }
-    console.log("[CreateObs] Created in ARCHIDOC, ID:", result.data.id);
-    res.json({ archidocObservationId: result.data.id });
+    const obsData = result.data;
+    console.log("[CreateObs] Created in ARCHIDOC, ID:", obsData.id);
+    res.json({ archidocObservationId: obsData.id });
   } catch (error) {
     const { status, message } = formatServerError(error, "Create observation");
     res.status(status).json({ error: message });
@@ -847,81 +292,8 @@ archidocRouter.post("/archidoc/create-observation", async (req, res) => {
 });
 
 // server/routes/sync.ts
-import { Router as Router5 } from "express";
-import { GoogleGenAI as GoogleGenAI4 } from "@google/genai";
-var ai4 = new GoogleGenAI4({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL
-  }
-});
-async function transcribeAudio(audioBase64, mimeType = "audio/mp4") {
-  const response = await ai4.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { text: "Please transcribe the following audio accurately into English text. Only output the transcription, nothing else." },
-          {
-            inlineData: {
-              mimeType,
-              data: audioBase64
-            }
-          }
-        ]
-      }
-    ]
-  });
-  return response.text || "";
-}
-var syncRouter = Router5();
-syncRouter.post("/sync-observation/:id", requireArchidocUrl, async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const observation = await storage.getObservation(id);
-    if (!observation) {
-      return res.status(404).json({ error: "Observation not found" });
-    }
-    const archidocApiUrl = res.locals.archidocApiUrl;
-    if (!observation.archidocProjectId) {
-      return res.status(400).json({ error: "No ARCHIDOC project ID associated with this observation" });
-    }
-    const archidocPayload = buildArchidocObservationPayload({
-      projectId: observation.archidocProjectId,
-      title: observation.title,
-      description: observation.description,
-      observedAt: observation.createdAt?.toISOString(),
-      transcription: observation.transcription,
-      translatedText: observation.translatedText
-    });
-    console.log("[Sync] Observation from DB:", JSON.stringify({
-      id: observation.id,
-      title: observation.title,
-      transcription: observation.transcription,
-      translatedText: observation.translatedText
-    }));
-    console.log("[Sync] Payload to ARCHIDOC:", JSON.stringify(archidocPayload));
-    const result = await archidocJsonPost(
-      `${archidocApiUrl}/api/field-observations`,
-      archidocPayload,
-      "Sync observation to ARCHIDOC"
-    );
-    if ("error" in result) {
-      return res.status(result.status).json({ error: result.error });
-    }
-    console.log("Successfully created observation in ARCHIDOC, ID:", result.data.id);
-    res.json({
-      localId: id,
-      archidocObservationId: result.data.id,
-      observation
-    });
-  } catch (error) {
-    const { status, message } = formatServerError(error, "Sync observation");
-    res.status(status).json({ error: message });
-  }
-});
+import { Router as Router3 } from "express";
+var syncRouter = Router3();
 var VALID_PRIORITIES = ["low", "normal", "high", "urgent"];
 var VALID_CLASSIFICATIONS = ["defect", "action", "followup", "general"];
 syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
@@ -956,7 +328,8 @@ syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
         finalTranscription = await transcribeAudio(audioBase64);
         console.log(`[Task Sync] localId=${localId} \u2014 auto-transcription complete (${finalTranscription.length} chars)`);
       } catch (transcribeErr) {
-        console.warn(`[Task Sync] localId=${localId} \u2014 auto-transcription failed: ${transcribeErr?.message}. Sending with empty transcription.`);
+        const errMsg = transcribeErr instanceof Error ? transcribeErr.message : String(transcribeErr);
+        console.warn(`[Task Sync] localId=${localId} \u2014 auto-transcription failed: ${errMsg}. Sending with empty transcription.`);
       }
     }
     const titleText = finalTranscription ? finalTranscription.substring(0, 80).replace(/\n/g, " ").trim() + (finalTranscription.length > 80 ? "..." : "") : "Audio task (not yet transcribed)";
@@ -984,7 +357,8 @@ syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
       console.warn(`[Task Sync] localId=${localId} \u2014 ArchiDoc returned error: ${result.error} (status ${result.status})`);
       return res.status(502).json({ success: false, error: result.error, localId });
     }
-    const archidocTaskId = result.data?.id || result.data?.taskId || result.data?.task_id || `archidoc_${Date.now()}`;
+    const archidocData = result.data;
+    const archidocTaskId = archidocData.id || archidocData.taskId || archidocData.task_id || `archidoc_${Date.now()}`;
     console.log(`[Task Sync] localId=${localId} \u2014 successfully synced, archidocTaskId=${archidocTaskId}`);
     return res.status(200).json({ success: true, localId, archidocTaskId });
   } catch (error) {
@@ -994,37 +368,1304 @@ syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
     return res.status(responseStatus).json({ success: false, error: message, localId });
   }
 });
-syncRouter.post("/mark-synced/:id", async (req, res) => {
+
+// server/routes/dqe.ts
+import fs from "node:fs";
+import { pipeline } from "stream/promises";
+import {
+  Router as Router4
+} from "express";
+
+// shared/utils.ts
+function mimeTypeFromUri(uri) {
+  const ext = uri.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "mov") return "video/quicktime";
+  if (ext === "m4v") return "video/x-m4v";
+  return "video/mp4";
+}
+
+// server/routes/dqe.ts
+if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
+  console.warn(
+    "[DQE] WARNING: OUVRO_API_KEY is not set \u2014 requests to Archidoc DQE intake will be unauthenticated (development mode)"
+  );
+}
+var MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+var TRANSCRIPTION_DOWNLOAD_TIMEOUT_MS = 12e4;
+var GEMINI_POLL_INTERVAL_MS = 5e3;
+var GEMINI_MAX_POLL_ATTEMPTS = 60;
+async function defaultFetchVideoDownloadUrl(archidocApiUrl, videoObjectPath) {
+  const result = await archidocJsonPost(
+    `${archidocApiUrl}/api/field-observations/download-url`,
+    { objectPath: videoObjectPath },
+    "Resolve video download URL",
+    15e3
+  );
+  if ("error" in result) {
+    throw new Error(
+      `Could not resolve download URL for objectPath: ${result.error}`
+    );
+  }
+  const url = result.data.downloadURL || result.data.downloadUrl || result.data.url;
+  if (typeof url !== "string" || !url) {
+    throw new Error("Archidoc download-url response missing URL field");
+  }
+  return url;
+}
+function normalizeVideoMimeType(rawMimeType) {
+  const lower = rawMimeType.toLowerCase();
+  if (lower.includes("hvc1") || lower.includes("hevc") || lower.includes("h265") || lower.includes("h.265")) {
+    return "video/mp4";
+  }
+  if (lower.includes("avc1") || lower.includes("h264") || lower.includes("h.264")) {
+    return "video/mp4";
+  }
+  if (lower.includes("quicktime")) {
+    return "video/mp4";
+  }
+  if (lower.startsWith("video/mp4")) {
+    return "video/mp4";
+  }
+  if (lower.startsWith("video/")) {
+    return rawMimeType.split(";")[0].trim();
+  }
+  return "video/mp4";
+}
+function makeRealTranscribeVideoDeps() {
+  return {
+    doHead: (url) => archidocFetch(url, { method: "HEAD", timeout: 15e3 }).catch(() => null),
+    doGet: (url) => archidocFetch(url, { timeout: TRANSCRIPTION_DOWNLOAD_TIMEOUT_MS }),
+    filesUpload: async (path2, mimeType, displayName) => {
+      const r = await directAi.files.upload({
+        file: path2,
+        config: { mimeType, displayName }
+      });
+      return { name: r.name };
+    },
+    filesGet: async (name) => {
+      const r = await directAi.files.get({ name });
+      return { state: r.state, uri: r.uri, mimeType: r.mimeType };
+    },
+    pollIntervalMs: GEMINI_POLL_INTERVAL_MS,
+    maxPollAttempts: GEMINI_MAX_POLL_ATTEMPTS,
+    doGenerate: async (fileUri, fileMimeType) => {
+      const response = await directAi.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: "Transcris la narration de cet architecte sur le chantier. Concentre-toi sur les observations de construction, d\xE9fauts, num\xE9ros de lot, r\xE9f\xE9rences aux entreprises. Reproduis le texte tel quel, sans reformulation ni r\xE9sum\xE9."
+              },
+              { fileData: { mimeType: fileMimeType, fileUri } }
+            ]
+          }
+        ]
+      });
+      return response.text?.trim() || "";
+    },
+    mkWriteStream: (path2) => fs.createWriteStream(path2),
+    runPipeline: pipeline,
+    fileExists: fs.existsSync,
+    fileUnlink: fs.unlinkSync
+  };
+}
+async function defaultTranscribeVideo(videoDownloadUrl, rawMimeType, deps = makeRealTranscribeVideoDeps()) {
+  const mimeType = normalizeVideoMimeType(rawMimeType);
+  const headResponse = await deps.doHead(videoDownloadUrl);
+  if (headResponse) {
+    const cl = headResponse.headers.get("content-length");
+    if (cl !== null) {
+      const byteSize = parseInt(cl, 10);
+      if (!isNaN(byteSize) && byteSize > MAX_VIDEO_BYTES) {
+        throw new Error(
+          `Video too large for transcription: ${(byteSize / (1024 * 1024 * 1024)).toFixed(1)} GB exceeds 2 GB limit`
+        );
+      }
+    }
+  }
+  const tempPath = `/tmp/dqe_video_${Date.now()}_${Math.random().toString(36).slice(2)}.mp4`;
   try {
-    const id = parseInt(req.params.id);
-    const updatedObservation = await storage.updateObservation(id, {
-      syncStatus: "synced"
+    const videoResponse = await deps.doGet(videoDownloadUrl);
+    if (!videoResponse.ok) {
+      throw new Error(
+        `Video download failed with status ${videoResponse.status}`
+      );
+    }
+    if (!videoResponse.body) {
+      throw new Error("Video response body is empty");
+    }
+    await deps.runPipeline(
+      videoResponse.body,
+      deps.mkWriteStream(tempPath)
+    );
+    const uploadResult = await deps.filesUpload(
+      tempPath,
+      mimeType,
+      `dqe_narration_${Date.now()}`
+    );
+    const uploadedFileName = uploadResult.name;
+    if (!uploadedFileName) {
+      throw new Error("Gemini Files API returned no file name after upload");
+    }
+    let fileInfo = await deps.filesGet(uploadedFileName);
+    let pollAttempts = 0;
+    while (fileInfo.state === "PROCESSING") {
+      if (pollAttempts >= deps.maxPollAttempts) {
+        throw new Error(
+          `Gemini video processing timed out after ${deps.maxPollAttempts} attempts`
+        );
+      }
+      await new Promise(
+        (resolve2) => setTimeout(resolve2, deps.pollIntervalMs)
+      );
+      fileInfo = await deps.filesGet(uploadedFileName);
+      pollAttempts++;
+    }
+    if (fileInfo.state === "FAILED") {
+      throw new Error("Gemini failed to process the uploaded video");
+    }
+    const fileUri = fileInfo.uri;
+    if (!fileUri) {
+      throw new Error("Gemini Files API returned no URI after processing");
+    }
+    return await deps.doGenerate(fileUri, fileInfo.mimeType ?? mimeType);
+  } finally {
+    try {
+      if (deps.fileExists(tempPath)) deps.fileUnlink(tempPath);
+    } catch {
+    }
+  }
+}
+async function defaultSubmitToArchidoc(archidocApiUrl, payload) {
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to Archidoc",
+      status: 500
+    };
+  }
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/ouvro/dqe/capture`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      timeout: 6e4
+    }
+  );
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(
+      "[Submit DQE capture to ArchiDoc] ARCHIDOC error:",
+      errorText
+    );
+    return {
+      error: "Failed to submit DQE capture to ArchiDoc",
+      status: response.status
+    };
+  }
+  const data = await response.json();
+  return { data };
+}
+function isAllowedVideoUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.replace(/^\[(.+)]$/, "$1").toLowerCase();
+    if (/^127\.\d+\.\d+\.\d+$/.test(host)) return false;
+    if (/^10\.\d+\.\d+\.\d+$/.test(host)) return false;
+    if (/^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)) return false;
+    if (/^192\.168\.\d+\.\d+$/.test(host)) return false;
+    if (/^169\.254\.\d+\.\d+$/.test(host)) return false;
+    if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host)) return false;
+    if (host === "::1") return false;
+    if (/^fe[89ab]/i.test(host)) return false;
+    if (/^f[cd]/i.test(host)) return false;
+    if (/^::ffff:/i.test(host)) return false;
+    if (host === "localhost") return false;
+    if (host.endsWith(".internal") || host.endsWith(".local")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+function createDQERouter(deps = {}) {
+  const effectiveFetchUrl = deps.fetchVideoDownloadUrl ?? defaultFetchVideoDownloadUrl;
+  const effectiveTranscribe = deps.transcribeVideo ?? defaultTranscribeVideo;
+  const effectiveSubmit = deps.submitToArchidoc ?? defaultSubmitToArchidoc;
+  const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const router = Router4();
+  router.post(
+    "/dqe/submit",
+    effectiveValidate,
+    async (req, res) => {
+      const localId = req.body.localId || "unknown";
+      try {
+        const {
+          projectId,
+          projectName,
+          videoObjectPath,
+          videoUrl: clientVideoUrl,
+          videoMimeType,
+          architectNotes,
+          videoDuration,
+          qualityTier,
+          capturedAt,
+          capturedBy
+        } = req.body;
+        console.log(
+          `[DQE Submit] localId=${localId} \u2014 received DQE submission`
+        );
+        if (!localId || localId === "unknown") {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: localId",
+            localId
+          });
+        }
+        if (!projectId) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: projectId",
+            localId
+          });
+        }
+        if (!videoObjectPath) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: videoObjectPath",
+            localId
+          });
+        }
+        const mimeType = videoMimeType || mimeTypeFromUri(videoObjectPath);
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        let videoUrl;
+        if (clientVideoUrl && isAllowedVideoUrl(clientVideoUrl)) {
+          console.log(
+            `[DQE Submit] localId=${localId} \u2014 using pre-resolved video URL from client`
+          );
+          videoUrl = clientVideoUrl;
+        } else {
+          if (clientVideoUrl) {
+            console.warn(
+              `[DQE Submit] localId=${localId} \u2014 client-supplied videoUrl rejected by SSRF check, falling back to server-side resolution`
+            );
+          } else {
+            console.log(
+              `[DQE Submit] localId=${localId} \u2014 resolving video download URL from Archidoc`
+            );
+          }
+          try {
+            videoUrl = await effectiveFetchUrl(archidocApiUrl, videoObjectPath);
+          } catch (urlErr) {
+            const msg = urlErr instanceof Error ? urlErr.message : "Failed to resolve video URL";
+            console.warn(
+              `[DQE Submit] localId=${localId} \u2014 download URL resolution failed: ${msg}`
+            );
+            return res.status(502).json({
+              success: false,
+              error: `Video URL unavailable: ${msg}`,
+              localId
+            });
+          }
+        }
+        console.log(
+          `[DQE Submit] localId=${localId} \u2014 transcribing video narration via Gemini`
+        );
+        let transcription;
+        try {
+          transcription = await effectiveTranscribe(videoUrl, mimeType);
+          console.log(
+            `[DQE Submit] localId=${localId} \u2014 transcription complete (${transcription.length} chars)`
+          );
+        } catch (transcribeErr) {
+          const msg = transcribeErr instanceof Error ? transcribeErr.message : "Transcription failed";
+          console.warn(
+            `[DQE Submit] localId=${localId} \u2014 transcription failed: ${msg}`
+          );
+          return res.status(502).json({
+            success: false,
+            error: `Transcription failed: ${msg}`,
+            localId
+          });
+        }
+        const archidocPayload = {
+          localId,
+          projectId,
+          projectName: projectName || "Unknown Project",
+          videoObjectPath,
+          videoUrl,
+          videoMimeType: mimeType,
+          transcription,
+          videoDuration: videoDuration || 0,
+          qualityTier: qualityTier || "standard",
+          capturedAt: capturedAt || (/* @__PURE__ */ new Date()).toISOString(),
+          capturedBy: capturedBy || "OUVRO Field User",
+          ...architectNotes ? { architectNotes } : {}
+        };
+        console.log(
+          `[DQE Submit] localId=${localId} \u2014 posting to ArchiDoc DQE for project ${projectId}`
+        );
+        const result = await effectiveSubmit(archidocApiUrl, archidocPayload);
+        if ("error" in result) {
+          console.warn(
+            `[DQE Submit] localId=${localId} \u2014 ArchiDoc error: ${result.error} (${result.status ?? "?"})`
+          );
+          return res.status(result.status ?? 502).json({ success: false, error: result.error, localId });
+        }
+        const archidocDQEId = result.data?.id || result.data?.dqeId || result.data?.dqe_id || result.data?.captureId || `dqe_archidoc_${Date.now()}`;
+        console.log(
+          `[DQE Submit] localId=${localId} \u2014 submitted OK, archidocDQEId=${archidocDQEId}`
+        );
+        return res.status(200).json({ success: true, localId, archidocDQEId, transcription });
+      } catch (error) {
+        console.error(
+          `[DQE Submit] localId=${localId} \u2014 unexpected error:`,
+          error
+        );
+        const { status, message } = formatServerError(error, "DQE Submit");
+        const responseStatus = status === 503 || status === 504 ? status : 502;
+        return res.status(responseStatus).json({ success: false, error: message, localId });
+      }
+    }
+  );
+  return router;
+}
+var dqeRouter = createDQERouter();
+
+// server/routes/snags.ts
+import {
+  Router as Router5
+} from "express";
+if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
+  console.warn(
+    "[Snags] WARNING: OUVRO_API_KEY is not set \u2014 requests to Archidoc snag intake will be unauthenticated (development mode)"
+  );
+}
+var SNAG_SUBMIT_TIMEOUT_MS = 3e4;
+var CLIENT_VERSION_HEADER = "x-ouvro-client-version";
+var ALLOWED_TYPES = /* @__PURE__ */ new Set(["defaut", "reserve"]);
+var ALLOWED_SEVERITIES = /* @__PURE__ */ new Set(["minor", "major", "critical"]);
+var ALLOWED_MEDIA_TYPES = /* @__PURE__ */ new Set(["photo", "video", "audio"]);
+async function defaultForwardToArchidoc(archidocApiUrl, payload, clientVersion) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-OUVRO-Client-Version": clientVersion
+  };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to Archidoc",
+      status: 500,
+      code: "MISSING_API_KEY"
+    };
+  }
+  const response = await archidocFetch(`${archidocApiUrl}/api/ouvro/snags`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    timeout: SNAG_SUBMIT_TIMEOUT_MS
+  });
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    console.error(
+      `[Snags Submit] ARCHIDOC error (${response.status}):`,
+      errorText
+    );
+    let parsedCode;
+    let parsedMessage;
+    if (errorText) {
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.error === "string") parsedCode = parsed.error;
+          if (typeof parsed.message === "string")
+            parsedMessage = parsed.message;
+        }
+      } catch {
+      }
+    }
+    if (response.status === 503) {
+      return {
+        error: parsedMessage || "Snag intake is not enabled on this Archidoc instance",
+        status: 503,
+        code: parsedCode || "FEATURE_DISABLED"
+      };
+    }
+    return {
+      error: parsedMessage || parsedCode || "Failed to submit snag to ArchiDoc",
+      status: response.status,
+      code: parsedCode
+    };
+  }
+  const data = await response.json();
+  return { data };
+}
+function validateMediaItem(item) {
+  if (!item || typeof item !== "object") return "media item must be an object";
+  if (!item.type || !ALLOWED_MEDIA_TYPES.has(item.type)) {
+    return `media.type must be one of ${Array.from(ALLOWED_MEDIA_TYPES).join(", ")}`;
+  }
+  if (!item.objectPath || typeof item.objectPath !== "string") {
+    return "media.objectPath is required";
+  }
+  if (!item.mimeType || typeof item.mimeType !== "string") {
+    return "media.mimeType is required";
+  }
+  if (!item.fileName || typeof item.fileName !== "string") {
+    return "media.fileName is required";
+  }
+  return null;
+}
+function createSnagsRouter(deps = {}) {
+  const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const effectiveForward = deps.forwardToArchidoc ?? defaultForwardToArchidoc;
+  const router = Router5();
+  router.post(
+    "/snags/submit",
+    effectiveValidate,
+    async (req, res) => {
+      const body = req.body || {};
+      const localId = body.localId || "unknown";
+      try {
+        if (!localId || localId === "unknown") {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: localId",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!body.projectId) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: projectId",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!body.type || !ALLOWED_TYPES.has(body.type)) {
+          return res.status(400).json({
+            success: false,
+            error: `Invalid type \u2014 must be one of ${Array.from(ALLOWED_TYPES).join(", ")}`,
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!body.title || typeof body.title !== "string" || body.title.trim().length === 0) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: title",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!body.capturedAt) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: capturedAt",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!body.capturedBy) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: capturedBy",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        if (!Array.isArray(body.media)) {
+          return res.status(400).json({
+            success: false,
+            error: "media must be an array",
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        for (const m of body.media) {
+          const err = validateMediaItem(m);
+          if (err) {
+            return res.status(400).json({ success: false, error: err, code: "VALIDATION_FAILED", localId });
+          }
+        }
+        if (body.severity && !ALLOWED_SEVERITIES.has(body.severity)) {
+          return res.status(400).json({
+            success: false,
+            error: `Invalid severity \u2014 must be one of ${Array.from(ALLOWED_SEVERITIES).join(", ")}`,
+            code: "VALIDATION_FAILED",
+            localId
+          });
+        }
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        const clientVersion = req.header(CLIENT_VERSION_HEADER) || "unknown";
+        const payload = {
+          localId,
+          projectId: body.projectId,
+          projectName: body.projectName || "Unknown Project",
+          type: body.type,
+          title: body.title,
+          capturedAt: body.capturedAt,
+          capturedBy: body.capturedBy,
+          media: body.media,
+          ...body.description ? { description: body.description } : {},
+          ...body.severity ? { severity: body.severity } : {},
+          ...body.contractorId ? { contractorId: body.contractorId } : {},
+          ...body.contractorName ? { contractorName: body.contractorName } : {},
+          ...body.location ? { location: body.location } : {}
+        };
+        const result = await effectiveForward(
+          archidocApiUrl,
+          payload,
+          clientVersion
+        );
+        if ("error" in result) {
+          return res.status(result.status).json({
+            success: false,
+            error: result.error,
+            code: result.code,
+            localId
+          });
+        }
+        const archidocSnagId = result.data?.id || result.data?.snagId || result.data?.snag_id || `snag_archidoc_${Date.now()}`;
+        const deepLink = result.data?.deepLink || result.data?.deep_link || void 0;
+        const duplicate = result.data?.duplicate === true;
+        return res.status(200).json({ success: true, localId, archidocSnagId, deepLink, duplicate });
+      } catch (error) {
+        const { status, message } = formatServerError(error, "Snag Submit");
+        const responseStatus = status === 503 || status === 504 ? status : 502;
+        return res.status(responseStatus).json({ success: false, error: message, localId });
+      }
+    }
+  );
+  return router;
+}
+var snagsRouter = createSnagsRouter();
+
+// server/routes/site-reminders.ts
+import {
+  Router as Router6
+} from "express";
+var SITE_REMINDERS_TIMEOUT_MS = 15e3;
+function getMode() {
+  return process.env.SITE_REMINDERS_MODE === "live" ? "live" : "mock";
+}
+var MOCK_NOW = "2026-06-15T08:00:00.000Z";
+var mockStore = /* @__PURE__ */ new Map();
+function seedMockStore() {
+  if (mockStore.size > 0) return;
+  mockStore.set("mock-project-1", [
+    {
+      id: "rem-1",
+      project_id: "mock-project-1",
+      body_html: "<p><strong>V\xE9rifier l'\xE9tanch\xE9it\xE9</strong> de la toiture terrasse, notamment aux relev\xE9s et naissances d'eau pluviale.</p>",
+      body_text: "V\xE9rifier l'\xE9tanch\xE9it\xE9 de la toiture terrasse, notamment aux relev\xE9s et naissances d'eau pluviale.",
+      is_done: false,
+      sort_order: 1,
+      attachments: [
+        {
+          object_path: "ouvro/site-reminders/toiture-detail.jpg",
+          file_name: "toiture-detail.jpg",
+          content_type: "image/jpeg"
+        }
+      ],
+      created_at: MOCK_NOW,
+      updated_at: MOCK_NOW
+    },
+    {
+      id: "rem-2",
+      project_id: "mock-project-1",
+      body_html: "<p>Contr\xF4ler l'aplomb des <em>cloisons</em> du niveau R+2 et la plan\xE9it\xE9 des supports avant pose du carrelage.</p>",
+      body_text: "Contr\xF4ler l'aplomb des cloisons du niveau R+2 et la plan\xE9it\xE9 des supports avant pose du carrelage.",
+      is_done: false,
+      sort_order: 2,
+      attachments: [],
+      created_at: MOCK_NOW,
+      updated_at: MOCK_NOW
+    },
+    {
+      id: "rem-3",
+      project_id: "mock-project-1",
+      body_html: "<p>R\xE9ception des menuiseries ext\xE9rieures : v\xE9rifier les calfeutrements et le bon fonctionnement des ouvrants.</p>",
+      body_text: "R\xE9ception des menuiseries ext\xE9rieures : v\xE9rifier les calfeutrements et le bon fonctionnement des ouvrants.",
+      is_done: true,
+      sort_order: 3,
+      attachments: [
+        {
+          object_path: "ouvro/site-reminders/menuiserie-1.jpg",
+          file_name: "menuiserie-1.jpg",
+          content_type: "image/jpeg"
+        },
+        {
+          object_path: "ouvro/site-reminders/menuiserie-2.jpg",
+          file_name: "menuiserie-2.jpg",
+          content_type: "image/jpeg"
+        }
+      ],
+      created_at: MOCK_NOW,
+      updated_at: "2026-06-16T14:30:00.000Z"
+    }
+  ]);
+}
+function withFreshMockUrls(reminder) {
+  const stamp = Date.now();
+  return {
+    ...reminder,
+    attachments: reminder.attachments.map((a) => ({
+      ...a,
+      url: `https://picsum.photos/seed/${encodeURIComponent(
+        a.object_path
+      )}/640/480?sig=${stamp}`
+    }))
+  };
+}
+function mockList(projectId) {
+  seedMockStore();
+  const list = mockStore.get(projectId) ?? mockStore.get("mock-project-1") ?? [];
+  return [...list].sort((a, b) => a.sort_order - b.sort_order).map(withFreshMockUrls);
+}
+function mockToggle(projectId, reminderId, isDone) {
+  seedMockStore();
+  const list = mockStore.get(projectId) ?? mockStore.get("mock-project-1");
+  if (!list) return null;
+  const found = list.find((r) => r.id === reminderId);
+  if (!found) return null;
+  found.is_done = isDone;
+  found.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  return withFreshMockUrls(found);
+}
+function buildAuthHeaders(clientVersion) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-OUVRO-Client-Version": clientVersion
+  };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    return null;
+  }
+  return headers;
+}
+async function defaultListLive(archidocApiUrl, projectId, clientVersion) {
+  const headers = buildAuthHeaders(clientVersion);
+  if (!headers) {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC",
+      status: 500
+    };
+  }
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/ouvro/projects/${encodeURIComponent(
+      projectId
+    )}/site-reminders`,
+    { method: "GET", headers, timeout: SITE_REMINDERS_TIMEOUT_MS }
+  );
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    console.error(`[SiteReminders] ARCHIDOC list error (${response.status}):`, text);
+    return { error: "Failed to load site reminders", status: response.status };
+  }
+  const data = await response.json();
+  return { data: { site_reminders: data.site_reminders ?? [] } };
+}
+async function defaultToggleLive(archidocApiUrl, projectId, reminderId, isDone, clientVersion) {
+  const headers = buildAuthHeaders(clientVersion);
+  if (!headers) {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC",
+      status: 500
+    };
+  }
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/ouvro/projects/${encodeURIComponent(
+      projectId
+    )}/site-reminders/${encodeURIComponent(reminderId)}`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ is_done: isDone }),
+      timeout: SITE_REMINDERS_TIMEOUT_MS
+    }
+  );
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    console.error(`[SiteReminders] ARCHIDOC toggle error (${response.status}):`, text);
+    return { error: "Failed to update site reminder", status: response.status };
+  }
+  const data = await response.json();
+  return { data };
+}
+function createSiteRemindersRouter(deps = {}) {
+  const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const effectiveList = deps.listLive ?? defaultListLive;
+  const effectiveToggle = deps.toggleLive ?? defaultToggleLive;
+  const router = Router6();
+  const liveGuards = getMode() === "live" ? [effectiveValidate] : [];
+  router.get(
+    "/site-reminders/:projectId",
+    ...liveGuards,
+    async (req, res) => {
+      const { projectId } = req.params;
+      if (!projectId) {
+        return res.status(400).json({ error: "Missing required parameter: projectId" });
+      }
+      try {
+        if (getMode() === "mock") {
+          return res.status(200).json({ site_reminders: mockList(projectId) });
+        }
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        const clientVersion = req.header("x-ouvro-client-version") || "unknown";
+        const result = await effectiveList(
+          archidocApiUrl,
+          projectId,
+          clientVersion
+        );
+        if ("error" in result) {
+          return res.status(result.status).json({ error: result.error });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(error, "Site Reminders List");
+        return res.status(status).json({ error: message });
+      }
+    }
+  );
+  router.patch(
+    "/site-reminders/:projectId/:reminderId",
+    ...liveGuards,
+    async (req, res) => {
+      const { projectId, reminderId } = req.params;
+      const body = req.body || {};
+      if (!projectId || !reminderId) {
+        return res.status(400).json({ error: "Missing required parameter: projectId or reminderId" });
+      }
+      if (typeof body.is_done !== "boolean") {
+        return res.status(400).json({ error: "Field is_done (boolean) is required" });
+      }
+      const isDone = body.is_done;
+      try {
+        if (getMode() === "mock") {
+          const updated = mockToggle(projectId, reminderId, isDone);
+          if (!updated) {
+            return res.status(404).json({ error: "Site reminder not found" });
+          }
+          return res.status(200).json(updated);
+        }
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        const clientVersion = req.header("x-ouvro-client-version") || "unknown";
+        const result = await effectiveToggle(
+          archidocApiUrl,
+          projectId,
+          reminderId,
+          isDone,
+          clientVersion
+        );
+        if ("error" in result) {
+          return res.status(result.status).json({ error: result.error });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(
+          error,
+          "Site Reminders Toggle"
+        );
+        return res.status(status).json({ error: message });
+      }
+    }
+  );
+  return router;
+}
+var siteRemindersRouter = createSiteRemindersRouter();
+
+// server/routes/contractors.ts
+import {
+  Router as Router7
+} from "express";
+var CONTRACTORS_TIMEOUT_MS = 15e3;
+function getMode2() {
+  const mode = process.env.CONTRACTORS_MODE;
+  if (mode === "live" || mode === "mock") return mode;
+  return "auto";
+}
+var MOCK_CONTRACTORS = [
+  {
+    id: "ent-1",
+    name: "Batim Gros \u0152uvre",
+    town: "N\xEEmes",
+    postcode: "30000",
+    contact_name: "Karim Bela\xEFd"
+  },
+  {
+    id: "ent-2",
+    name: "\xC9lectricit\xE9 C\xE9venole",
+    town: "Al\xE8s",
+    postcode: "30100",
+    contact_name: "Sophie Durand"
+  },
+  {
+    id: "ent-3",
+    name: "Plomberie Gardoise",
+    town: "Uz\xE8s",
+    postcode: "30700",
+    contact_name: "Marc Reynaud"
+  },
+  {
+    id: "ent-4",
+    name: "Menuiseries du Sud",
+    town: "Montpellier",
+    postcode: "34000",
+    contact_name: "Claire Fabre"
+  },
+  {
+    id: "ent-5",
+    name: "Ateliers Peinture Provence",
+    town: "Avignon",
+    postcode: "84000",
+    contact_name: "Julien Roux"
+  }
+];
+function mockList2() {
+  return [...MOCK_CONTRACTORS];
+}
+function buildAuthHeaders2() {
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  headers["Authorization"] = `Bearer ${apiKey}`;
+  return headers;
+}
+async function defaultListLive2(archidocApiUrl) {
+  const headers = buildAuthHeaders2();
+  if (!headers) {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC",
+      status: 500
+    };
+  }
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/ouvro/contractors`,
+    { method: "GET", headers, timeout: CONTRACTORS_TIMEOUT_MS }
+  );
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    console.error(`[Contractors] ARCHIDOC list error (${response.status}):`, text);
+    return { error: "Failed to load contractors", status: response.status };
+  }
+  const data = await response.json();
+  const contractors = Array.isArray(data) ? data : data.contractors ?? [];
+  return { data: { contractors } };
+}
+function createContractorsRouter(deps = {}) {
+  const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const effectiveList = deps.listLive ?? defaultListLive2;
+  const router = Router7();
+  const guardUnlessMock = (req, res, next) => {
+    if (getMode2() === "mock") return next();
+    return effectiveValidate(req, res, next);
+  };
+  router.get(
+    "/contractors",
+    guardUnlessMock,
+    async (_req, res) => {
+      try {
+        const mode = getMode2();
+        if (mode === "mock") {
+          return res.status(200).json({ contractors: mockList2() });
+        }
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        const result = await effectiveList(archidocApiUrl);
+        if ("error" in result) {
+          if (mode === "auto" && result.status === 404) {
+            console.warn(
+              "[Contractors] ARCHIDOC route missing (404) \u2014 serving seeded fallback list (mode=auto)"
+            );
+            return res.status(200).json({ contractors: mockList2() });
+          }
+          return res.status(result.status).json({ error: result.error });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(error, "Contractors List");
+        return res.status(status).json({ error: message });
+      }
+    }
+  );
+  return router;
+}
+var contractorsRouter = createContractorsRouter();
+
+// server/routes/uploads.ts
+import {
+  Router as Router8
+} from "express";
+if (!process.env.OUVRO_API_KEY) {
+  if (process.env.NODE_ENV === "production") {
+    console.error(
+      "[Uploads] FATAL CONFIG: OUVRO_API_KEY is not set in production \u2014 /api/uploads/request-url will refuse all requests with 500 MISSING_API_KEY until the secret is provisioned"
+    );
+  } else {
+    console.warn(
+      "[Uploads] WARNING: OUVRO_API_KEY is not set \u2014 requests to Archidoc upload-url will be unauthenticated (development mode)"
+    );
+  }
+}
+var UPLOAD_URL_TIMEOUT_MS = 15e3;
+var CLIENT_VERSION_HEADER2 = "x-ouvro-client-version";
+async function defaultForwardUploadUrl(archidocApiUrl, payload, clientVersion) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-OUVRO-Client-Version": clientVersion
+  };
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  } else if (process.env.NODE_ENV === "production") {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated upload-url request to Archidoc",
+      status: 500,
+      code: "MISSING_API_KEY"
+    };
+  }
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/uploads/request-url`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      timeout: UPLOAD_URL_TIMEOUT_MS
+    }
+  );
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    console.error(
+      `[Uploads RequestUrl] ARCHIDOC error (${response.status}):`,
+      errorText
+    );
+    let parsedCode;
+    let parsedMessage;
+    if (errorText) {
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.error === "string") parsedCode = parsed.error;
+          if (typeof parsed.message === "string")
+            parsedMessage = parsed.message;
+        }
+      } catch {
+      }
+    }
+    return {
+      error: parsedMessage || parsedCode || "Failed to obtain upload URL from ArchiDoc",
+      status: response.status,
+      code: parsedCode
+    };
+  }
+  const data = await response.json();
+  return { data };
+}
+function isNonEmptyString(v) {
+  return typeof v === "string" && v.trim().length > 0;
+}
+function createUploadsRouter(deps = {}) {
+  const router = Router8();
+  const effectiveForward = deps.forwardUploadUrl ?? defaultForwardUploadUrl;
+  const validate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  router.post(
+    "/uploads/request-url",
+    validate,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        if (!isNonEmptyString(body.name)) {
+          return res.status(400).json({
+            error: "Missing required field: name",
+            code: "VALIDATION_FAILED"
+          });
+        }
+        if (!isNonEmptyString(body.contentType)) {
+          return res.status(400).json({
+            error: "Missing required field: contentType",
+            code: "VALIDATION_FAILED"
+          });
+        }
+        if (typeof body.size !== "number" || !Number.isFinite(body.size) || body.size < 0) {
+          return res.status(400).json({
+            error: "size must be a non-negative number",
+            code: "VALIDATION_FAILED"
+          });
+        }
+        const archidocApiUrl = res.locals.archidocApiUrl;
+        const clientVersion = req.header(CLIENT_VERSION_HEADER2) || "unknown";
+        const result = await effectiveForward(
+          archidocApiUrl,
+          {
+            name: body.name,
+            contentType: body.contentType,
+            size: body.size
+          },
+          clientVersion
+        );
+        if ("error" in result) {
+          return res.status(result.status).json({ error: result.error, code: result.code });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(
+          error,
+          "Upload URL request"
+        );
+        const responseStatus = status === 503 || status === 504 ? status : 502;
+        return res.status(responseStatus).json({ error: message });
+      }
+    }
+  );
+  return router;
+}
+var uploadsRouter = createUploadsRouter();
+
+// server/routes/voice.ts
+import { Router as Router9 } from "express";
+
+// shared/voice-intent-types.ts
+var VOICE_ACTIONS = ["task", "fault", "reserve", "note"];
+var VOICE_SEVERITIES = ["minor", "major", "critical"];
+var VOICE_PRIORITIES = ["low", "normal", "high", "urgent"];
+function parseVoiceIntent(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const action = obj.action;
+  if (typeof action !== "string" || !VOICE_ACTIONS.includes(action)) {
+    return null;
+  }
+  const title = typeof obj.title === "string" ? obj.title.trim() : "";
+  if (!title) return null;
+  const intent = {
+    action,
+    title: title.slice(0, 200)
+  };
+  if (typeof obj.description === "string" && obj.description.trim()) {
+    intent.description = obj.description.trim().slice(0, 2e3);
+  }
+  if (typeof obj.severity === "string" && VOICE_SEVERITIES.includes(obj.severity) && (action === "fault" || action === "reserve")) {
+    intent.severity = obj.severity;
+  }
+  if (typeof obj.contractorName === "string" && obj.contractorName.trim()) {
+    intent.contractorName = obj.contractorName.trim().slice(0, 200);
+  }
+  if (typeof obj.location === "string" && obj.location.trim()) {
+    intent.location = obj.location.trim().slice(0, 200);
+  }
+  if (typeof obj.priority === "string" && VOICE_PRIORITIES.includes(obj.priority) && action === "task") {
+    intent.priority = obj.priority;
+  }
+  return intent;
+}
+
+// server/routes/voice.ts
+var voiceRouter = Router9();
+var MAX_TRANSCRIPT_LENGTH = 4e3;
+var INTENT_PROMPT = `You are the voice-command interpreter for OUVRO, a construction-site field app used by a French ma\xEEtre d'\u0153uvre. The user spoke a command (French or English, possibly mixed). Map it to EXACTLY ONE structured action.
+
+Supported actions:
+- "task": a to-do / action item ("cr\xE9er une t\xE2che", "il faut faire...", "rappelle-moi de...")
+- "fault": a d\xE9faut \u2014 a defect in executed work ("d\xE9faut", "malfa\xE7on")
+- "reserve": a r\xE9serve \u2014 a reservation raised at handover/inspection ("r\xE9serve")
+- "note": a general project note ("note", "noter que", "ajouter une note")
+
+Output STRICT JSON only (no markdown, no commentary) with this shape:
+{"action":"task"|"fault"|"reserve"|"note","title":"short title (max ~80 chars, same language as the speaker)","description":"optional details","severity":"minor"|"major"|"critical" (only for fault/reserve, only if clearly stated),"contractorName":"company/lot name if mentioned","location":"place in the building if mentioned","priority":"low"|"normal"|"high"|"urgent" (only for task, only if clearly stated)}
+
+If the command does not map to any supported action, output exactly: {"action":"none"}
+Do not invent details that were not spoken.`;
+voiceRouter.post("/voice/interpret", async (req, res) => {
+  try {
+    const { transcript, projectName } = req.body;
+    if (typeof transcript !== "string" || !transcript.trim()) {
+      return res.status(400).json({ error: "transcript is required" });
+    }
+    if (transcript.length > MAX_TRANSCRIPT_LENGTH) {
+      return res.status(400).json({
+        error: `transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`
+      });
+    }
+    const contextLine = typeof projectName === "string" && projectName.trim() ? `
+Current project: ${projectName.trim().slice(0, 200)}` : "";
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `${INTENT_PROMPT}${contextLine}
+
+Spoken command:
+"""${transcript.trim()}"""`
+            }
+          ]
+        }
+      ],
+      config: {
+        responseMimeType: "application/json"
+      }
     });
-    res.json(updatedObservation);
+    const rawText = response.text || "";
+    let parsedJson;
+    try {
+      parsedJson = JSON.parse(rawText);
+    } catch {
+      console.error("[Voice Interpret] Model returned non-JSON output:", rawText.slice(0, 300));
+      return res.status(502).json({
+        error: "Could not interpret the command (invalid AI output). Please retry."
+      });
+    }
+    const intent = parseVoiceIntent(parsedJson);
+    if (!intent) {
+      return res.status(422).json({
+        error: "Command not understood. Try rephrasing, e.g. \xAB Cr\xE9er une r\xE9serve : prise \xE0 d\xE9placer au RDC \xBB.",
+        code: "COMMAND_NOT_UNDERSTOOD"
+      });
+    }
+    return res.json({ intent });
   } catch (error) {
-    console.error("Error marking observation as synced:", error);
-    res.status(500).json({ error: "Failed to mark observation as synced" });
+    const { status, message } = formatServerError(error, "Voice Interpret");
+    return res.status(status).json({ error: message });
+  }
+});
+
+// server/routes/notes.ts
+import { Router as Router10 } from "express";
+var notesRouter = Router10();
+var MAX_CONTENT_LENGTH = 1e4;
+function looksLikeRouteNotDeployed(status, bodyText) {
+  if (status !== 404) return false;
+  return /cannot\s+(get|post)/i.test(bodyText) || /<\s*(?:!doctype|html)/i.test(bodyText);
+}
+notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
+  const localId = typeof req.body?.localId === "string" ? req.body.localId : "unknown";
+  try {
+    const { projectId, projectName, content, createdAt, createdBy } = req.body;
+    if (!localId || localId === "unknown") {
+      return res.status(400).json({ success: false, error: "Missing required field: localId", localId });
+    }
+    if (!projectId) {
+      return res.status(400).json({ success: false, error: "Missing required field: projectId", localId });
+    }
+    if (typeof content !== "string" || !content.trim()) {
+      return res.status(400).json({ success: false, error: "Missing required field: content", localId });
+    }
+    if (content.length > MAX_CONTENT_LENGTH) {
+      return res.status(400).json({ success: false, error: `content exceeds maximum length of ${MAX_CONTENT_LENGTH} characters`, localId });
+    }
+    const headers = archidocAuthHeaders("Note Sync");
+    if (!headers) {
+      return res.status(500).json({ success: false, error: "Server misconfigured: missing ARCHIDOC credentials", localId });
+    }
+    const archidocApiUrl = res.locals.archidocApiUrl;
+    const response = await archidocFetch(`${archidocApiUrl}/api/ouvro/project-notes`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        localId,
+        projectId,
+        projectName: projectName || void 0,
+        content: content.trim(),
+        createdAt: createdAt || (/* @__PURE__ */ new Date()).toISOString(),
+        createdBy: createdBy || "OUVRO Field User"
+      })
+    });
+    if (!response.ok) {
+      const bodyText = await response.text();
+      if (looksLikeRouteNotDeployed(response.status, bodyText)) {
+        console.warn(`[Note Sync] localId=${localId} \u2014 ARCHIDOC project-notes route not deployed yet (HTML 404)`);
+        return res.status(503).json({
+          success: false,
+          error: "ARCHIDOC n'a pas encore activ\xE9 les Notes du projet. La note reste en attente et sera envoy\xE9e automatiquement.",
+          code: "ENDPOINT_NOT_LIVE",
+          localId
+        });
+      }
+      console.error(`[Note Sync] localId=${localId} \u2014 ARCHIDOC error (${response.status}):`, bodyText.slice(0, 300));
+      return res.status(502).json({ success: false, error: `Failed to sync note (ARCHIDOC ${response.status})`, localId });
+    }
+    const data = await response.json();
+    const archidocNoteId = String(data.id || data.noteId || data.note_id || `archidoc_${Date.now()}`);
+    console.log(`[Note Sync] localId=${localId} \u2014 synced, archidocNoteId=${archidocNoteId}`);
+    return res.status(200).json({ success: true, localId, archidocNoteId });
+  } catch (error) {
+    const { status, message } = formatServerError(error, "Note Sync");
+    const responseStatus = status === 503 || status === 504 ? status : 502;
+    return res.status(responseStatus).json({ success: false, error: message, localId });
   }
 });
 
 // server/routes.ts
 async function registerRoutes(app2) {
-  registerChatRoutes(app2);
-  registerImageRoutes(app2);
   app2.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: (/* @__PURE__ */ new Date()).toISOString(), uptime: process.uptime() });
   });
-  app2.use("/api", projectsRouter);
-  app2.use("/api", observationsRouter);
   app2.use("/api", aiRouter);
   app2.use("/api", archidocRouter);
   app2.use("/api", syncRouter);
+  app2.use("/api", dqeRouter);
+  app2.use("/api", snagsRouter);
+  app2.use("/api", siteRemindersRouter);
+  app2.use("/api", uploadsRouter);
+  app2.use("/api", contractorsRouter);
+  app2.use("/api", voiceRouter);
+  app2.use("/api", notesRouter);
   const httpServer = createServer(app2);
   return httpServer;
 }
 
+// server/cache-headers.ts
+var IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+var MANIFEST_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=2592000";
+var MANIFEST_VARY = "expo-platform, Accept";
+var DEFAULT_STATIC_CACHE_CONTROL = "public, max-age=86400";
+function isImmutableExpoBundlePath(filePath) {
+  if (filePath.endsWith(".bundle")) return true;
+  if (filePath.includes("/bundles/")) return true;
+  if (/\/\d+(?:-\d+)?\/_expo\/static\//.test(filePath)) return true;
+  return false;
+}
+function isContentHashedAsset(filePath) {
+  return /\.[0-9a-f]{8,}\./.test(filePath);
+}
+function applyExpoStaticCacheHeaders(res, filePath) {
+  if (filePath.endsWith("manifest.json")) {
+    res.setHeader("Cache-Control", MANIFEST_CACHE_CONTROL);
+    res.setHeader("Vary", MANIFEST_VARY);
+    return;
+  }
+  if (isImmutableExpoBundlePath(filePath)) {
+    res.setHeader("Cache-Control", IMMUTABLE_CACHE_CONTROL);
+    return;
+  }
+  if (isContentHashedAsset(filePath)) {
+    res.setHeader("Cache-Control", IMMUTABLE_CACHE_CONTROL);
+    return;
+  }
+  res.setHeader("Cache-Control", DEFAULT_STATIC_CACHE_CONTROL);
+}
+
 // server/index.ts
-import * as fs from "fs";
+import * as fs2 from "fs";
 import * as path from "path";
 var app = express();
 var log = console.log;
@@ -1094,7 +1735,7 @@ function setupRequestLogging(app2) {
 function getAppName() {
   try {
     const appJsonPath = path.resolve(process.cwd(), "app.json");
-    const appJsonContent = fs.readFileSync(appJsonPath, "utf-8");
+    const appJsonContent = fs2.readFileSync(appJsonPath, "utf-8");
     const appJson = JSON.parse(appJsonContent);
     return appJson.expo?.name || "App Landing Page";
   } catch {
@@ -1108,13 +1749,15 @@ function serveExpoManifest(platform, res) {
     platform,
     "manifest.json"
   );
-  if (!fs.existsSync(manifestPath)) {
+  if (!fs2.existsSync(manifestPath)) {
     return res.status(404).json({ error: `Manifest not found for platform: ${platform}` });
   }
   res.setHeader("expo-protocol-version", "1");
   res.setHeader("expo-sfv-version", "0");
   res.setHeader("content-type", "application/json");
-  const manifest = fs.readFileSync(manifestPath, "utf-8");
+  res.setHeader("Cache-Control", MANIFEST_CACHE_CONTROL);
+  res.setHeader("Vary", MANIFEST_VARY);
+  const manifest = fs2.readFileSync(manifestPath, "utf-8");
   res.send(manifest);
 }
 function serveLandingPage({
@@ -1133,6 +1776,11 @@ function serveLandingPage({
   log(`expsUrl`, expsUrl);
   const html = landingPageTemplate.replace(/BASE_URL_PLACEHOLDER/g, baseUrl).replace(/EXPS_URL_PLACEHOLDER/g, expsUrl).replace(/APP_NAME_PLACEHOLDER/g, appName);
   res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader(
+    "Cache-Control",
+    "public, max-age=300, stale-while-revalidate=2592000"
+  );
+  res.setHeader("Vary", "expo-platform, Accept");
   res.status(200).send(html);
 }
 function configureExpoAndLanding(app2) {
@@ -1142,7 +1790,7 @@ function configureExpoAndLanding(app2) {
     "templates",
     "landing-page.html"
   );
-  const landingPageTemplate = fs.readFileSync(templatePath, "utf-8");
+  const landingPageTemplate = fs2.readFileSync(templatePath, "utf-8");
   const appName = getAppName();
   log("Serving static Expo files with dynamic manifest routing");
   app2.use((req, res, next) => {
@@ -1166,8 +1814,33 @@ function configureExpoAndLanding(app2) {
     }
     next();
   });
-  app2.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
-  app2.use(express.static(path.resolve(process.cwd(), "static-build")));
+  app2.get("/sw.js", (_req, res) => {
+    const swPath = path.resolve(process.cwd(), "server", "templates", "sw.js");
+    if (fs2.existsSync(swPath)) {
+      res.setHeader("Content-Type", "application/javascript");
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.sendFile(swPath);
+    } else {
+      res.status(404).send("Not found");
+    }
+  });
+  app2.use(
+    "/assets",
+    express.static(path.resolve(process.cwd(), "assets"), {
+      maxAge: "365d",
+      immutable: true
+    })
+  );
+  app2.use(
+    express.static(path.resolve(process.cwd(), "static-build"), {
+      // Cache contract enforced and unit-tested in
+      // server/__tests__/cache-headers.test.ts. Content-addressed Expo bundle
+      // paths (/<timestamp>/_expo/static/js/<platform>/bundle.js plus the
+      // hashed assets under that tree) MUST be served as immutable so Expo Go
+      // never re-downloads them on cold launch over poor signal.
+      setHeaders: applyExpoStaticCacheHeaders
+    })
+  );
   log("Expo routing: Checking expo-platform header on / and /manifest");
 }
 function setupErrorHandler(app2) {
@@ -1181,7 +1854,15 @@ function setupErrorHandler(app2) {
     }
   });
 }
+function validateRequiredEnv() {
+  if (process.env.NODE_ENV === "production" && !process.env.OUVRO_API_KEY) {
+    throw new Error(
+      "OUVRO_API_KEY is required in production \u2014 refusing to start. Set OUVRO_API_KEY so requests forwarded to Archidoc are authenticated."
+    );
+  }
+}
 (async () => {
+  validateRequiredEnv();
   setupCors(app);
   setupBodyParsing(app);
   setupRequestLogging(app);

@@ -38,6 +38,8 @@ import { offlineTaskService } from "@/lib/offline-tasks";
 import { offlineAnnotationService } from "@/lib/offline-annotations";
 import { offlineDQEService } from "@/lib/offline-dqe";
 import { offlineSnagService } from "@/lib/offline-snags";
+import { offlineNoteService, type OfflineNote, type NoteSyncState } from "@/lib/offline-notes";
+import { offlineVoiceCommandService, type PendingVoiceCommand } from "@/lib/offline-voice-commands";
 import { useQuery } from "@tanstack/react-query";
 import { fetchArchidocProjects, type MappedProject } from "@/lib/archidoc-api";
 import { Modal } from "react-native";
@@ -209,8 +211,46 @@ export default function QueueScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
 
+  // --- Notes du projet queue (text-only, waits on ARCHIDOC endpoint) ---
+  const [notes, setNotes] = useState<OfflineNote[]>([]);
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let mounted = true;
+    (async () => {
+      await offlineNoteService.initialize();
+      if (!mounted) return;
+      setNotes(offlineNoteService.getNotes());
+      unsubscribe = offlineNoteService.subscribe(() => {
+        setNotes(offlineNoteService.getNotes());
+      });
+    })();
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  // --- Voice commands recorded offline (raw audio awaiting processing) ---
+  const [voiceCommands, setVoiceCommands] = useState<PendingVoiceCommand[]>([]);
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let mounted = true;
+    (async () => {
+      await offlineVoiceCommandService.initialize();
+      if (!mounted) return;
+      setVoiceCommands(offlineVoiceCommandService.getCommands());
+      unsubscribe = offlineVoiceCommandService.subscribe(() => {
+        setVoiceCommands(offlineVoiceCommandService.getCommands());
+      });
+    })();
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, []);
+
   // --- "Assign project" repair flow for items stuck without a projectId ---
-  type AssignKind = "observation" | "task" | "annotation" | "dqe" | "snag";
+  type AssignKind = "observation" | "task" | "annotation" | "dqe" | "snag" | "note";
   const [assignTarget, setAssignTarget] = useState<{ kind: AssignKind; localId: string } | null>(null);
   const { data: assignableProjects = [], isLoading: projectsLoading } = useQuery<MappedProject[]>({
     queryKey: ["archidoc-projects"],
@@ -244,6 +284,9 @@ export default function QueueScreen() {
         case "snag":
           await offlineSnagService.assignProject(assignTarget.localId, assignment);
           refreshSnagCaptures();
+          break;
+        case "note":
+          await offlineNoteService.assignProject(assignTarget.localId, assignment);
           break;
       }
       setAssignTarget(null);
@@ -293,6 +336,11 @@ export default function QueueScreen() {
   const pendingSnagCaptures = snagCaptures.filter((c) => c.syncState !== "complete");
   const completedSnagCaptures = snagCaptures.filter((c) => c.syncState === "complete");
 
+  const pendingNotes = notes.filter((n) => n.syncState !== "complete");
+  const completedNotes = notes.filter((n) => n.syncState === "complete");
+  const notePendingCount = pendingNotes.length;
+  const failedNoteCount = notes.filter((n) => n.syncState === "failed").length;
+
   useEffect(() => {
     if (previousSyncingRef.current && !isSyncing && pendingCount === 0 && completedObservations.length > 0) {
       if (Platform.OS !== "web") {
@@ -331,6 +379,7 @@ export default function QueueScreen() {
       retryAllAnnotations(),
       retryAllDQE(),
       retryAllSnags(),
+      offlineNoteService.retryAllFailed(),
     ]);
   }, [isNetworkAvailable, retryAllFailed, retryAllTasks, retryAllAnnotations, retryAllDQE, retryAllSnags]);
 
@@ -346,6 +395,7 @@ export default function QueueScreen() {
       retryAllAnnotations(),
       retryAllDQE(),
       retryAllSnags(),
+      offlineNoteService.retryAllFailed(),
     ]);
   }, [retryAllFailed, retryAllTasks, retryAllAnnotations, retryAllDQE, retryAllSnags]);
 
@@ -413,7 +463,7 @@ export default function QueueScreen() {
   }, [retryAnnotation]);
 
   const handleClearCompleted = useCallback(() => {
-    const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length;
+    const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length + completedNotes.length;
     Alert.alert(
       "Clear Synced Items",
       `Remove ${totalCompleted} synced item${totalCompleted > 1 ? "s" : ""} from this list? They are safely stored in ARCHIDOC.`,
@@ -427,6 +477,7 @@ export default function QueueScreen() {
             clearCompletedAnnotations();
             clearCompletedDQE();
             clearCompletedSnags();
+            offlineNoteService.clearCompleted();
             if (Platform.OS !== "web") {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             }
@@ -434,7 +485,7 @@ export default function QueueScreen() {
         },
       ]
     );
-  }, [completedObservations.length, completedTasks.length, completedAnnotations.length, completedDQECaptures.length, completedSnagCaptures.length, clearCompleted, clearCompletedTasks, clearCompletedAnnotations, clearCompletedDQE, clearCompletedSnags]);
+  }, [completedObservations.length, completedTasks.length, completedAnnotations.length, completedDQECaptures.length, completedSnagCaptures.length, completedNotes.length, clearCompleted, clearCompletedTasks, clearCompletedAnnotations, clearCompletedDQE, clearCompletedSnags]);
 
   const handleDeleteTask = useCallback((localId: string) => {
     Alert.alert(
@@ -1257,12 +1308,222 @@ export default function QueueScreen() {
     );
   };
 
+  const handleDeleteVoiceCommand = (localId: string) => {
+    Alert.alert(
+      "Supprimer la commande vocale",
+      "L'enregistrement sera définitivement supprimé sans être traité.",
+      [
+        { text: "Garder", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: () => {
+            if (Platform.OS !== "web") {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            }
+            offlineVoiceCommandService.remove(localId);
+          },
+        },
+      ]
+    );
+  };
+
+  const renderVoiceCommand = ({ item }: { item: PendingVoiceCommand }) => (
+    <Card style={styles.observationCard}>
+      <View style={styles.observationHeader}>
+        <View style={[styles.thumbnailPlaceholder, { backgroundColor: "#EDE9FE" }]}>
+          <Feather name="mic" size={24} color="#7C3AED" />
+        </View>
+        <View style={styles.observationInfo}>
+          <View style={styles.taskBadgeRow}>
+            <View style={[styles.taskTypeBadge, { backgroundColor: "#7C3AED20" }]}>
+              <ThemedText style={[styles.taskTypeBadgeText, { color: "#7C3AED" }]}>
+                COMMANDE VOCALE
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedText style={styles.observationTitle} numberOfLines={1}>
+            Enregistrement de {Math.max(1, Math.round(item.audioDuration))} s à traiter
+          </ThemedText>
+          <ThemedText style={[styles.observationDate, { color: theme.textSecondary }]}>
+            {item.projectName} - {new Date(item.recordedAt).toLocaleString()}
+          </ThemedText>
+        </View>
+      </View>
+      <View style={styles.actionButtons}>
+        <Pressable
+          style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+          onPress={() =>
+            navigation.navigate("VoiceCommand", {
+              projectId: item.projectId,
+              projectName: item.projectName,
+              autoProcessCommandId: item.localId,
+            })
+          }
+        >
+          <Feather name="play" size={16} color="#FFFFFF" />
+          <ThemedText style={styles.actionButtonText}>Traiter</ThemedText>
+        </Pressable>
+        <Pressable
+          style={[styles.actionButtonIcon, { backgroundColor: theme.backgroundSecondary }]}
+          onPress={() => handleDeleteVoiceCommand(item.localId)}
+        >
+          <Feather name="trash-2" size={18} color={BrandColors.error} />
+        </Pressable>
+      </View>
+    </Card>
+  );
+
+  const getNoteStateInfo = (
+    state: NoteSyncState
+  ): { color: string; icon: keyof typeof Feather.glyphMap; label: string } => {
+    switch (state) {
+      case "pending":
+        return { color: BrandColors.warning, icon: "clock", label: "Pending" };
+      case "uploading":
+        return { color: BrandColors.info, icon: "upload-cloud", label: "Sending…" };
+      case "waiting_endpoint":
+        return { color: "#D97706", icon: "pause-circle", label: "En attente d'ARCHIDOC" };
+      case "complete":
+        return { color: BrandColors.success, icon: "check-circle", label: "Synced" };
+      case "failed":
+        return { color: BrandColors.error, icon: "alert-circle", label: "Failed" };
+      default:
+        return { color: theme.textTertiary, icon: "clock", label: "Unknown" };
+    }
+  };
+
+  const handleDeleteNote = (localId: string) => {
+    Alert.alert(
+      "Supprimer la note",
+      "Cette note sera définitivement supprimée de l'appareil.",
+      [
+        { text: "Garder", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: () => {
+            if (Platform.OS !== "web") {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            }
+            offlineNoteService.removeNote(localId);
+          },
+        },
+      ]
+    );
+  };
+
+  const renderNote = ({ item }: { item: OfflineNote }) => {
+    const stateInfo = getNoteStateInfo(item.syncState);
+    const isComplete = item.syncState === "complete";
+    const isWaiting = item.syncState === "waiting_endpoint";
+    const isUploading = item.syncState === "uploading";
+
+    return (
+      <Card
+        style={
+          isComplete
+            ? { ...styles.observationCard, ...styles.completedCard }
+            : styles.observationCard
+        }
+      >
+        <View style={styles.observationHeader}>
+          <View
+            style={[
+              styles.thumbnailPlaceholder,
+              { backgroundColor: "#E0E7FF" },
+              isComplete && { backgroundColor: `${BrandColors.success}15` },
+            ]}
+          >
+            <Feather
+              name={isComplete ? "check-circle" : "file-text"}
+              size={24}
+              color={isComplete ? BrandColors.success : BrandColors.accent}
+            />
+          </View>
+          <View style={styles.observationInfo}>
+            <View style={styles.taskBadgeRow}>
+              <View style={[styles.taskTypeBadge, { backgroundColor: `${BrandColors.accent}20` }]}>
+                <ThemedText style={[styles.taskTypeBadgeText, { color: BrandColors.accent }]}>
+                  NOTE
+                </ThemedText>
+              </View>
+            </View>
+            <ThemedText style={styles.observationTitle} numberOfLines={2}>
+              {item.content}
+            </ThemedText>
+            <ThemedText style={[styles.observationDate, { color: theme.textSecondary }]}>
+              {item.projectName} - {new Date(item.createdAt).toLocaleDateString()}
+            </ThemedText>
+            {isComplete && item.syncCompletedAt ? (
+              <ThemedText style={[styles.syncTimestamp, { color: BrandColors.success }]}>
+                Synchronisé {new Date(item.syncCompletedAt).toLocaleString()}
+              </ThemedText>
+            ) : null}
+          </View>
+          <View style={[styles.syncBadge, { backgroundColor: stateInfo.color }]}>
+            {isUploading ? (
+              <ActivityIndicator size={14} color="#FFFFFF" />
+            ) : (
+              <Feather name={stateInfo.icon} size={14} color="#FFFFFF" />
+            )}
+          </View>
+        </View>
+
+        {isWaiting ? (
+          <View style={[styles.errorBanner, { backgroundColor: "#FEF3C7" }]}>
+            <Feather name="pause-circle" size={14} color="#D97706" />
+            <ThemedText style={[styles.errorText, { color: "#92400E" }]} numberOfLines={2}>
+              ARCHIDOC n'a pas encore activé les Notes du projet — envoi automatique dès activation.
+            </ThemedText>
+          </View>
+        ) : item.lastSyncError && !isComplete ? (
+          <View style={[styles.errorBanner, { backgroundColor: `${BrandColors.error}20` }]}>
+            <Feather name="alert-circle" size={14} color={BrandColors.error} />
+            <ThemedText style={[styles.errorText, { color: BrandColors.error }]} numberOfLines={2}>
+              {item.lastSyncError}
+            </ThemedText>
+          </View>
+        ) : null}
+
+        {!isComplete ? (
+          <View style={styles.actionButtons}>
+            {isMissingProjectId(item.projectId) ? renderAssignProjectButton("note", item.localId) : null}
+            {item.syncState === "failed" || item.syncState === "pending" ? (
+              <Pressable
+                style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+                onPress={() => offlineNoteService.retryNote(item.localId)}
+              >
+                <Feather
+                  name={item.syncState === "failed" ? "refresh-cw" : "upload-cloud"}
+                  size={16}
+                  color="#FFFFFF"
+                />
+                <ThemedText style={styles.actionButtonText}>
+                  {item.syncState === "failed" ? "Retry" : isNetworkAvailable ? "Sync" : "Queued"}
+                </ThemedText>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[styles.actionButtonIcon, { backgroundColor: theme.backgroundSecondary }]}
+              onPress={() => handleDeleteNote(item.localId)}
+            >
+              <Feather name="trash-2" size={18} color={BrandColors.error} />
+            </Pressable>
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
   type QueueItem = 
     | { type: "observation"; data: OfflineObservation }
     | { type: "task"; data: OfflineTask }
     | { type: "annotation"; data: OfflineAnnotation }
     | { type: "dqe"; data: PendingDQECapture }
     | { type: "snag"; data: PendingSnagCapture }
+    | { type: "note"; data: OfflineNote }
+    | { type: "voicecmd"; data: PendingVoiceCommand }
     | { type: "section"; title: string };
 
   const buildQueueItems = (): QueueItem[] => {
@@ -1293,9 +1554,20 @@ export default function QueueScreen() {
       pendingObservations.forEach((o) => items.push({ type: "observation", data: o }));
     }
 
-    const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length;
+    if (voiceCommands.length > 0) {
+      items.push({ type: "section", title: `Commandes vocales à traiter (${voiceCommands.length})` });
+      voiceCommands.forEach((c) => items.push({ type: "voicecmd", data: c }));
+    }
+
+    if (pendingNotes.length > 0) {
+      items.push({ type: "section", title: `Notes du projet (${pendingNotes.length})` });
+      pendingNotes.forEach((n) => items.push({ type: "note", data: n }));
+    }
+
+    const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length + completedNotes.length;
     if (totalCompleted > 0) {
       items.push({ type: "section", title: `Synced (${totalCompleted})` });
+      completedNotes.forEach((n) => items.push({ type: "note", data: n }));
       completedDQECaptures.forEach((c) => items.push({ type: "dqe", data: c }));
       completedSnagCaptures.forEach((s) => items.push({ type: "snag", data: s }));
       completedAnnotations.forEach((a) => items.push({ type: "annotation", data: a }));
@@ -1307,8 +1579,8 @@ export default function QueueScreen() {
   };
 
   const queueItems = buildQueueItems();
-  const totalPending = pendingCount + taskPendingCount + annotationPendingCount + dqePendingCount + snagPendingCount;
-  const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length;
+  const totalPending = pendingCount + taskPendingCount + annotationPendingCount + dqePendingCount + snagPendingCount + notePendingCount + voiceCommands.length;
+  const totalCompleted = completedObservations.length + completedTasks.length + completedAnnotations.length + completedDQECaptures.length + completedSnagCaptures.length + completedNotes.length;
 
   const renderQueueItem = ({ item }: { item: QueueItem }) => {
     if (item.type === "section") {
@@ -1324,6 +1596,12 @@ export default function QueueScreen() {
     if (item.type === "snag") {
       return renderSnagCapture({ item: item.data });
     }
+    if (item.type === "note") {
+      return renderNote({ item: item.data });
+    }
+    if (item.type === "voicecmd") {
+      return renderVoiceCommand({ item: item.data });
+    }
     if (item.type === "task") {
       return renderTask({ item: item.data });
     }
@@ -1334,7 +1612,7 @@ export default function QueueScreen() {
   };
 
   const totalFailed =
-    failedObsCount + failedTaskCount + failedAnnotationCount + failedDQECount + failedSnagCount;
+    failedObsCount + failedTaskCount + failedAnnotationCount + failedDQECount + failedSnagCount + failedNoteCount;
 
   return (
     <BackgroundView style={styles.container}>

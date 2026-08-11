@@ -36,7 +36,19 @@ export class DurableQueueStore<T extends { localId: string }> {
     }
   }
 
-  async copyToDurableStorage(uri: string, fileName: string): Promise<string> {
+  /**
+   * Copies a file into this queue's durable directory.
+   *
+   * Default (lenient) mode preserves the historical behavior of returning the
+   * original URI when the copy fails. Pass `{ strict: true }` when the caller
+   * is about to release the source file: the error is rethrown so the caller
+   * can keep the source alive instead of persisting a doomed reference.
+   */
+  async copyToDurableStorage(
+    uri: string,
+    fileName: string,
+    opts?: { strict?: boolean }
+  ): Promise<string> {
     try {
       if (uri.startsWith("mock://") || uri.includes(`/${this.durableSubdir}/`)) {
         return uri;
@@ -53,10 +65,22 @@ export class DurableQueueStore<T extends { localId: string }> {
 
       await FileSystem.copyAsync({ from: uri, to: durableUri });
 
+      // Trust nothing: confirm the copy actually landed before the caller
+      // releases the source file.
+      const copiedInfo = await FileSystem.getInfoAsync(durableUri);
+      if (!copiedInfo.exists) {
+        throw new Error(`Durable copy missing after copyAsync: ${durableUri}`);
+      }
+
       if (__DEV__) console.log(`[${this.logPrefix}] Copied to durable storage:`, durableUri);
       return durableUri;
     } catch (error) {
       console.error(`[${this.logPrefix}] Failed to copy to durable storage:`, error);
+      if (opts?.strict) {
+        throw error instanceof Error
+          ? error
+          : new Error(`Durable copy failed for ${fileName}`);
+      }
       return uri;
     }
   }
