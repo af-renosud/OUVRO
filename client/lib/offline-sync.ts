@@ -3,6 +3,7 @@ import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import * as FileSystem from "expo-file-system/legacy";
 import { apiRequest, getApiUrl } from "./query-client";
 import { DurableQueueStore } from "./durable-queue-store";
+import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
 
 const STORAGE_KEYS = {
   PENDING_OBSERVATIONS: "ouvro_pending_observations",
@@ -271,6 +272,8 @@ class OfflineSyncService {
   }
 
   async addObservation(observation: Omit<OfflineObservation, "localId" | "syncState" | "retryCount" | "totalMediaSize" | "uploadedMediaSize" | "createdAt" | "modifiedAt">): Promise<string> {
+    const projectId = requireProjectId(observation.projectId, "observation");
+    observation = { ...observation, projectId, archidocProjectId: projectId };
     const localId = `obs_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const now = new Date().toISOString();
     
@@ -314,6 +317,16 @@ class OfflineSyncService {
     }
     
     return localId;
+  }
+
+  /** Repair path: assign a project to an observation stuck without one. */
+  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+    const obs = this.observations.get(localId);
+    if (!obs) return;
+    applyProjectAssignment(obs, assignment, new Date().toISOString());
+    obs.archidocProjectId = obs.projectId;
+    await this.persist();
+    this.emit("stateChanged");
   }
 
   async updateObservation(localId: string, updates: Partial<Pick<OfflineObservation, "title" | "description" | "transcription" | "translatedText">>): Promise<void> {

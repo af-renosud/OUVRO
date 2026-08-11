@@ -32,6 +32,15 @@ import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNaviga
 import type { OfflineObservation, ObservationSyncState } from "@/lib/offline-sync";
 import type { OfflineTask, TaskSyncState } from "@/lib/offline-tasks";
 import type { OfflineAnnotation, AnnotationSyncState } from "@/lib/offline-annotations";
+import { isMissingProjectId } from "@/lib/project-guard";
+import { offlineSyncService } from "@/lib/offline-sync";
+import { offlineTaskService } from "@/lib/offline-tasks";
+import { offlineAnnotationService } from "@/lib/offline-annotations";
+import { offlineDQEService } from "@/lib/offline-dqe";
+import { offlineSnagService } from "@/lib/offline-snags";
+import { useQuery } from "@tanstack/react-query";
+import { fetchArchidocProjects, type MappedProject } from "@/lib/archidoc-api";
+import { Modal } from "react-native";
 import type {
   PendingDQECapture,
   DQESyncState,
@@ -199,6 +208,63 @@ export default function QueueScreen() {
   } = useSnagSync();
 
   const [refreshing, setRefreshing] = useState(false);
+
+  // --- "Assign project" repair flow for items stuck without a projectId ---
+  type AssignKind = "observation" | "task" | "annotation" | "dqe" | "snag";
+  const [assignTarget, setAssignTarget] = useState<{ kind: AssignKind; localId: string } | null>(null);
+  const { data: assignableProjects = [], isLoading: projectsLoading } = useQuery<MappedProject[]>({
+    queryKey: ["archidoc-projects"],
+    queryFn: fetchArchidocProjects,
+    enabled: assignTarget !== null,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const handleAssignProject = useCallback(async (project: MappedProject) => {
+    if (!assignTarget) return;
+    if (isMissingProjectId(project.id)) {
+      Alert.alert("Projet invalide", "Ce projet n'a pas d'identifiant valide. Choisissez-en un autre.");
+      return;
+    }
+    const assignment = { projectId: project.id, projectName: project.name };
+    try {
+      switch (assignTarget.kind) {
+        case "observation":
+          await offlineSyncService.assignProject(assignTarget.localId, assignment);
+          break;
+        case "task":
+          await offlineTaskService.assignProject(assignTarget.localId, assignment);
+          break;
+        case "annotation":
+          await offlineAnnotationService.assignProject(assignTarget.localId, assignment);
+          break;
+        case "dqe":
+          await offlineDQEService.assignProject(assignTarget.localId, assignment);
+          refreshDQECaptures();
+          break;
+        case "snag":
+          await offlineSnagService.assignProject(assignTarget.localId, assignment);
+          refreshSnagCaptures();
+          break;
+      }
+      setAssignTarget(null);
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Impossible d'assigner le projet";
+      Alert.alert("Erreur", msg);
+    }
+  }, [assignTarget, refreshDQECaptures, refreshSnagCaptures]);
+
+  const renderAssignProjectButton = (kind: AssignKind, localId: string) => (
+    <Pressable
+      style={[styles.actionButton, { backgroundColor: "#D97706" }]}
+      onPress={() => setAssignTarget({ kind, localId })}
+    >
+      <Feather name="folder-plus" size={16} color="#FFFFFF" />
+      <ThemedText style={styles.actionButtonText}>Assign project</ThemedText>
+    </Pressable>
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -532,6 +598,7 @@ export default function QueueScreen() {
         <View style={styles.actionButtons}>
           {!isComplete ? (
             <>
+              {isMissingProjectId(item.projectId) ? renderAssignProjectButton("observation", item.localId) : null}
               <Pressable
                 style={[styles.actionButton, { backgroundColor: "#10B981" }]}
                 onPress={() => handleShare(item)}
@@ -648,6 +715,7 @@ export default function QueueScreen() {
         <View style={styles.actionButtons}>
           {!isComplete ? (
             <>
+              {isMissingProjectId(item.projectId) ? renderAssignProjectButton("task", item.localId) : null}
               {item.syncState === "accepted" ? (
                 <Pressable
                   style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
@@ -814,6 +882,7 @@ export default function QueueScreen() {
         <View style={styles.actionButtons}>
           {!isComplete ? (
             <>
+              {isMissingProjectId(item.projectId) ? renderAssignProjectButton("dqe", item.localId) : null}
               {item.syncState === "failed" ? (
                 <Pressable
                   style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
@@ -941,6 +1010,7 @@ export default function QueueScreen() {
         <View style={styles.actionButtons}>
           {!isComplete ? (
             <>
+              {isMissingProjectId(item.projectId) ? renderAssignProjectButton("annotation", item.localId) : null}
               {item.syncState === "failed" ? (
                 <Pressable
                   style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
@@ -1134,6 +1204,7 @@ export default function QueueScreen() {
         <View style={styles.actionButtons}>
           {!isComplete ? (
             <>
+              {isMissingProjectId(item.projectId) ? renderAssignProjectButton("snag", item.localId) : null}
               {item.syncState === "failed" || item.syncState === "pending" ? (
                 <Pressable
                   style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
@@ -1355,12 +1426,96 @@ export default function QueueScreen() {
           </View>
         }
       />
+
+      <Modal
+        visible={assignTarget !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAssignTarget(null)}
+      >
+        <View style={styles.assignModalOverlay}>
+          <View style={[styles.assignModalContent, { backgroundColor: theme.backgroundRoot, paddingBottom: insets.bottom + Spacing.lg }]}>
+            <View style={styles.assignModalHeader}>
+              <ThemedText style={styles.assignModalTitle}>Assign a project</ThemedText>
+              <Pressable onPress={() => setAssignTarget(null)}>
+                <Feather name="x" size={22} color={BrandColors.primary} />
+              </Pressable>
+            </View>
+            <ThemedText style={[styles.assignModalHint, { color: theme.textSecondary }]}>
+              This item was saved without a project and cannot sync. Pick the project it belongs to, then it will retry automatically.
+            </ThemedText>
+            <FlatList
+              data={assignableProjects.filter((p) => !isMissingProjectId(p.id))}
+              keyExtractor={(p) => p.id}
+              ListEmptyComponent={
+                <ThemedText style={[styles.assignModalEmpty, { color: theme.textSecondary }]}>
+                  {projectsLoading
+                    ? "Loading projects…"
+                    : "No projects available. Check your connection and try again."}
+                </ThemedText>
+              }
+              renderItem={({ item: project }) => (
+                <Pressable
+                  onPress={() => handleAssignProject(project)}
+                  style={[styles.assignProjectRow, { borderBottomColor: theme.border }]}
+                >
+                  <Feather name="folder" size={18} color={BrandColors.primary} />
+                  <ThemedText style={styles.assignProjectName} numberOfLines={1}>
+                    {project.name || project.id}
+                  </ThemedText>
+                  <Feather name="chevron-right" size={18} color={theme.textTertiary} />
+                </Pressable>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
     </BackgroundView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  assignModalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  assignModalContent: {
+    maxHeight: "70%",
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+  },
+  assignModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.sm,
+  },
+  assignModalTitle: {
+    ...Typography.h3,
+  },
+  assignModalHint: {
+    ...Typography.bodySmall,
+    marginBottom: Spacing.md,
+  },
+  assignModalEmpty: {
+    ...Typography.bodySmall,
+    paddingVertical: Spacing.lg,
+    textAlign: "center",
+  },
+  assignProjectRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  assignProjectName: {
     flex: 1,
   },
   header: {

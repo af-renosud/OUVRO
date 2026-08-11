@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
+import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
 import { requestUploadUrl, archiveUploadedFile } from "./archidoc-api";
 
 export type AnnotationSyncState = "pending" | "uploading" | "complete" | "failed";
@@ -140,6 +141,7 @@ class OfflineAnnotationService {
     projectName: string;
     originalFileName: string;
   }): Promise<string> {
+    params = { ...params, projectId: requireProjectId(params.projectId, "annotation") };
     const localId = `ann-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
     const fileInfo = await FileSystem.getInfoAsync(params.capturedUri);
@@ -180,6 +182,15 @@ class OfflineAnnotationService {
     this.annotations.delete(localId);
     await this.persist();
     this.emit("stateChanged");
+  }
+
+  /** Repair path: assign a project to an annotation stuck without one. */
+  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+    const annotation = this.annotations.get(localId);
+    if (!annotation) return;
+    applyProjectAssignment(annotation, assignment, new Date().toISOString());
+    await this.persist();
+    this.emit("annotationAdded", annotation);
   }
 
   async retryAnnotation(localId: string): Promise<void> {

@@ -140,7 +140,11 @@ export default function ObservationDetailsScreen() {
         navigation.popToTop();
       }
     } catch (error) {
-      Alert.alert("Error", "Failed to save observation. Please try again.");
+      const msg =
+        error instanceof Error && error.name === "MissingProjectError"
+          ? error.message
+          : "Failed to save observation. Please try again.";
+      Alert.alert("Error", msg);
       if (__DEV__) console.error("Error saving observation:", error);
     } finally {
       setIsSaving(false);

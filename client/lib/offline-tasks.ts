@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
+import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
 import { getApiUrl } from "./query-client";
 import type { TaskPriority, TaskClassification, TaskSyncPayload, TaskSyncSuccessResponse, TaskSyncErrorResponse } from "../../shared/task-sync-types";
 
@@ -170,6 +171,7 @@ class OfflineTaskService {
     recordedAt?: string;
     recordedBy?: string;
   }): Promise<string> {
+    params = { ...params, projectId: requireProjectId(params.projectId, "tâche") };
     const localId = `task_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const now = new Date().toISOString();
 
@@ -250,6 +252,21 @@ class OfflineTaskService {
     }
 
     this.tasks.delete(localId);
+    await this.persist();
+    this.emit("stateChanged");
+  }
+
+  /** Repair path: assign a project to a task stuck without one. */
+  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+    const task = this.tasks.get(localId);
+    if (!task) return;
+    applyProjectAssignment(task, assignment, new Date().toISOString());
+    // Tasks only sync from the "accepted" state; a repaired task with a
+    // transcription must go back to accepted (mirrors retryTask) or it
+    // would sit in "pending" with no visible action.
+    if (task.syncState === "pending" && (task.editedTranscription || task.transcription)) {
+      task.syncState = "accepted";
+    }
     await this.persist();
     this.emit("stateChanged");
   }

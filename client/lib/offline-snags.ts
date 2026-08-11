@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
+import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
 import { getApiUrl } from "./query-client";
 import {
   requestUploadUrl,
@@ -162,6 +163,7 @@ class OfflineSnagService {
   }
 
   async addCapture(params: AddSnagParams): Promise<string> {
+    params = { ...params, projectId: requireProjectId(params.projectId, "réserve/défaut") };
     const localId = `snag_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     const now = new Date().toISOString();
 
@@ -220,6 +222,15 @@ class OfflineSnagService {
       }
     }
     this.captures.delete(localId);
+    await this.persist();
+    this.emit("stateChanged");
+  }
+
+  /** Repair path: assign a project to a capture stuck without one. */
+  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+    const capture = this.captures.get(localId);
+    if (!capture) return;
+    applyProjectAssignment(capture, assignment, new Date().toISOString());
     await this.persist();
     this.emit("stateChanged");
   }
