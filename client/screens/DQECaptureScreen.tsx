@@ -1,3 +1,4 @@
+import { saveToCameraRoll } from "@/lib/camera-roll";
 import React, { useState, useRef, useEffect } from "react";
 import {
   View,
@@ -191,6 +192,8 @@ export default function DQECaptureScreen() {
       setIsRecording(false);
 
       if (video?.uri) {
+        // Fire-and-forget: also save to the device camera roll.
+        void saveToCameraRoll(video.uri);
         navigation.replace("DQECaptureReview", {
           projectId,
           projectName,

@@ -14,7 +14,8 @@
       "infoPlist": {
         "NSMicrophoneUsageDescription": "OUVRO needs microphone access to record audio observations on site",
         "NSCameraUsageDescription": "OUVRO needs camera access to capture photos and videos of site observations",
-        "NSPhotoLibraryUsageDescription": "OUVRO needs photo library access to save and select observation media"
+        "NSPhotoLibraryUsageDescription": "OUVRO needs photo library access to save and select observation media",
+        "NSPhotoLibraryAddUsageDescription": "OUVRO saves the photos and videos you capture on site to your camera roll so they are backed up with your other photos"
       }
     },
     "android": {
@@ -49,6 +50,13 @@
         "expo-av",
         {
           "microphonePermission": "OUVRO needs microphone access to record audio observations on site"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "OUVRO needs photo library access to save and select observation media",
+          "savePhotosPermission": "OUVRO saves the photos and videos you capture on site to your camera roll so they are backed up with your other photos"
         }
       ],
       "expo-web-browser",

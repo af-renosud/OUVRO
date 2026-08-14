@@ -1,3 +1,4 @@
+import { saveToCameraRoll } from "@/lib/camera-roll";
 import React, { useState, useRef, useEffect } from "react";
 import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +47,8 @@ export default function PhotoCaptureScreen() {
       const photo = await cameraRef.current.takePictureAsync();
       if (photo) {
         setCapturedPhoto(photo.uri);
+        // Fire-and-forget: also save to the device camera roll.
+        void saveToCameraRoll(photo.uri);
       }
     }
   };

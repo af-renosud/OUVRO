@@ -1,3 +1,4 @@
+import { saveToCameraRoll } from "@/lib/camera-roll";
 import React, { useState, useRef, useEffect } from "react";
 import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -85,6 +86,8 @@ export default function VideoCaptureScreen() {
         if (video) {
           setCapturedVideoUri(video.uri);
           setFinalDuration(durationRef.current);
+          // Fire-and-forget: also save to the device camera roll.
+          void saveToCameraRoll(video.uri);
         }
       } catch (error) {
         console.error("Error recording video:", error);
