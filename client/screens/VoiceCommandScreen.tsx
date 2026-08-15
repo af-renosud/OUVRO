@@ -24,8 +24,8 @@ import {
 } from "@/lib/voice-agent";
 import type { VoiceIntent, VoiceAction } from "../../shared/voice-intent-types";
 import { offlineTaskService } from "@/lib/offline-tasks";
-import { offlineSnagService } from "@/lib/offline-snags";
 import { offlineNoteService } from "@/lib/offline-notes";
+import { executeVoiceIntent } from "@/lib/voice-command-executor";
 import {
   offlineVoiceCommandService,
   type PendingVoiceCommand,
@@ -114,7 +114,14 @@ export default function VoiceCommandScreen() {
         }
       }
     })();
-    return () => unsubscribe?.();
+    return () => {
+      unsubscribe?.();
+      // Leaving mid-review must not leave the command claimed forever.
+      if (sourceCmdRef.current) {
+        void offlineVoiceCommandService.releaseClaim(sourceCmdRef.current.localId);
+        sourceCmdRef.current = null;
+      }
+    };
   }, [refreshPending, autoProcessCommandId]);
 
   const processAudio = useCallback(
@@ -127,14 +134,12 @@ export default function VoiceCommandScreen() {
           : { id: projectId, name: projectName }
       );
       setPhase("processing");
-      try {
-        const online = await offlineVoiceCommandService.isOnline();
-        if (!online) {
-          if (sourceCmd) {
-            setPhase("idle");
-            Alert.alert("Hors connexion", "Toujours pas de réseau — réessayez plus tard.");
-            return;
-          }
+
+      // Fire-and-forget: fresh recordings are queued durably right away and
+      // processed in the background (the record is created automatically
+      // with a voice-origin warning). Nothing blocks on poor signal.
+      if (!sourceCmd) {
+        try {
           await offlineVoiceCommandService.add({
             projectId,
             projectName,
@@ -144,9 +149,30 @@ export default function VoiceCommandScreen() {
           discardRecording();
           setPhase("idle");
           Alert.alert(
-            "Hors connexion",
-            "Commande vocale enregistrée. Au retour du réseau, retrouvez-la ici ou dans la file d'attente pour la traiter et la valider."
+            "Commande enregistrée",
+            "Traitement en arrière-plan : la tâche, le défaut, la réserve ou la note sera créée automatiquement (marquée « à vérifier »). Suivez l'avancement dans la file d'attente."
           );
+        } catch (persistError) {
+          // Keep the recorder file so the user can retry manually.
+          console.error("[VoiceCommand] Failed to queue raw audio:", persistError);
+          setPhase("idle");
+          Alert.alert(
+            "Commande vocale",
+            "La commande n'a pas pu être mise en attente. Réessayez sans quitter l'écran."
+          );
+        }
+        return;
+      }
+
+      // Manual reprocessing of a queued command ("Traiter"): keep the
+      // review/confirmation flow so stuck or not-understood commands can be
+      // checked by a human.
+      try {
+        const online = await offlineVoiceCommandService.isOnline();
+        if (!online) {
+          setPhase("idle");
+          await offlineVoiceCommandService.releaseClaim(sourceCmd.localId);
+          Alert.alert("Hors connexion", "Toujours pas de réseau — réessayez plus tard.");
           return;
         }
 
@@ -155,7 +181,12 @@ export default function VoiceCommandScreen() {
         if (!text) {
           setPhase("idle");
           discardRecording();
-          Alert.alert("Commande vocale", "Aucun texte détecté. Réessayez.");
+          // Terminal: retrying an empty recording will never succeed.
+          await offlineVoiceCommandService.markNotUnderstood(
+            sourceCmd.localId,
+            "Aucun texte détecté dans l'enregistrement."
+          );
+          Alert.alert("Commande vocale", "Aucun texte détecté dans cet enregistrement.");
           return;
         }
         setTranscript(text);
@@ -171,31 +202,15 @@ export default function VoiceCommandScreen() {
         setPhase("idle");
         if (error instanceof VoiceInterpretError && error.notUnderstood) {
           discardRecording();
+          // Keep the recording, but stop auto-retrying it.
+          void offlineVoiceCommandService.markNotUnderstood(sourceCmd.localId, error.message);
           Alert.alert("Commande non comprise", error.message);
-        } else if (sourceCmd) {
-          // Already durably queued — leave it there for a later retry.
+        } else {
+          // Already durably queued — release the claim so it stays retryable.
           discardRecording();
+          void offlineVoiceCommandService.releaseClaim(sourceCmd.localId);
           const msg = error instanceof Error ? error.message : "Erreur inconnue";
           Alert.alert("Commande vocale", `${msg}\nLa commande reste en attente — réessayez plus tard.`);
-        } else {
-          // Fresh recording + non-definitive failure (network drop, server
-          // timeout, 5xx…): copy the raw audio into the durable queue FIRST —
-          // the recorder file must not be released until the copy succeeds.
-          try {
-            await offlineVoiceCommandService.add({ projectId, projectName, audioUri, audioDuration });
-            discardRecording();
-            Alert.alert(
-              "Commande conservée",
-              "Le traitement a échoué — la commande vocale est enregistrée et pourra être retraitée depuis cet écran ou la file d'attente."
-            );
-          } catch (persistError) {
-            // Keep the recorder file so the user can retry manually.
-            console.error("[VoiceCommand] Failed to queue raw audio:", persistError);
-            Alert.alert(
-              "Commande vocale",
-              "Le traitement a échoué et la commande n'a pas pu être mise en attente. Réessayez sans quitter l'écran."
-            );
-          }
         }
       }
     },
@@ -240,7 +255,11 @@ export default function VoiceCommandScreen() {
 
   const resetToIdle = () => {
     // If this confirmation came from a queued offline command, it stays in
-    // the queue (cancel must not lose the recording).
+    // the queue (cancel must not lose the recording) — release the manual
+    // claim so the background worker can pick it up again.
+    if (sourceCmdRef.current) {
+      void offlineVoiceCommandService.releaseClaim(sourceCmdRef.current.localId);
+    }
     discardRecording();
     capturedAudioRef.current = null;
     sourceCmdRef.current = null;
@@ -269,44 +288,23 @@ export default function VoiceCommandScreen() {
     const targetProjectName = targetProject.name;
     let createdTaskLocalId: string | null = null;
     try {
-      if (intent.action === "task") {
-        const audio = capturedAudioRef.current;
-        const fullText = description ? `${title}\n${description}` : title;
-        if (audio) {
-          const localId = await offlineTaskService.addTask({
-            projectId: targetProjectId,
-            projectName: targetProjectName,
-            audioUri: audio.uri,
-            audioDuration: audio.duration,
-            priority: intent.priority,
-          });
-          createdTaskLocalId = localId;
-          await offlineTaskService.updateTask(localId, { transcription: transcript });
-          await offlineTaskService.acceptTask(localId, fullText, { priority: intent.priority });
-          offlineTaskService.syncAllPending().catch(() => {});
-        } else {
-          throw new Error("Audio de la commande introuvable — réessayez.");
-        }
-      } else if (intent.action === "fault" || intent.action === "reserve") {
-        await offlineSnagService.addCapture({
-          projectId: targetProjectId,
-          projectName: targetProjectName,
-          type: intent.action === "fault" ? "defaut" : "reserve",
-          title,
-          description: description || undefined,
-          severity: intent.severity,
-          contractorName: intent.contractorName,
-          location: intent.location,
-          media: [],
-        });
-        offlineSnagService.syncAllPending().catch(() => {});
-      } else {
-        await offlineNoteService.addNote({
-          projectId: targetProjectId,
-          projectName: targetProjectName,
-          content: description ? `${title}\n${description}` : title,
-        });
+      if (sourceCmd) {
+        // Durable pre-execution marker: a crash between record creation and
+        // queue cleanup must be reconciled at startup, never re-executed.
+        await offlineVoiceCommandService.markExecutionStarted(sourceCmd.localId);
       }
+      // Human-reviewed here, so no voice-origin warning is appended.
+      const result = await executeVoiceIntent({
+        intent,
+        transcript,
+        title,
+        description: description || undefined,
+        projectId: targetProjectId,
+        projectName: targetProjectName,
+        audio: capturedAudioRef.current ?? undefined,
+        sourceVoiceCommandId: sourceCmd?.localId,
+      });
+      createdTaskLocalId = result.createdTaskLocalId;
 
       if (sourceCmd) {
         // Execution committed — the queued raw command entry is no longer
@@ -319,9 +317,21 @@ export default function VoiceCommandScreen() {
           const createdTask = offlineTaskService.getTask(createdTaskLocalId);
           taskStillUsesSourceFile = createdTask?.audioUri === sourceCmd.audioUri;
         }
-        await offlineVoiceCommandService.remove(sourceCmd.localId, {
-          keepFile: taskStillUsesSourceFile,
-        });
+        try {
+          await offlineVoiceCommandService.remove(sourceCmd.localId, {
+            keepFile: taskStillUsesSourceFile,
+          });
+        } catch {
+          // Record committed but the queue entry couldn't be removed
+          // durably — park it (executionStarted stays true, so it can only
+          // be deleted, never re-executed).
+          await offlineVoiceCommandService
+            .markNotUnderstood(
+              sourceCmd.localId,
+              "Élément créé, mais la commande n'a pas pu être retirée de la file — supprimez-la manuellement."
+            )
+            .catch(() => {});
+        }
         sourceCmdRef.current = null;
       }
 
@@ -335,6 +345,13 @@ export default function VoiceCommandScreen() {
       );
     } catch (error) {
       setPhase("confirm");
+      if (sourceCmd) {
+        // Target creation is rollback-safe (strict adds clean up before
+        // rethrowing), so no record exists — make the command retryable.
+        await offlineVoiceCommandService
+          .clearExecutionStarted(sourceCmd.localId)
+          .catch(() => {});
+      }
       const msg =
         error instanceof MissingProjectError
           ? error.message
@@ -355,6 +372,13 @@ export default function VoiceCommandScreen() {
       Alert.alert("Hors connexion", "Toujours pas de réseau — réessayez plus tard.");
       return;
     }
+    // Atomically claim the command so the background worker skips it while
+    // the human reviews it (and vice versa).
+    const claimed = await offlineVoiceCommandService.claimForManual(cmd.localId);
+    if (!claimed) {
+      Alert.alert("Commande vocale", "Cette commande est déjà en cours de traitement.");
+      return;
+    }
     setProcessingCommandId(cmd.localId);
     try {
       // The queued entry is only removed once the confirmed record is
@@ -367,12 +391,21 @@ export default function VoiceCommandScreen() {
   processPendingCommandRef.current = processPendingCommand;
 
   const deletePendingCommand = (cmd: PendingVoiceCommand) => {
+    if (offlineVoiceCommandService.getCommand(cmd.localId)?.status === "processing") {
+      Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+      return;
+    }
     Alert.alert("Supprimer", "Supprimer cette commande vocale en attente ?", [
       { text: "Annuler", style: "cancel" },
       {
         text: "Supprimer",
         style: "destructive",
-        onPress: () => void offlineVoiceCommandService.remove(cmd.localId),
+        onPress: async () => {
+          const removed = await offlineVoiceCommandService.removeIfNotProcessing(cmd.localId);
+          if (!removed) {
+            Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+          }
+        },
       },
     ]);
   };
@@ -505,11 +538,15 @@ export default function VoiceCommandScreen() {
               Commandes en attente ({pendingCommands.length})
             </ThemedText>
             <ThemedText style={styles.pendingHint}>
-              Enregistrées hors connexion — à traiter maintenant que le réseau est disponible.
+              Traitées automatiquement en arrière-plan dès que le réseau est disponible.
             </ThemedText>
             {pendingCommands.map((cmd) => (
               <View key={cmd.localId} style={styles.pendingRow}>
-                <Feather name="mic" size={18} color={BrandColors.primary} />
+                <Feather
+                  name={cmd.status === "not_understood" ? "alert-triangle" : "mic"}
+                  size={18}
+                  color={cmd.status === "not_understood" ? BrandColors.error : BrandColors.primary}
+                />
                 <View style={styles.pendingInfo}>
                   <ThemedText style={styles.pendingProject} numberOfLines={1}>
                     {cmd.projectName}
@@ -517,6 +554,19 @@ export default function VoiceCommandScreen() {
                   <ThemedText style={styles.pendingMeta}>
                     {new Date(cmd.recordedAt).toLocaleString("fr-FR")} ·{" "}
                     {formatDuration(cmd.audioDuration)}
+                  </ThemedText>
+                  <ThemedText
+                    style={[
+                      styles.pendingMeta,
+                      cmd.status === "not_understood" && { color: BrandColors.error },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {cmd.status === "not_understood"
+                      ? "Non comprise — traiter manuellement"
+                      : cmd.status === "processing"
+                        ? "Traitement en cours…"
+                        : "En attente de traitement"}
                   </ThemedText>
                 </View>
                 <Pressable

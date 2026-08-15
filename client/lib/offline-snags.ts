@@ -46,6 +46,7 @@ export type AddSnagParams = {
     durationSeconds?: number;
   }>;
   capturedBy?: string;
+  sourceVoiceCommandId?: string;
 };
 
 function friendlySnagErrorMessage(err: SnagSubmitError): string {
@@ -158,8 +159,8 @@ class OfflineSnagService {
     this.store.emit(event, data);
   }
 
-  private async persist(): Promise<void> {
-    await this.store.save(Array.from(this.captures.values()));
+  private async persist(opts?: { strict?: boolean }): Promise<void> {
+    await this.store.save(Array.from(this.captures.values()), opts);
   }
 
   async addCapture(params: AddSnagParams): Promise<string> {
@@ -201,6 +202,7 @@ class OfflineSnagService {
       media: durableMedia,
       capturedAt: now,
       capturedBy: params.capturedBy || "OUVRO Field User",
+      sourceVoiceCommandId: params.sourceVoiceCommandId,
       syncState: "pending",
       createdAt: now,
       modifiedAt: now,
@@ -208,7 +210,16 @@ class OfflineSnagService {
     };
 
     this.captures.set(localId, capture);
-    await this.persist();
+    try {
+      // Strict: callers (e.g. voice hand-off) must know the record is durable.
+      await this.persist({ strict: true });
+    } catch (error) {
+      this.captures.delete(localId);
+      for (const m of durableMedia) {
+        await this.store.deleteFile(m.localUri);
+      }
+      throw error;
+    }
     this.emit("captureAdded", { localId });
     this.emit("stateChanged");
     return localId;

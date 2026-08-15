@@ -39,6 +39,10 @@ export interface OfflineNote {
   lastSyncError?: string;
   syncCompletedAt?: string;
   retryCount: number;
+  /** Provenance: local id of the voice command this note was created from
+   * (never synced to ARCHIDOC) — lets the voice queue reconcile interrupted
+   * hand-offs without duplicating records. */
+  sourceVoiceCommandId?: string;
 }
 
 type NoteEventType = "stateChanged" | "noteAdded" | "noteSynced" | "noteFailed";
@@ -121,8 +125,8 @@ class OfflineNoteService {
     this.store.emit(event, data);
   }
 
-  private async persist(): Promise<void> {
-    await this.store.save(Array.from(this.notes.values()));
+  private async persist(opts?: { strict?: boolean }): Promise<void> {
+    await this.store.save(Array.from(this.notes.values()), opts);
   }
 
   async addNote(params: {
@@ -130,6 +134,7 @@ class OfflineNoteService {
     projectName: string;
     content: string;
     createdBy?: string;
+    sourceVoiceCommandId?: string;
   }): Promise<string> {
     const projectId = requireProjectId(params.projectId, "note de projet");
     const content = params.content.trim();
@@ -149,10 +154,17 @@ class OfflineNoteService {
       createdAt: now,
       modifiedAt: now,
       retryCount: 0,
+      sourceVoiceCommandId: params.sourceVoiceCommandId,
     };
 
     this.notes.set(localId, note);
-    await this.persist();
+    try {
+      // Strict: callers (e.g. voice hand-off) must know the record is durable.
+      await this.persist({ strict: true });
+    } catch (error) {
+      this.notes.delete(localId);
+      throw error;
+    }
     this.emit("noteAdded", { localId });
     this.emit("stateChanged");
 

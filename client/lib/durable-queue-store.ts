@@ -28,11 +28,18 @@ export class DurableQueueStore<T extends { localId: string }> {
     }
   }
 
-  async save(items: T[]): Promise<void> {
+  /**
+   * Default (lenient) mode preserves the historical behavior of swallowing
+   * AsyncStorage write errors. Pass `{ strict: true }` when the caller is
+   * about to release the source data (e.g. a recorder file) and must know
+   * the metadata was durably stored.
+   */
+  async save(items: T[], opts?: { strict?: boolean }): Promise<void> {
     try {
       await AsyncStorage.setItem(this.storageKey, JSON.stringify(items));
     } catch (error) {
       console.error(`[${this.logPrefix}] Persist error:`, error);
+      if (opts?.strict) throw error;
     }
   }
 

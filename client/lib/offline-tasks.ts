@@ -36,6 +36,10 @@ export interface OfflineTask {
   lastSyncError?: string;
   syncCompletedAt?: string;
   retryCount: number;
+  /** Provenance: local id of the voice command this task was created from
+   * (never synced to ARCHIDOC) — lets the voice queue reconcile interrupted
+   * hand-offs without duplicating records. */
+  sourceVoiceCommandId?: string;
 }
 
 type TaskEventType =
@@ -157,8 +161,8 @@ class OfflineTaskService {
     this.store.emit(event, data);
   }
 
-  private async persist(): Promise<void> {
-    await this.store.save(Array.from(this.tasks.values()));
+  private async persist(opts?: { strict?: boolean }): Promise<void> {
+    await this.store.save(Array.from(this.tasks.values()), opts);
   }
 
   async addTask(params: {
@@ -170,6 +174,12 @@ class OfflineTaskService {
     classification?: TaskClassification;
     recordedAt?: string;
     recordedBy?: string;
+    sourceVoiceCommandId?: string;
+    transcription?: string;
+    /** When provided, the task is created directly in the "accepted" sync
+     * state with this final transcription — a single durable write, so
+     * hand-off callers never need lenient follow-up updates. */
+    acceptedTranscription?: string;
   }): Promise<string> {
     params = { ...params, projectId: requireProjectId(params.projectId, "tâche") };
     const localId = `task_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -200,14 +210,26 @@ class OfflineTaskService {
       classification: params.classification || "general",
       recordedAt: params.recordedAt || now,
       recordedBy: params.recordedBy || "OUVRO Field User",
-      syncState: "pending",
+      transcription: params.transcription,
+      editedTranscription: params.acceptedTranscription,
+      syncState: params.acceptedTranscription ? "accepted" : "pending",
       createdAt: now,
       modifiedAt: now,
       retryCount: 0,
+      sourceVoiceCommandId: params.sourceVoiceCommandId,
     };
 
     this.tasks.set(localId, task);
-    await this.persist();
+    try {
+      // Strict: callers (e.g. voice hand-off) must know the record is durable.
+      await this.persist({ strict: true });
+    } catch (error) {
+      this.tasks.delete(localId);
+      if (durableUri !== params.audioUri) {
+        await this.store.deleteFile(durableUri);
+      }
+      throw error;
+    }
     this.emit("taskAdded", { localId });
     this.emit("stateChanged");
 

@@ -5,4 +5,5 @@
 - [Offline optimistic-write concurrency](offline-optimistic-write-concurrency.md) — offline-* services need per-op opSeq versioning + refresh-token sequencing or they lose latest intent / regress to stale GETs.
 - [Queue items need projectId](queue-items-need-projectid.md) — all offline queue adds must validate projectId pre-persist; task repairs must restore "accepted", not "pending".
 - [Voice agent & notes intake](voice-agent-notes-intake.md) — project-notes ARCHIDOC endpoint not live; waiting_endpoint state must never exhaust retries; offline voice cmds keep their original project.
+- [Voice command durable hand-off](voice-command-handoff.md) — cross-queue record creation must be idempotent: provenance field + startup reconciliation + strict persists, or crashes duplicate records.
 - [ARCHIDOC proxy deploy check](archidoc-proxy-deploy-check.md) — proxied 404 with HTML "Cannot GET" = route not deployed on ARCHIDOC host; JSON-bodied 404 = route exists. Smoke live before trusting go-live.

@@ -1,4 +1,4 @@
-import { apiRequest } from "./query-client";
+import { apiRequest, getApiUrl } from "./query-client";
 import type {
   VoiceIntent,
   VoiceInterpretSuccessResponse,
@@ -43,13 +43,30 @@ export async function interpretVoiceCommand(
   transcript: string,
   projectName?: string
 ): Promise<VoiceIntent> {
-  const res = await apiRequest("POST", "/api/voice/interpret", { transcript, projectName });
-  const data = (await res.json()) as
-    | VoiceInterpretSuccessResponse
-    | VoiceInterpretErrorResponse;
-  if ("intent" in data) return data.intent;
+  // apiRequest throws a generic Error on any non-2xx before the body can be
+  // read, which would turn the server's definitive 422 COMMAND_NOT_UNDERSTOOD
+  // into a "transient" failure that gets retried forever. Fetch directly so
+  // the JSON body is always inspected.
+  const res = await fetch(new URL("/api/voice/interpret", getApiUrl()), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, projectName }),
+    credentials: "include",
+  });
+
+  let data: VoiceInterpretSuccessResponse | VoiceInterpretErrorResponse | null = null;
+  try {
+    data = (await res.json()) as VoiceInterpretSuccessResponse | VoiceInterpretErrorResponse;
+  } catch {
+    data = null;
+  }
+
+  if (res.ok && data && "intent" in data) return data.intent;
+
+  const message =
+    (data && "error" in data && data.error) || `Erreur du serveur (${res.status})`;
   throw new VoiceInterpretError(
-    data.error || "Commande non comprise",
-    data.code === "COMMAND_NOT_UNDERSTOOD"
+    message,
+    data !== null && "code" in data && data.code === "COMMAND_NOT_UNDERSTOOD"
   );
 }

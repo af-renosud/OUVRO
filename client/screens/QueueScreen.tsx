@@ -1309,6 +1309,10 @@ export default function QueueScreen() {
   };
 
   const handleDeleteVoiceCommand = (localId: string) => {
+    if (offlineVoiceCommandService.getCommand(localId)?.status === "processing") {
+      Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+      return;
+    }
     Alert.alert(
       "Supprimer la commande vocale",
       "L'enregistrement sera définitivement supprimé sans être traité.",
@@ -1317,11 +1321,14 @@ export default function QueueScreen() {
         {
           text: "Supprimer",
           style: "destructive",
-          onPress: () => {
+          onPress: async () => {
             if (Platform.OS !== "web") {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
             }
-            offlineVoiceCommandService.remove(localId);
+            const removed = await offlineVoiceCommandService.removeIfNotProcessing(localId);
+            if (!removed) {
+              Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+            }
           },
         },
       ]
@@ -1343,11 +1350,24 @@ export default function QueueScreen() {
             </View>
           </View>
           <ThemedText style={styles.observationTitle} numberOfLines={1}>
-            Enregistrement de {Math.max(1, Math.round(item.audioDuration))} s à traiter
+            {item.status === "not_understood"
+              ? `Enregistrement de ${Math.max(1, Math.round(item.audioDuration))} s — non comprise`
+              : item.status === "processing"
+                ? `Enregistrement de ${Math.max(1, Math.round(item.audioDuration))} s — traitement…`
+                : `Enregistrement de ${Math.max(1, Math.round(item.audioDuration))} s en attente`}
           </ThemedText>
           <ThemedText style={[styles.observationDate, { color: theme.textSecondary }]}>
             {item.projectName} - {new Date(item.recordedAt).toLocaleString()}
           </ThemedText>
+          {item.status === "not_understood" ? (
+            <ThemedText style={[styles.observationDate, { color: BrandColors.error }]} numberOfLines={2}>
+              {item.lastError || "L'IA n'a pas compris la commande — traitez-la manuellement."}
+            </ThemedText>
+          ) : item.lastError && item.retryCount > 0 ? (
+            <ThemedText style={[styles.observationDate, { color: theme.textSecondary }]} numberOfLines={1}>
+              Nouvel essai automatique prévu ({item.retryCount})
+            </ThemedText>
+          ) : null}
         </View>
       </View>
       <View style={styles.actionButtons}>

@@ -415,6 +415,10 @@ export interface PendingSnagCapture {
   media: PendingSnagMedia[];
   capturedAt: string;
   capturedBy: string;
+  /** Provenance: local id of the voice command this record was created from
+   * (never synced to ARCHIDOC) — lets the voice queue reconcile interrupted
+   * hand-offs without duplicating records. */
+  sourceVoiceCommandId?: string;
   syncState: SnagSyncState;
   remoteId?: string;
   deepLink?: string;
