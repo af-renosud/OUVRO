@@ -276,16 +276,37 @@ export function getAllDQEAttachments(items: DQEItem[]): { item: DQEItem; attachm
     .filter((entry) => entry.attachment !== null);
 }
 
+/**
+ * Project file reads go through the local BFF (`/api/project-files`), which
+ * authenticates upstream with the server-side OUVRO_API_KEY. Calling ARCHIDOC
+ * directly from the phone returns 401 (no session cookie on the device).
+ */
+async function bffFilesFetch(path: string): Promise<Response> {
+  const { getApiUrl } = await import("./query-client");
+  const response = await fetch(new URL(path, getApiUrl()).toString());
+  if (!response.ok) {
+    let message = "";
+    try {
+      const body = (await response.json()) as { error?: string };
+      message = body.error || "";
+    } catch {
+      message = await response.text().catch(() => "");
+    }
+    throw new Error(message || `Impossible de charger les fichiers (${response.status})`);
+  }
+  return response;
+}
+
 export async function fetchProjectFiles(
   projectId: string,
   category?: FileCategory
 ): Promise<ProjectFile[]> {
-  let path = `/api/archive/files?projectId=${projectId}`;
+  let path = `/api/project-files?projectId=${encodeURIComponent(projectId)}`;
   if (category) {
-    path += `&category=${category}`;
+    path += `&category=${encodeURIComponent(category)}`;
   }
 
-  const response = await archidocApiFetch(path);
+  const response = await bffFilesFetch(path);
   const data = await response.json();
   const files: ArchidocFileResponse[] = data.files || data || [];
 
@@ -302,7 +323,9 @@ export async function fetchProjectFiles(
 }
 
 export async function getFileDownloadUrl(objectId: string): Promise<FileDownloadResponse> {
-  const response = await archidocApiFetch(`/api/archive/files/${objectId}`);
+  const response = await bffFilesFetch(
+    `/api/project-files/${encodeURIComponent(objectId)}/download-url`
+  );
   return response.json();
 }
 
