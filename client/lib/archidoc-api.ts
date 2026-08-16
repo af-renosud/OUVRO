@@ -268,14 +268,6 @@ export async function fetchProjectById(projectId: string): Promise<MappedProject
   return mapRawProject(rawData);
 }
 
-export function getAllDQEAttachments(items: DQEItem[]): { item: DQEItem; attachment: DQEAttachment }[] {
-  return items
-    .flatMap((item) =>
-      (item.attachments || []).map((attachment) => ({ item, attachment }))
-    )
-    .filter((entry) => entry.attachment !== null);
-}
-
 /**
  * Project file reads go through the local BFF (`/api/project-files`), which
  * authenticates upstream with the server-side OUVRO_API_KEY. Calling ARCHIDOC

@@ -12,10 +12,7 @@ import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/them
 import {
   fetchProjectById,
   getUniqueLotCodes,
-  getFileDownloadUrl,
   type DQEItem,
-  type DQEAttachment,
-  type ProjectFile,
 } from "@/lib/archidoc-api";
 import {
   getContractorsOfflineFirst,
@@ -94,69 +91,6 @@ export default function DQEBrowserScreen() {
     }
     return result;
   }, [items, selectedLot, selectedContractor, lotContractors, activeFilter]);
-
-  const hasAttachments = (item: DQEItem): boolean => {
-    return !!(item.attachments && item.attachments.length > 0);
-  };
-
-  const [loadingAttachmentId, setLoadingAttachmentId] = useState<string | null>(null);
-
-  const getContentType = (fileName: string): string => {
-    const ext = fileName.split(".").pop()?.toLowerCase() || "";
-    const mimeTypes: Record<string, string> = {
-      pdf: "application/pdf",
-      png: "image/png",
-      jpg: "image/jpeg",
-      jpeg: "image/jpeg",
-      gif: "image/gif",
-      webp: "image/webp",
-    };
-    return mimeTypes[ext] || "application/octet-stream";
-  };
-
-  const handleAttachmentPress = async (att: DQEAttachment) => {
-    setLoadingAttachmentId(att.id);
-    try {
-      let urlToUse = att.fileUrl;
-      
-      try {
-        const freshData = await getFileDownloadUrl(att.id);
-        if (freshData?.file?.freshUrl) {
-          urlToUse = freshData.file.freshUrl;
-        }
-      } catch (e) {
-        if (__DEV__) console.log("[DQE] Could not get fresh URL, using stored URL");
-      }
-
-      if (!urlToUse) {
-        if (__DEV__) console.log("[DQE] No URL available for attachment");
-        return;
-      }
-
-      const contentType = getContentType(att.fileName);
-      const projectFile: ProjectFile = {
-        objectId: att.id,
-        objectName: att.fileName,
-        originalName: att.fileName,
-        contentType,
-        size: 0,
-        projectId: projectId,
-        category: "general",
-        createdAt: new Date().toISOString(),
-      };
-
-      // All files open in FileViewer first - user can tap Annotate button if needed
-      navigation.navigate("FileViewer", {
-        file: projectFile,
-        signedUrl: urlToUse,
-        projectId,
-      });
-    } catch (error: unknown) {
-      if (__DEV__) console.error("[DQE] Error opening attachment:", error);
-    } finally {
-      setLoadingAttachmentId(null);
-    }
-  };
 
   const renderFilterTab = (type: FilterType, label: string, count: number) => {
     const isActive = activeFilter === type;
@@ -241,7 +175,6 @@ export default function DQEBrowserScreen() {
 
   const renderItem = ({ item, index }: { item: DQEItem; index: number }) => {
     const isExpanded = expandedItemId === item.id;
-    const hasFiles = hasAttachments(item);
     const contractorId = getContractorForItem(item);
     const itemNumber = index + 1;
     const showLotBadge = activeFilter !== "lot" || !selectedLot;
@@ -273,9 +206,6 @@ export default function DQEBrowserScreen() {
                     {item.quantity} {item.unit}
                   </ThemedText>
                 </View>
-                {hasFiles ? (
-                  <Feather name="paperclip" size={14} color={BrandColors.accent} />
-                ) : null}
               </View>
             ) : null}
           </View>
@@ -336,37 +266,6 @@ export default function DQEBrowserScreen() {
                 <ThemedText style={[styles.notesText, { color: theme.text }]}>
                   {item.notes}
                 </ThemedText>
-              </View>
-            ) : null}
-            {hasFiles ? (
-              <View style={styles.attachmentsContainer}>
-                <ThemedText style={[styles.detailLabel, { color: theme.textSecondary }]}>
-                  Fiches ({item.attachments?.length}):
-                </ThemedText>
-                {item.attachments?.map((att) => {
-                  const isLoading = loadingAttachmentId === att.id;
-                  return (
-                    <Pressable
-                      key={att.id}
-                      style={styles.attachmentItem}
-                      onPress={() => handleAttachmentPress(att)}
-                      disabled={isLoading}
-                    >
-                      {isLoading ? (
-                        <ActivityIndicator size={14} color={BrandColors.primary} />
-                      ) : (
-                        <Feather name="file" size={14} color={BrandColors.primary} />
-                      )}
-                      <ThemedText 
-                        style={[styles.attachmentName, { color: BrandColors.primary }]} 
-                        numberOfLines={1}
-                      >
-                        {att.fileName}
-                      </ThemedText>
-                      <Feather name="external-link" size={12} color={BrandColors.primary} />
-                    </Pressable>
-                  );
-                })}
               </View>
             ) : null}
           </View>
@@ -627,23 +526,6 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     marginTop: Spacing.xs,
     fontStyle: "italic",
-  },
-  attachmentsContainer: {
-    marginTop: Spacing.md,
-    gap: Spacing.xs,
-  },
-  attachmentItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-    backgroundColor: `${BrandColors.accent}15`,
-    borderRadius: BorderRadius.sm,
-  },
-  attachmentName: {
-    ...Typography.caption,
-    flex: 1,
   },
   separator: {
     height: Spacing.sm,
