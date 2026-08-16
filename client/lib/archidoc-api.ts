@@ -322,6 +322,23 @@ export async function fetchProjectFiles(
   }));
 }
 
+/**
+ * Archive categories that hold "fiches techniques": files uploaded onto DQE
+ * items and standalone fixture spec sheets. ARCHIDOC's project detail
+ * endpoint stopped returning per-item attachments (verified 2026-08-16), so
+ * fiches are read from the file archive instead.
+ */
+export const FICHE_CATEGORIES: FileCategory[] = ["dqe-items", "fixture-spec"];
+
+export async function fetchFicheFiles(projectId: string): Promise<ProjectFile[]> {
+  const lists = await Promise.all(
+    FICHE_CATEGORIES.map((category) => fetchProjectFiles(projectId, category))
+  );
+  return lists
+    .flat()
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+}
+
 export async function getFileDownloadUrl(objectId: string): Promise<FileDownloadResponse> {
   const response = await bffFilesFetch(
     `/api/project-files/${encodeURIComponent(objectId)}/download-url`

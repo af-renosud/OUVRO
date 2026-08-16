@@ -83,7 +83,7 @@ export type RootStackParamList = {
   ProjectLinks: { projectId: string; projectName: string; links: ProjectLink[] };
   PlansScreen: { projectId: string; projectName: string };
   DocsScreen: { projectId: string; projectName: string };
-  FichesScreen: { projectId: string; projectName: string; items: DQEItem[] };
+  FichesScreen: { projectId: string; projectName: string };
 };
 
 export type MediaItem = {

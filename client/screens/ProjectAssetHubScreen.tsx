@@ -185,7 +185,6 @@ export default function ProjectAssetHubScreen() {
         navigation.navigate("FichesScreen", {
           projectId: project.id,
           projectName: project.name,
-          items: project.items || [],
         });
         break;
       case "drive":
@@ -206,7 +205,12 @@ export default function ProjectAssetHubScreen() {
       case "links":
         return !!(project.photosUrl || project.model3dUrl || project.tour3dUrl);
       case "fiches":
-        return (project.items || []).some((item) => item.attachments && item.attachments.length > 0);
+        // Fiches now live in the file archive (dqe-items / fixture-spec
+        // categories), fetched on the FICHES screen itself — the project
+        // detail payload no longer carries per-item attachments, so gating
+        // on them would grey the button out everywhere. The screen shows a
+        // clear empty state when the project has no fiches.
+        return true;
       case "drive":
         return !!project.googleDriveUrl;
       default:

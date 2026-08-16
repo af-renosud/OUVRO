@@ -221,9 +221,14 @@ export type FileCategory =
   | "07"
   | "08"
   | "general"
+  | "09"
   | "annotations"
   | "photos"
-  | "plans";
+  | "plans"
+  | "floor-plans"
+  | "tasks"
+  | "dqe-items"
+  | "fixture-spec";
 
 export type ProjectFile = {
   objectId: string;
@@ -305,6 +310,8 @@ export const FILE_CATEGORIES: { key: FileCategory; code: string; label: string; 
   { key: "general", code: "GEN", label: "Fichiers Généraux", icon: "file" },
   { key: "photos", code: "PHO", label: "Photos", icon: "image" },
   { key: "annotations", code: "ANN", label: "Annotations", icon: "edit-2" },
+  { key: "dqe-items", code: "DQE", label: "Fiche article DQE", icon: "paperclip" },
+  { key: "fixture-spec", code: "FIX", label: "Fiche technique fabricant", icon: "tool" },
 ];
 
 export const ANNOTATION_COLORS = [
