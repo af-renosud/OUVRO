@@ -103,9 +103,20 @@ export default function ProjectAssetHubScreen() {
     }));
   }
 
-  const availableHeight = height - insets.top - insets.bottom - 120;
+  // Grid must fit ALL buttons above the fold: 2 columns => ceil(n/2) rows.
+  // headerHeight already includes the top inset; ~130 covers project name + lock button.
+  const gridRows = Math.ceil(assetButtons.length / 2);
+  const labelAllowance = 30; // button label + its margin
+  const rowVerticalPadding = Spacing.md * 2; // matches buttonWrapper paddingVertical
+  const availableHeight = height - headerHeight - insets.bottom - 130;
   const availableWidth = width - Spacing.lg * 2;
-  const buttonSize = Math.min((availableWidth - Spacing.lg) / 2, (availableHeight - Spacing.lg * 2) / 3) * 0.5;
+  const buttonSize = Math.max(
+    48,
+    Math.min(
+      ((availableWidth - Spacing.lg) / 2) * 0.5,
+      availableHeight / gridRows - rowVerticalPadding - labelAllowance,
+    ),
+  );
   const iconSize = Math.min(buttonSize * 0.4, 24);
 
   const openExternalLink = async (url: string) => {
@@ -433,7 +444,7 @@ const styles = StyleSheet.create({
     width: "50%",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: Spacing.lg * 2,
+    paddingVertical: Spacing.md,
   },
   roundButton: {
     borderRadius: 999,
