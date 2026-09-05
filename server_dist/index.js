@@ -1614,6 +1614,104 @@ notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
   }
 });
 
+// server/routes/project-files.ts
+import {
+  Router as Router11
+} from "express";
+var PROJECT_FILES_TIMEOUT_MS = 15e3;
+function buildAuthHeaders3() {
+  const apiKey = process.env.OUVRO_API_KEY;
+  if (!apiKey) return null;
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey}`
+  };
+}
+async function archidocGet(url, context) {
+  const headers = buildAuthHeaders3();
+  if (!headers) {
+    return {
+      error: "Server misconfigured: OUVRO_API_KEY is not set \u2014 refusing to forward unauthenticated request to ARCHIDOC",
+      status: 500
+    };
+  }
+  const response = await archidocFetch(url, {
+    method: "GET",
+    headers,
+    timeout: PROJECT_FILES_TIMEOUT_MS
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    console.error(`[${context}] ARCHIDOC error (${response.status}):`, text.slice(0, 500));
+    if (response.status === 404) {
+      return { error: "Fichier introuvable", status: 404 };
+    }
+    return { error: "Impossible de charger les fichiers du projet", status: response.status };
+  }
+  const data = await response.json();
+  return { data };
+}
+async function defaultListLive3(archidocApiUrl, projectId, category) {
+  let url = `${archidocApiUrl}/api/archive/files?projectId=${encodeURIComponent(projectId)}`;
+  if (category) url += `&category=${encodeURIComponent(category)}`;
+  return archidocGet(url, "ProjectFiles List");
+}
+async function defaultDownloadUrlLive(archidocApiUrl, objectId) {
+  return archidocGet(
+    `${archidocApiUrl}/api/archive/files/${encodeURIComponent(objectId)}`,
+    "ProjectFiles DownloadUrl"
+  );
+}
+function createProjectFilesRouter(deps = {}) {
+  const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const effectiveList = deps.listLive ?? defaultListLive3;
+  const effectiveDownloadUrl = deps.downloadUrlLive ?? defaultDownloadUrlLive;
+  const router = Router11();
+  router.get(
+    "/project-files",
+    effectiveValidate,
+    async (req, res) => {
+      const projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
+      const category = typeof req.query.category === "string" ? req.query.category : void 0;
+      if (!projectId) {
+        return res.status(400).json({ error: "Missing required parameter: projectId" });
+      }
+      try {
+        const result = await effectiveList(res.locals.archidocApiUrl, projectId, category);
+        if ("error" in result) {
+          return res.status(result.status).json({ error: result.error });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(error, "Project Files List");
+        return res.status(status).json({ error: message });
+      }
+    }
+  );
+  router.get(
+    "/project-files/:objectId/download-url",
+    effectiveValidate,
+    async (req, res) => {
+      const { objectId } = req.params;
+      if (!objectId) {
+        return res.status(400).json({ error: "Missing required parameter: objectId" });
+      }
+      try {
+        const result = await effectiveDownloadUrl(res.locals.archidocApiUrl, objectId);
+        if ("error" in result) {
+          return res.status(result.status).json({ error: result.error });
+        }
+        return res.status(200).json(result.data);
+      } catch (error) {
+        const { status, message } = formatServerError(error, "Project Files DownloadUrl");
+        return res.status(status).json({ error: message });
+      }
+    }
+  );
+  return router;
+}
+var projectFilesRouter = createProjectFilesRouter();
+
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.get("/api/health", (_req, res) => {
@@ -1629,6 +1727,7 @@ async function registerRoutes(app2) {
   app2.use("/api", contractorsRouter);
   app2.use("/api", voiceRouter);
   app2.use("/api", notesRouter);
+  app2.use("/api", projectFilesRouter);
   const httpServer = createServer(app2);
   return httpServer;
 }

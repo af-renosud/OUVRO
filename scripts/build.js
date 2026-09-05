@@ -521,6 +521,16 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
       exitWithError(`Malformed manifest for ${platform}`);
     }
 
+    const expoUsername = manifest.extra.expoGo?.username;
+    if (!expoUsername || expoUsername.startsWith("replit-private-")) {
+      exitWithError(
+        `Expo Go 57 requires the published ${platform} manifest and the physical ` +
+          `device to use the same Expo account. Set the EXPO_TOKEN production ` +
+          `secret to a personal access token for the account used in Expo Go, ` +
+          `then rebuild. Refusing to publish an anonymous or Replit-private manifest.`,
+      );
+    }
+
     manifest.launchAsset.url = `${baseUrl}/${timestamp}/_expo/static/js/${platform}/bundle.js`;
     manifest.launchAsset.key = `bundle-${timestamp}`;
     manifest.createdAt = new Date(
