@@ -14,7 +14,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import * as MailComposer from "expo-mail-composer";
-import * as Contacts from "expo-contacts";
+import * as Contacts from "expo-contacts/legacy";
 import * as Sharing from "expo-sharing";
 import * as SMS from "expo-sms";
 import { ThemedText } from "@/components/ThemedText";

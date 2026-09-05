@@ -103,7 +103,7 @@ export function ColdStartOverlay({ ready = true }: ColdStartOverlayProps) {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: BrandColors.primary,
     alignItems: "center",
     justifyContent: "center",

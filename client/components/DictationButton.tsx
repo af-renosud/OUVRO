@@ -91,21 +91,19 @@ export function DictationButton({ onTranscribed, language = "French" }: Dictatio
         Alert.alert(
           "Microphone requis",
           "Autorisez l'accès au microphone pour dicter.",
-          Platform.OS === "web"
-            ? undefined
-            : [
-                { text: "Annuler", style: "cancel" },
-                {
-                  text: "Réglages",
-                  onPress: async () => {
-                    try {
-                      await Linking.openSettings();
-                    } catch {
-                      // openSettings not supported on this platform
-                    }
-                  },
-                },
-              ]
+          [
+            { text: "Annuler", style: "cancel" },
+            {
+              text: "Réglages",
+              onPress: async () => {
+                try {
+                  await Linking.openSettings();
+                } catch {
+                  // openSettings not supported on this platform
+                }
+              },
+            },
+          ]
         );
         return;
       }

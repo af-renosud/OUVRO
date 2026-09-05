@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { View, StyleSheet, Pressable, ActivityIndicator, Alert, Platform, useWindowDimensions, Modal, TextInput, KeyboardAvoidingView, Image } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { CommonActions, useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import type { FeatherIconName } from "@/lib/types";
@@ -9,7 +9,7 @@ import Svg, { Path, Circle, Rect, Line, G, Text as SvgText } from "react-native-
 import { GestureDetector, Gesture } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
-import ViewShot, { captureRef } from "react-native-view-shot";
+import ViewShot, { captureRef, type ViewShotRef } from "react-native-view-shot";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
@@ -98,7 +98,7 @@ export default function AnnotationScreen() {
   const { file, signedUrl, projectId, projectName, returnScreen, mediaIndex } = route.params;
   const { addAnnotation } = useOfflineAnnotations();
 
-  const viewShotRef = useRef<ViewShot>(null);
+  const viewShotRef = useRef<ViewShotRef>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageReady, setImageReady] = useState(false);
 
@@ -392,20 +392,24 @@ export default function AnnotationScreen() {
         if (isCancelled()) return;
 
         if (returnScreen === "SnagDetails" && typeof mediaIndex === "number") {
-          navigation.navigate({
-            name: "SnagDetails",
-            params: { annotatedMedia: { index: mediaIndex, uri } },
-            merge: true,
-          });
+          navigation.dispatch(
+            CommonActions.navigate({
+              name: "SnagDetails",
+              params: { annotatedMedia: { index: mediaIndex, uri } },
+              merge: true,
+            })
+          );
           return;
         }
 
         if (returnScreen === "PhotoCapture") {
-          navigation.navigate({
-            name: "PhotoCapture",
-            params: { annotatedPhoto: uri },
-            merge: true,
-          });
+          navigation.dispatch(
+            CommonActions.navigate({
+              name: "PhotoCapture",
+              params: { annotatedPhoto: uri },
+              merge: true,
+            })
+          );
           return;
         }
 

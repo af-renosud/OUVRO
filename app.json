@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "ouvro",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.ouvro.field",
@@ -26,7 +25,6 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "package": "com.ouvro.field",
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -47,12 +45,6 @@
         }
       ],
       [
-        "expo-av",
-        {
-          "microphonePermission": "OUVRO needs microphone access to record audio observations on site"
-        }
-      ],
-      [
         "expo-media-library",
         {
           "photosPermission": "OUVRO needs photo library access to save and select observation media",
@@ -61,7 +53,13 @@
       ],
       "expo-web-browser",
       "expo-video",
-      "expo-asset"
+      "expo-asset",
+      "expo-audio",
+      "expo-font",
+      "expo-image",
+      "expo-mail-composer",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "experiments": {
       "reactCompiler": true
