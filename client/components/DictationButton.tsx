@@ -8,10 +8,9 @@ import { BrandColors, Spacing, BorderRadius } from "@/constants/theme";
 
 type DictationButtonProps = {
   onTranscribed: (text: string) => void;
-  language?: string;
 };
 
-export function DictationButton({ onTranscribed, language = "French" }: DictationButtonProps) {
+export function DictationButton({ onTranscribed }: DictationButtonProps) {
   const {
     permissionStatus,
     isRecording,
@@ -45,7 +44,6 @@ export function DictationButton({ onTranscribed, language = "French" }: Dictatio
       const res = await apiRequest("POST", "/api/transcribe", {
         audioBase64: base64,
         mimeType: "audio/mp4",
-        language,
       });
       const result = await res.json();
       if (result.error) throw new Error(result.error);

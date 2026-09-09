@@ -15,7 +15,7 @@ export class VoiceInterpretError extends Error {
 }
 
 /** Transcribes a local audio recording through the existing BFF endpoint. */
-export async function transcribeVoiceCommand(audioUri: string, language = "French"): Promise<string> {
+export async function transcribeVoiceCommand(audioUri: string): Promise<string> {
   const response = await fetch(audioUri);
   const blob = await response.blob();
   const base64 = await new Promise<string>((resolve, reject) => {
@@ -31,7 +31,6 @@ export async function transcribeVoiceCommand(audioUri: string, language = "Frenc
   const res = await apiRequest("POST", "/api/transcribe", {
     audioBase64: base64,
     mimeType: "audio/mp4",
-    language,
   });
   const result = (await res.json()) as { transcription?: string; error?: string };
   if (result.error) throw new Error(result.error);
