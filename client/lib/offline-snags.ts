@@ -17,6 +17,7 @@ import type {
   SnagSeverity,
   SnagSubmitParams,
   SnagType,
+  RoomSelection,
 } from "./archidoc-types";
 
 type SnagEventType =
@@ -39,6 +40,7 @@ export type AddSnagParams = {
   contractorId?: string;
   contractorName?: string;
   location?: string;
+  roomSelection?: RoomSelection;
   media: Array<{
     type: "photo" | "video" | "audio";
     uri: string;
@@ -57,6 +59,8 @@ function friendlySnagErrorMessage(err: SnagSubmitError): string {
       return "Projet introuvable dans ARCHIDOC.";
     case "FEATURE_DISABLED":
       return "L'envoi de snags n'est pas activé sur ARCHIDOC. Réessai automatique plus tard.";
+    case "ROOM_CONTRACT_UNCONFIRMED":
+      return "La liaison des pièces ARCHIDOC n'est pas encore activée. La réserve reste en attente.";
     case "MISSING_API_KEY":
       return "Configuration serveur manquante (clé API). Contactez l'administrateur.";
     default:
@@ -199,6 +203,7 @@ class OfflineSnagService {
       contractorId: params.contractorId,
       contractorName: params.contractorName,
       location: params.location,
+      roomSelection: params.roomSelection,
       media: durableMedia,
       capturedAt: now,
       capturedBy: params.capturedBy || "OUVRO Field User",
@@ -387,6 +392,7 @@ class OfflineSnagService {
         contractorId: capture.contractorId,
         contractorName: capture.contractorName,
         location: capture.location,
+        roomSelection: capture.roomSelection,
         media: submitMedia,
         capturedAt: capture.capturedAt,
         capturedBy: capture.capturedBy,
@@ -414,7 +420,9 @@ class OfflineSnagService {
             ? err.message
             : "Échec de l'envoi du snag";
       capture.syncState = isPermanent ? "failed" : "pending";
-      capture.retryCount += 1;
+      if (!(err instanceof SnagSubmitError && err.code === "ROOM_CONTRACT_UNCONFIRMED")) {
+        capture.retryCount += 1;
+      }
       capture.lastSyncError = errMsg;
       capture.modifiedAt = new Date().toISOString();
       await this.persist();

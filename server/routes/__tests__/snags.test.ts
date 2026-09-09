@@ -284,6 +284,62 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
       assert.equal(data.localId, VALID_BODY.localId);
     });
   });
+
+  it("keeps a selected room retryable until the ARCHIDOC field is configured", async () => {
+    delete process.env.ARCHIDOC_SNAG_ROOM_FIELD;
+    let forwarded = false;
+    const deps: SnagsRouterDeps = {
+      validateArchidocUrl: okValidate,
+      forwardToArchidoc: async () => {
+        forwarded = true;
+        return { data: { id: "unexpected" } };
+      },
+    };
+    await withServer(deps, async (port) => {
+      const { status, data } = await postSnag(port, {
+        ...VALID_BODY,
+        roomSelection: {
+          projectId: VALID_BODY.projectId,
+          id: "room-7",
+          reference: "R07",
+          name: "Cuisine",
+        },
+      });
+      assert.equal(status, 503);
+      assert.equal(data.code, "ROOM_CONTRACT_UNCONFIRMED");
+      assert.equal(forwarded, false);
+    });
+  });
+
+  it("forwards only the canonical room id under the configured ARCHIDOC key", async () => {
+    process.env.ARCHIDOC_SNAG_ROOM_FIELD = "confirmedRoomKey";
+    let receivedPayload: Record<string, unknown> = {};
+    const deps: SnagsRouterDeps = {
+      validateArchidocUrl: okValidate,
+      forwardToArchidoc: async (_url, payload) => {
+        receivedPayload = payload;
+        return { data: { id: "snag-with-room" } };
+      },
+    };
+    try {
+      await withServer(deps, async (port) => {
+        const { status } = await postSnag(port, {
+          ...VALID_BODY,
+          roomSelection: {
+            projectId: VALID_BODY.projectId,
+            id: "room-7",
+            reference: "R07",
+            name: "Cuisine",
+          },
+        });
+        assert.equal(status, 200);
+        assert.equal(receivedPayload.confirmedRoomKey, "room-7");
+        assert.equal(receivedPayload.roomSelection, undefined);
+      });
+    } finally {
+      delete process.env.ARCHIDOC_SNAG_ROOM_FIELD;
+    }
+  });
 });
 
 describe("defaultForwardToArchidoc — URL, headers, and retry semantics", () => {

@@ -354,6 +354,27 @@ export type SnagType = "defaut" | "reserve";
 
 export type SnagSeverity = "minor" | "major" | "critical";
 
+export type ProjectRoom = {
+  id: string;
+  reference: string;
+  name: string;
+};
+
+export type RoomSelection = ProjectRoom & {
+  projectId: string;
+};
+
+export type ProjectRoomListResponse = {
+  rooms: ProjectRoom[];
+};
+
+export type CachedProjectRoomList = {
+  localId: string;
+  projectId: string;
+  rooms: ProjectRoom[];
+  cachedAt: string;
+};
+
 export type SnagSyncState =
   | "pending"
   | "uploading_media"
@@ -381,6 +402,7 @@ export type SnagSubmitParams = {
   contractorId?: string;
   contractorName?: string;
   location?: string;
+  roomSelection?: RoomSelection;
   media: SnagMediaItem[];
   capturedAt: string;
   capturedBy: string;
@@ -419,6 +441,7 @@ export interface PendingSnagCapture {
   contractorId?: string;
   contractorName?: string;
   location?: string;
+  roomSelection?: RoomSelection;
   media: PendingSnagMedia[];
   capturedAt: string;
   capturedBy: string;

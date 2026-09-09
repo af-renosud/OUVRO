@@ -29,7 +29,16 @@ import {
   getContractorsOfflineFirst,
   type ContractorListResult,
 } from "@/lib/offline-contractors";
-import type { SnagSeverity, Contractor } from "@/lib/archidoc-types";
+import {
+  getProjectRoomsOfflineFirst,
+  type ProjectRoomListResult,
+} from "@/lib/offline-rooms";
+import type {
+  SnagSeverity,
+  Contractor,
+  ProjectRoom,
+  RoomSelection,
+} from "@/lib/archidoc-types";
 import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
 
 const SEVERITY_OPTIONS: { value: SnagSeverity; label: string }[] = [
@@ -74,6 +83,19 @@ export default function SnagDetailsScreen() {
   const contractors = contractorsResult?.contractors ?? [];
   const contractorsFromCache = contractorsResult?.fromCache ?? false;
 
+  const {
+    data: roomsResult,
+    isLoading: roomsLoading,
+    isError: roomsError,
+    refetch: refetchRooms,
+  } = useQuery<ProjectRoomListResult>({
+    queryKey: ["archidoc-project-rooms", projectId],
+    queryFn: () => getProjectRoomsOfflineFirst(projectId),
+    staleTime: 1000 * 60 * 10,
+  });
+  const rooms = roomsResult?.rooms ?? [];
+  const roomsFromCache = roomsResult?.fromCache ?? false;
+
   const sortedContractors = useMemo(
     () => [...contractors].sort((a, b) => a.name.localeCompare(b.name)),
     [contractors]
@@ -85,7 +107,9 @@ export default function SnagDetailsScreen() {
   const [severity, setSeverity] = useState<SnagSeverity | undefined>(undefined);
   const [contractorId, setContractorId] = useState<string | undefined>(undefined);
   const [contractorName, setContractorName] = useState("");
+  const [roomSelection, setRoomSelection] = useState<RoomSelection | undefined>();
   const [location, setLocation] = useState("");
+  const [showRoomPicker, setShowRoomPicker] = useState(false);
   const [showContractorPicker, setShowContractorPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -158,6 +182,15 @@ export default function SnagDetailsScreen() {
     setShowContractorPicker(false);
   };
 
+  const roomLabel = roomSelection
+    ? [roomSelection.reference, roomSelection.name].filter(Boolean).join(" — ")
+    : "";
+
+  const pickRoom = (room: ProjectRoom | undefined) => {
+    setRoomSelection(room ? { ...room, projectId } : undefined);
+    setShowRoomPicker(false);
+  };
+
   const handleSave = async () => {
     setSubmitting(true);
     try {
@@ -179,6 +212,7 @@ export default function SnagDetailsScreen() {
         contractorId,
         contractorName: finalContractorName,
         location: location.trim() || undefined,
+        roomSelection,
         media: mediaPayload,
       });
       navigation.popToTop();
@@ -333,13 +367,40 @@ export default function SnagDetailsScreen() {
         />
 
         <ThemedText style={styles.label}>Localisation</ThemedText>
+        <Pressable
+          onPress={() => setShowRoomPicker(true)}
+          style={[styles.input, styles.pickerInput, { borderColor: theme.border }]}
+        >
+          <ThemedText style={{ color: roomSelection ? theme.text : theme.textTertiary }}>
+            {roomLabel || "Choisir une pièce ARCHIDOC"}
+          </ThemedText>
+          <Feather name="chevron-down" size={18} color={theme.textSecondary} />
+        </Pressable>
         <TextInput
-          style={[styles.input, { color: theme.text, borderColor: theme.border }]}
-          placeholder="Ex: RDC, salle de bain"
+          style={[
+            styles.input,
+            { color: theme.text, borderColor: theme.border, marginTop: Spacing.sm },
+          ]}
+          placeholder="Ou saisir une localisation libre"
           placeholderTextColor={theme.textTertiary}
           value={location}
           onChangeText={setLocation}
         />
+        {roomsFromCache ? (
+          <View style={styles.staleHintRow}>
+            <Feather name="wifi-off" size={13} color={theme.textTertiary} />
+            <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
+              Pièces hors ligne (dernière synchro connue)
+            </ThemedText>
+          </View>
+        ) : roomsError ? (
+          <Pressable onPress={() => refetchRooms()} style={styles.staleHintRow}>
+            <Feather name="alert-circle" size={13} color={theme.textTertiary} />
+            <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
+              Liste indisponible — toucher pour réessayer
+            </ThemedText>
+          </Pressable>
+        ) : null}
 
         <ThemedText style={styles.label}>Sévérité</ThemedText>
         <View style={styles.severityRow}>
@@ -405,6 +466,69 @@ export default function SnagDetailsScreen() {
           </ThemedText>
         </Pressable>
       </KeyboardAwareScrollViewCompat>
+
+      <Modal
+        visible={showRoomPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowRoomPicker(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { paddingBottom: insets.bottom + Spacing.lg }]}>
+            <View style={styles.modalHeader}>
+              <ThemedText style={styles.modalTitle}>Localisation</ThemedText>
+              <Pressable onPress={() => setShowRoomPicker(false)}>
+                <Feather name="x" size={22} color={BrandColors.primary} />
+              </Pressable>
+            </View>
+            {roomsFromCache ? (
+              <View style={styles.staleHintRow}>
+                <Feather name="wifi-off" size={13} color={theme.textTertiary} />
+                <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
+                  Liste hors ligne (dernière synchro connue)
+                </ThemedText>
+              </View>
+            ) : null}
+            <FlatList
+              data={[...rooms].sort((a, b) =>
+                `${a.reference} ${a.name}`.localeCompare(`${b.reference} ${b.name}`),
+              )}
+              keyExtractor={(item) => item.id}
+              ListEmptyComponent={
+                <ThemedText style={styles.emptyPicker}>
+                  {roomsLoading
+                    ? "Chargement des pièces…"
+                    : roomsError
+                      ? "Impossible de charger les pièces ARCHIDOC."
+                      : "Aucune pièce disponible pour ce projet"}
+                </ThemedText>
+              }
+              ListHeaderComponent={
+                roomSelection ? (
+                  <Pressable onPress={() => pickRoom(undefined)} style={styles.contractorRow}>
+                    <Feather name="x-circle" size={16} color={BrandColors.primary} />
+                    <ThemedText style={styles.contractorFreeText}>Effacer la sélection</ThemedText>
+                  </Pressable>
+                ) : null
+              }
+              renderItem={({ item }) => (
+                <Pressable onPress={() => pickRoom(item)} style={styles.contractorRow}>
+                  <View style={styles.contractorTextWrap}>
+                    <ThemedText style={styles.contractorName}>
+                      {[item.reference, item.name].filter(Boolean).join(" — ")}
+                    </ThemedText>
+                  </View>
+                  {roomSelection?.id === item.id ? (
+                    <Feather name="check" size={18} color={BrandColors.primary} />
+                  ) : (
+                    <Feather name="chevron-right" size={18} color={BrandColors.primary} />
+                  )}
+                </Pressable>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={showContractorPicker}

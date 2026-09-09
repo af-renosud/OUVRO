@@ -39,6 +39,12 @@ type SnagSubmitBody = {
   contractorId?: string;
   contractorName?: string;
   location?: string;
+  roomSelection?: {
+    projectId?: string;
+    id?: string;
+    reference?: string;
+    name?: string;
+  };
   media?: SnagMediaInput[];
   capturedAt?: string;
   capturedBy?: string;
@@ -243,6 +249,47 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
             localId,
           });
         }
+        if (body.roomSelection) {
+          const room = body.roomSelection;
+          if (
+            room.projectId !== body.projectId ||
+            typeof room.id !== "string" ||
+            !room.id.trim() ||
+            typeof room.reference !== "string" ||
+            typeof room.name !== "string"
+          ) {
+            return res.status(400).json({
+              success: false,
+              error: "Invalid roomSelection",
+              code: "VALIDATION_FAILED",
+              localId,
+            });
+          }
+          const roomField = process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim();
+          const reservedFields = new Set([
+            "localId",
+            "projectId",
+            "projectName",
+            "type",
+            "title",
+            "capturedAt",
+            "capturedBy",
+            "media",
+            "description",
+            "severity",
+            "contractorId",
+            "contractorName",
+            "location",
+          ]);
+          if (!roomField || reservedFields.has(roomField)) {
+            return res.status(503).json({
+              success: false,
+              error: "ARCHIDOC room submission contract is not configured yet",
+              code: "ROOM_CONTRACT_UNCONFIRMED",
+              localId,
+            });
+          }
+        }
 
         const archidocApiUrl: string = res.locals.archidocApiUrl;
         const clientVersion =
@@ -262,6 +309,9 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           ...(body.contractorId ? { contractorId: body.contractorId } : {}),
           ...(body.contractorName ? { contractorName: body.contractorName } : {}),
           ...(body.location ? { location: body.location } : {}),
+          ...(body.roomSelection && process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim()
+            ? { [process.env.ARCHIDOC_SNAG_ROOM_FIELD.trim()]: body.roomSelection.id }
+            : {}),
         };
 
         const result = await effectiveForward(

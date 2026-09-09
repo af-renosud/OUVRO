@@ -907,6 +907,41 @@ function createSnagsRouter(deps = {}) {
             localId
           });
         }
+        if (body.roomSelection) {
+          const room = body.roomSelection;
+          if (room.projectId !== body.projectId || typeof room.id !== "string" || !room.id.trim() || typeof room.reference !== "string" || typeof room.name !== "string") {
+            return res.status(400).json({
+              success: false,
+              error: "Invalid roomSelection",
+              code: "VALIDATION_FAILED",
+              localId
+            });
+          }
+          const roomField = process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim();
+          const reservedFields = /* @__PURE__ */ new Set([
+            "localId",
+            "projectId",
+            "projectName",
+            "type",
+            "title",
+            "capturedAt",
+            "capturedBy",
+            "media",
+            "description",
+            "severity",
+            "contractorId",
+            "contractorName",
+            "location"
+          ]);
+          if (!roomField || reservedFields.has(roomField)) {
+            return res.status(503).json({
+              success: false,
+              error: "ARCHIDOC room submission contract is not configured yet",
+              code: "ROOM_CONTRACT_UNCONFIRMED",
+              localId
+            });
+          }
+        }
         const archidocApiUrl = res.locals.archidocApiUrl;
         const clientVersion = req.header(CLIENT_VERSION_HEADER) || "unknown";
         const payload = {
@@ -922,7 +957,8 @@ function createSnagsRouter(deps = {}) {
           ...body.severity ? { severity: body.severity } : {},
           ...body.contractorId ? { contractorId: body.contractorId } : {},
           ...body.contractorName ? { contractorName: body.contractorName } : {},
-          ...body.location ? { location: body.location } : {}
+          ...body.location ? { location: body.location } : {},
+          ...body.roomSelection && process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim() ? { [process.env.ARCHIDOC_SNAG_ROOM_FIELD.trim()]: body.roomSelection.id } : {}
         };
         const result = await effectiveForward(
           archidocApiUrl,
@@ -1712,6 +1748,55 @@ function createProjectFilesRouter(deps = {}) {
 }
 var projectFilesRouter = createProjectFilesRouter();
 
+// server/routes/project-rooms.ts
+import { Router as Router12 } from "express";
+function configuredPath(projectId) {
+  const template = process.env.ARCHIDOC_ROOMS_PATH_TEMPLATE;
+  if (!template || !template.includes("{projectId}")) return null;
+  return template.replace("{projectId}", encodeURIComponent(projectId));
+}
+var projectRoomsRouter = Router12();
+projectRoomsRouter.get(
+  "/project-rooms",
+  requireArchidocUrl,
+  async (req, res) => {
+    const projectId = typeof req.query.projectId === "string" ? req.query.projectId.trim() : "";
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const path2 = configuredPath(projectId);
+    if (!path2) {
+      return res.status(501).json({
+        error: "Le contrat des pi\xE8ces ARCHIDOC n'est pas encore configur\xE9. La liste sera disponible d\xE8s confirmation de l'endpoint.",
+        code: "ROOM_CONTRACT_UNCONFIRMED"
+      });
+    }
+    const headers = archidocAuthHeaders("Project Rooms");
+    if (!headers) return res.status(500).json({ error: "Missing ARCHIDOC credentials" });
+    try {
+      const response = await archidocFetch(`${res.locals.archidocApiUrl}${path2}`, {
+        method: "GET",
+        headers
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return res.status(response.status).json({ error: "error" in body && body.error || "Failed to load project rooms" });
+      }
+      const rooms = Array.isArray(body) ? body : "rooms" in body ? body.rooms : void 0;
+      if (!Array.isArray(rooms)) {
+        return res.status(502).json({ error: "Invalid ARCHIDOC room response" });
+      }
+      for (const room of rooms) {
+        if (!room || typeof room.id !== "string" || typeof room.reference !== "string" || typeof room.name !== "string") {
+          return res.status(502).json({ error: "Invalid ARCHIDOC room item" });
+        }
+      }
+      return res.json({ rooms });
+    } catch (error) {
+      const formatted = formatServerError(error, "Project Rooms");
+      return res.status(formatted.status).json({ error: formatted.message });
+    }
+  }
+);
+
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.get("/api/health", (_req, res) => {
@@ -1728,6 +1813,7 @@ async function registerRoutes(app2) {
   app2.use("/api", voiceRouter);
   app2.use("/api", notesRouter);
   app2.use("/api", projectFilesRouter);
+  app2.use("/api", projectRoomsRouter);
   const httpServer = createServer(app2);
   return httpServer;
 }

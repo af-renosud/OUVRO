@@ -41,6 +41,10 @@ export type {
   ReminderToggleSyncState,
   PendingReminderToggle,
   CachedReminderList,
+  ProjectRoom,
+  ProjectRoomListResponse,
+  CachedProjectRoomList,
+  RoomSelection,
 } from "./archidoc-types";
 
 export {
@@ -73,6 +77,8 @@ import {
   type SiteReminderListResponse,
   type SiteReminder,
   type SiteReminderAttachment,
+  type ProjectRoom,
+  type ProjectRoomListResponse,
 } from "./archidoc-types";
 
 const ARCHIDOC_API_URL = process.env.EXPO_PUBLIC_ARCHIDOC_API_URL;
@@ -241,6 +247,25 @@ export async function fetchContractors(): Promise<Contractor[]> {
   }
   const data = (await response.json()) as ContractorListResponse;
   return (data.contractors ?? []).map(mapRawContractor);
+}
+
+export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[]> {
+  const { getApiUrl } = await import("./query-client");
+  const url = new URL("/api/project-rooms", getApiUrl());
+  url.searchParams.set("projectId", projectId);
+  const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
+  const body = (await response.json().catch(() => ({}))) as
+    | ProjectRoomListResponse
+    | { error?: string };
+  if (!response.ok) {
+    throw new Error(
+      ("error" in body && body.error) || `Impossible de charger les pièces (${response.status})`,
+    );
+  }
+  if (!("rooms" in body) || !Array.isArray(body.rooms)) {
+    throw new Error("Réponse ARCHIDOC invalide pour la liste des pièces");
+  }
+  return body.rooms;
 }
 
 export async function fetchArchidocProjects(): Promise<MappedProject[]> {

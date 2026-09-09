@@ -11,6 +11,7 @@ import { uploadsRouter } from "./routes/uploads";
 import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
+import { projectRoomsRouter } from "./routes/project-rooms";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", (_req, res) => {
@@ -28,6 +29,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", voiceRouter);
   app.use("/api", notesRouter);
   app.use("/api", projectFilesRouter);
+  app.use("/api", projectRoomsRouter);
 
   const httpServer = createServer(app);
   return httpServer;
