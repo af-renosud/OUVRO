@@ -402,6 +402,20 @@ export default function AnnotationScreen() {
           return;
         }
 
+        if (
+          returnScreen === "ObservationDetails" &&
+          typeof mediaIndex === "number"
+        ) {
+          navigation.dispatch(
+            CommonActions.navigate({
+              name: "ObservationDetails",
+              params: { annotatedMedia: { index: mediaIndex, uri } },
+              merge: true,
+            })
+          );
+          return;
+        }
+
         if (returnScreen === "PhotoCapture") {
           navigation.dispatch(
             CommonActions.navigate({

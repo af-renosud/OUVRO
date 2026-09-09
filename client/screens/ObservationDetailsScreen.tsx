@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
   View,
   StyleSheet,
@@ -23,6 +23,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Colors, Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { useOfflineSync, createOfflineMedia } from "@/hooks/useOfflineSync";
+import { useProjectLock } from "@/hooks/useProjectLock";
 import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
 import type { ProjectFile } from "@/lib/archidoc-api";
 
@@ -32,9 +33,18 @@ export default function ObservationDetailsScreen() {
   const headerHeight = useHeaderHeight();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "ObservationDetails">>();
-  const { projectId, projectName = "Unknown Project", mediaItems = [] } = route.params;
+  const { lockedProject, isLocked } = useProjectLock();
+  const projectId =
+    route.params.projectId || (isLocked ? lockedProject?.id : undefined) || "";
+  const projectName =
+    route.params.projectName ||
+    (isLocked && lockedProject?.id === projectId ? lockedProject.name : undefined) ||
+    "Unknown Project";
   const { addObservation } = useOfflineSync();
 
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>(
+    route.params.mediaItems ?? [],
+  );
   const [title, setTitle] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [description, setDescription] = useState("");
@@ -42,6 +52,19 @@ export default function ObservationDetailsScreen() {
   const [translatedText, setTranslatedText] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
+
+  const annotatedMedia = route.params.annotatedMedia;
+  useEffect(() => {
+    if (!annotatedMedia) return;
+    setMediaItems((current) =>
+      current.map((item, index) =>
+        index === annotatedMedia.index
+          ? { ...item, uri: annotatedMedia.uri }
+          : item,
+      ),
+    );
+    navigation.setParams({ annotatedMedia: undefined });
+  }, [annotatedMedia, navigation]);
   
   const lastTitleRef = useRef("");
   const lastDescriptionRef = useRef("");
@@ -252,6 +275,8 @@ export default function ObservationDetailsScreen() {
       signedUrl: item.uri,
       projectId,
       projectName,
+      returnScreen: "ObservationDetails",
+      mediaIndex: index,
     });
   };
 

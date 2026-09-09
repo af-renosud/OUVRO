@@ -58,7 +58,12 @@ export type RootStackParamList = {
     qualityTier: DQEQualityTier;
   };
 
-  ObservationDetails: { projectId: string; projectName?: string; mediaItems?: MediaItem[] };
+  ObservationDetails: {
+    projectId: string;
+    projectName?: string;
+    mediaItems?: MediaItem[];
+    annotatedMedia?: { index: number; uri: string };
+  };
   SnagDetails: {
     projectId: string;
     projectName?: string;
@@ -74,7 +79,7 @@ export type RootStackParamList = {
     signedUrl: string;
     projectId: string;
     projectName?: string;
-    returnScreen?: "SnagDetails" | "PhotoCapture";
+    returnScreen?: "SnagDetails" | "ObservationDetails" | "PhotoCapture";
     mediaIndex?: number;
   };
   ProjectFiles: { projectId: string; projectName: string };
