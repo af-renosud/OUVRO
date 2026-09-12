@@ -8,3 +8,4 @@
 - [Voice command durable hand-off](voice-command-handoff.md) — cross-queue record creation must be idempotent: provenance field + startup reconciliation + strict persists, or crashes duplicate records.
 - [ARCHIDOC proxy deploy check](archidoc-proxy-deploy-check.md) — proxied 404 with HTML "Cannot GET" = route not deployed on ARCHIDOC host; JSON-bodied 404 = route exists. Smoke live before trusting go-live.
 - [Unconfirmed ARCHIDOC room contract](archidoc-room-contract.md) — keep room integration fail-closed and preserve free-text location until endpoint, fields, and access control are confirmed.
+- [Capture language policy](capture-language-policy.md) — English capture is separate from optional French contractor translation.

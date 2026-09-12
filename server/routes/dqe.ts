@@ -7,6 +7,7 @@ import {
   type NextFunction,
 } from "express";
 import { ai, directAi } from "../ai-client";
+import { ENGLISH_DQE_PROMPT } from "./capture-language";
 import { mimeTypeFromUri } from "../utils";
 import {
   requireArchidocUrl,
@@ -172,7 +173,7 @@ function makeRealTranscribeVideoDeps(): TranscribeVideoDepsInternal {
             role: "user",
             parts: [
               {
-                text: "Transcris la narration de cet architecte sur le chantier. Concentre-toi sur les observations de construction, défauts, numéros de lot, références aux entreprises. Reproduis le texte tel quel, sans reformulation ni résumé.",
+                text: ENGLISH_DQE_PROMPT,
               },
               { fileData: { mimeType: fileMimeType, fileUri } },
             ],

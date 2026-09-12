@@ -39,7 +39,6 @@ export default function SettingsScreen() {
   const tabBarHeight = useBottomTabBarHeight();
   const { settings, saveSettings, pendingCount, isNetworkAvailable } = useOfflineSync();
   const { lockedProject, isLocked, unlockProject } = useProjectLock();
-  const [defaultLanguage, setDefaultLanguage] = useState<"english" | "french">("english");
   const [expandedAudit, setExpandedAudit] = useState<AuditType | null>(null);
   const [copiedAudit, setCopiedAudit] = useState<AuditType | null>(null);
 
@@ -132,15 +131,8 @@ export default function SettingsScreen() {
       items: [
         {
           icon: "globe",
-          label: "Default Language",
-          value: defaultLanguage === "english" ? "English" : "French",
-          onPress: () => {
-            Alert.alert("Select Language", "", [
-              { text: "English", onPress: () => setDefaultLanguage("english") },
-              { text: "French", onPress: () => setDefaultLanguage("french") },
-              { text: "Cancel", style: "cancel" },
-            ]);
-          },
+          label: "Capture Language",
+          value: "English (fixed)",
         },
       ],
     },
