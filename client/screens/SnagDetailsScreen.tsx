@@ -142,10 +142,11 @@ export default function SnagDetailsScreen() {
         projectId,
         projectName: projectName || "Unknown Project",
         returnScreen: "SnagDetails",
+        returnRouteKey: route.key,
         mediaIndex: index,
       });
     },
-    [navigation, projectId, projectName]
+    [navigation, projectId, projectName, route.key]
   );
 
   if (!mode) {

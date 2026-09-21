@@ -23,7 +23,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { Colors, Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { useOfflineSync, createOfflineMedia } from "@/hooks/useOfflineSync";
-import { useProjectLock } from "@/hooks/useProjectLock";
 import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
 import type { ProjectFile } from "@/lib/archidoc-api";
 
@@ -33,13 +32,8 @@ export default function ObservationDetailsScreen() {
   const headerHeight = useHeaderHeight();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "ObservationDetails">>();
-  const { lockedProject, isLocked } = useProjectLock();
-  const projectId =
-    route.params.projectId || (isLocked ? lockedProject?.id : undefined) || "";
-  const projectName =
-    route.params.projectName ||
-    (isLocked && lockedProject?.id === projectId ? lockedProject.name : undefined) ||
-    "Unknown Project";
+  const projectId = route.params.projectId || "";
+  const projectName = route.params.projectName || "Unknown Project";
   const { addObservation } = useOfflineSync();
 
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(
@@ -276,6 +270,7 @@ export default function ObservationDetailsScreen() {
       projectId,
       projectName,
       returnScreen: "ObservationDetails",
+      returnRouteKey: route.key,
       mediaIndex: index,
     });
   };

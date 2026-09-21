@@ -80,6 +80,7 @@ export type RootStackParamList = {
     projectId: string;
     projectName?: string;
     returnScreen?: "SnagDetails" | "ObservationDetails" | "PhotoCapture";
+    returnRouteKey?: string;
     mediaIndex?: number;
   };
   ProjectFiles: { projectId: string; projectName: string };

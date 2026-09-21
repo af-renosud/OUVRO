@@ -1,7 +1,8 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { View, StyleSheet, Pressable, ActivityIndicator, Alert, Platform, useWindowDimensions, Modal, TextInput, KeyboardAvoidingView, Image } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CommonActions, useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { annotationReturnAction } from "@/lib/annotation-return";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import type { FeatherIconName } from "@/lib/types";
@@ -95,7 +96,7 @@ export default function AnnotationScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "Annotation">>();
-  const { file, signedUrl, projectId, projectName, returnScreen, mediaIndex } = route.params;
+  const { file, signedUrl, projectId, projectName } = route.params;
   const { addAnnotation } = useOfflineAnnotations();
 
   const viewShotRef = useRef<ViewShotRef>(null);
@@ -391,39 +392,11 @@ export default function AnnotationScreen() {
 
         if (isCancelled()) return;
 
-        if (returnScreen === "SnagDetails" && typeof mediaIndex === "number") {
-          navigation.dispatch(
-            CommonActions.navigate({
-              name: "SnagDetails",
-              params: { annotatedMedia: { index: mediaIndex, uri } },
-              merge: true,
-            })
-          );
-          return;
-        }
-
-        if (
-          returnScreen === "ObservationDetails" &&
-          typeof mediaIndex === "number"
-        ) {
-          navigation.dispatch(
-            CommonActions.navigate({
-              name: "ObservationDetails",
-              params: { annotatedMedia: { index: mediaIndex, uri } },
-              merge: true,
-            })
-          );
-          return;
-        }
-
-        if (returnScreen === "PhotoCapture") {
-          navigation.dispatch(
-            CommonActions.navigate({
-              name: "PhotoCapture",
-              params: { annotatedPhoto: uri },
-              merge: true,
-            })
-          );
+        const returnAction = annotationReturnAction(
+          navigation.getState(), route.key, route.params, uri,
+        );
+        if (returnAction) {
+          navigation.dispatch(returnAction);
           return;
         }
 

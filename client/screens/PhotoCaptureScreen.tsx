@@ -102,6 +102,7 @@ export default function PhotoCaptureScreen() {
       projectId,
       projectName: projectName || "Unknown Project",
       returnScreen: "PhotoCapture",
+      returnRouteKey: route.key,
     });
   };
 
