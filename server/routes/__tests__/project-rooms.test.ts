@@ -8,6 +8,7 @@ let upstream: http.Server;
 let upstreamPort = 0;
 let receivedPath = "";
 let receivedAuthorization: string | undefined;
+let receivedCookie: string | undefined;
 
 async function startApp(): Promise<{ server: http.Server; port: number }> {
   const app = express();
@@ -22,10 +23,12 @@ describe("GET /api/project-rooms", () => {
     upstream = http.createServer((req, res) => {
       receivedPath = req.url || "";
       receivedAuthorization = req.headers.authorization;
+      receivedCookie = req.headers.cookie;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
         JSON.stringify({
-          rooms: [{ id: "canonical-1", reference: "A-01", name: "Entrée" }],
+          projectId: "project-a",
+          rooms: [{ reference: "A-01", name: "Entrée", floor: "RDC", roomNumber: "01" }],
         }),
       );
     });
@@ -43,40 +46,38 @@ describe("GET /api/project-rooms", () => {
     delete process.env.ARCHIDOC_ROOMS_PATH_TEMPLATE;
     receivedPath = "";
     receivedAuthorization = undefined;
+    receivedCookie = undefined;
   });
 
-  it("fails explicitly while the upstream contract is unconfirmed", async () => {
+  it("fails closed without a configured path", async () => {
     const { server, port } = await startApp();
     try {
       const response = await fetch(
         `http://localhost:${port}/api/project-rooms?projectId=project-a`,
       );
       const body = (await response.json()) as { code?: string };
-      assert.equal(response.status, 501);
-      assert.equal(body.code, "ROOM_CONTRACT_UNCONFIRMED");
+       assert.equal(response.status, 503);
+       assert.equal(body.code, "ROOM_AUTH_UNAVAILABLE");
       assert.equal(receivedPath, "");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 
-  it("uses the configured project path and Bearer auth without changing room ids", async () => {
+  it("fails closed even with configured path, Bearer and arbitrary client cookie", async () => {
     process.env.ARCHIDOC_ROOMS_PATH_TEMPLATE =
       "/confirmed/projects/{projectId}/rooms";
     const { server, port } = await startApp();
     try {
-      const response = await fetch(
-        `http://localhost:${port}/api/project-rooms?projectId=project%20a`,
-      );
-      const body = (await response.json()) as {
-        rooms: { id: string; reference: string; name: string }[];
-      };
-      assert.equal(response.status, 200);
-      assert.equal(receivedPath, "/confirmed/projects/project%20a/rooms");
-      assert.equal(receivedAuthorization, "Bearer test-room-key");
-      assert.deepEqual(body.rooms, [
-        { id: "canonical-1", reference: "A-01", name: "Entrée" },
-      ]);
+       const response = await fetch(`http://localhost:${port}/api/project-rooms?projectId=project%20a`, {
+         headers: { Cookie: "connect.sid=untrusted" },
+       });
+       const body = (await response.json()) as { code?: string };
+       assert.equal(response.status, 503);
+       assert.equal(body.code, "ROOM_AUTH_UNAVAILABLE");
+       assert.equal(receivedPath, "");
+       assert.equal(receivedAuthorization, undefined);
+       assert.equal(receivedCookie, undefined);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

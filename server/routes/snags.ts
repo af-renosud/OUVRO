@@ -9,6 +9,7 @@ import {
   archidocFetch,
   formatServerError,
 } from "./archidoc-helpers";
+import { composeSnagLocation } from "../../shared/snag-location";
 
 if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
   console.warn(
@@ -44,6 +45,8 @@ type SnagSubmitBody = {
     id?: string;
     reference?: string;
     name?: string;
+    floor?: string;
+    roomNumber?: string;
   };
   media?: SnagMediaInput[];
   capturedAt?: string;
@@ -249,46 +252,23 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
             localId,
           });
         }
-        if (body.roomSelection) {
-          const room = body.roomSelection;
-          if (
-            room.projectId !== body.projectId ||
-            typeof room.id !== "string" ||
-            !room.id.trim() ||
-            typeof room.reference !== "string" ||
-            typeof room.name !== "string"
-          ) {
-            return res.status(400).json({
-              success: false,
-              error: "Invalid roomSelection",
-              code: "VALIDATION_FAILED",
-              localId,
-            });
-          }
-          const roomField = process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim();
-          const reservedFields = new Set([
-            "localId",
-            "projectId",
-            "projectName",
-            "type",
-            "title",
-            "capturedAt",
-            "capturedBy",
-            "media",
-            "description",
-            "severity",
-            "contractorId",
-            "contractorName",
-            "location",
-          ]);
-          if (!roomField || reservedFields.has(roomField)) {
-            return res.status(503).json({
-              success: false,
-              error: "ARCHIDOC room submission contract is not configured yet",
-              code: "ROOM_CONTRACT_UNCONFIRMED",
-              localId,
-            });
-          }
+        if (body.roomSelection && (typeof body.roomSelection !== "object" ||
+            Array.isArray(body.roomSelection))) {
+          return res.status(400).json({ success: false, error: "Invalid roomSelection", code: "VALIDATION_FAILED", localId });
+        }
+        let composedLocation: string | undefined;
+        try {
+          composedLocation = composeSnagLocation(body.location, body.roomSelection, body.projectId);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Invalid location";
+          return res.status(message === "ROOM_REFERENCE_UNAVAILABLE" ? 503 : 400).json({
+            success: false,
+            error: message === "ROOM_REFERENCE_UNAVAILABLE"
+              ? "Queued room selection has no reference; keep capture pending until manually resolved"
+              : message,
+            code: message === "ROOM_REFERENCE_UNAVAILABLE" ? message : "VALIDATION_FAILED",
+            localId,
+          });
         }
 
         const archidocApiUrl: string = res.locals.archidocApiUrl;
@@ -308,10 +288,7 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           ...(body.severity ? { severity: body.severity } : {}),
           ...(body.contractorId ? { contractorId: body.contractorId } : {}),
           ...(body.contractorName ? { contractorName: body.contractorName } : {}),
-          ...(body.location ? { location: body.location } : {}),
-          ...(body.roomSelection && process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim()
-            ? { [process.env.ARCHIDOC_SNAG_ROOM_FIELD.trim()]: body.roomSelection.id }
-            : {}),
+          ...(composedLocation ? { location: composedLocation } : {}),
         };
 
         const result = await effectiveForward(

@@ -285,7 +285,7 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
     });
   });
 
-  it("keeps a selected room retryable until the ARCHIDOC field is configured", async () => {
+  it("holds legacy id-only queued selections without guessing a reference", async () => {
     delete process.env.ARCHIDOC_SNAG_ROOM_FIELD;
     let forwarded = false;
     const deps: SnagsRouterDeps = {
@@ -301,17 +301,16 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
         roomSelection: {
           projectId: VALID_BODY.projectId,
           id: "room-7",
-          reference: "R07",
           name: "Cuisine",
         },
       });
       assert.equal(status, 503);
-      assert.equal(data.code, "ROOM_CONTRACT_UNCONFIRMED");
+       assert.equal(data.code, "ROOM_REFERENCE_UNAVAILABLE");
       assert.equal(forwarded, false);
     });
   });
 
-  it("forwards only the canonical room id under the configured ARCHIDOC key", async () => {
+  it("composes an exact reference with detail, never forwards room ids even if a field is configured", async () => {
     process.env.ARCHIDOC_SNAG_ROOM_FIELD = "confirmedRoomKey";
     let receivedPayload: Record<string, unknown> = {};
     const deps: SnagsRouterDeps = {
@@ -325,20 +324,62 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
       await withServer(deps, async (port) => {
         const { status } = await postSnag(port, {
           ...VALID_BODY,
-          roomSelection: {
+           location: "beside the door",
+           roomSelection: {
             projectId: VALID_BODY.projectId,
             id: "room-7",
-            reference: "R07",
+             reference: "RDC.01.Entrée",
             name: "Cuisine",
           },
         });
         assert.equal(status, 200);
-        assert.equal(receivedPayload.confirmedRoomKey, "room-7");
+         assert.equal(receivedPayload.location, "RDC.01.Entrée — beside the door");
+         assert.equal(receivedPayload.confirmedRoomKey, undefined);
         assert.equal(receivedPayload.roomSelection, undefined);
+         assert.equal(receivedPayload.roomId, undefined);
       });
     } finally {
       delete process.env.ARCHIDOC_SNAG_ROOM_FIELD;
     }
+  });
+});
+
+describe("POST /api/snags/submit — location validation", () => {
+  it("rejects mismatched selected project, overlong composed location and overlong free text before forwarding", async () => {
+    let forwards = 0;
+    const deps: SnagsRouterDeps = {
+      validateArchidocUrl: okValidate,
+      forwardToArchidoc: async () => { forwards++; return { data: { id: "unexpected" } }; },
+    };
+    await withServer(deps, async (port) => {
+      for (const change of [
+        { roomSelection: { projectId: "other", reference: "R" } },
+        { roomSelection: { projectId: VALID_BODY.projectId, reference: "R" }, location: "x".repeat(500) },
+        { location: "😀".repeat(251) },
+      ]) {
+        const { status, data } = await postSnag(port, { ...VALID_BODY, ...change });
+        assert.equal(status, 400);
+        assert.equal(data.code, "VALIDATION_FAILED");
+      }
+      assert.equal(forwards, 0);
+    });
+  });
+  it("accepts reference-only legacy selections with empty names and leaves dedup response unchanged", async () => {
+    await withServer({
+      validateArchidocUrl: okValidate,
+      forwardToArchidoc: async (_url, payload) => {
+        assert.equal(payload.location, "A-01");
+        assert.equal(payload.roomId, undefined);
+        return { data: { id: "already-created", duplicate: true } };
+      },
+    }, async (port) => {
+      const { status, data } = await postSnag(port, {
+        ...VALID_BODY,
+        roomSelection: { projectId: VALID_BODY.projectId, id: "legacy", reference: "A-01", name: "" },
+      });
+      assert.equal(status, 200);
+      assert.equal(data.duplicate, true);
+    });
   });
 });
 

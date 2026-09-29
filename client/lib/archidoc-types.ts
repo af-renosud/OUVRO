@@ -355,24 +355,25 @@ export type SnagType = "defaut" | "reserve";
 export type SnagSeverity = "minor" | "major" | "critical";
 
 export type ProjectRoom = {
-  id: string;
   reference: string;
   name: string;
+  floor: string;
+  roomNumber: string;
 };
 
-export type RoomSelection = ProjectRoom & {
+export type RoomSelection = {
   projectId: string;
+  reference: string;
+  name?: string;
+  floor?: string;
+  roomNumber?: string;
+  /** Legacy queued captures may still contain a canonical id; never forward it. */
+  id?: string;
 };
 
 export type ProjectRoomListResponse = {
-  rooms: ProjectRoom[];
-};
-
-export type CachedProjectRoomList = {
-  localId: string;
   projectId: string;
   rooms: ProjectRoom[];
-  cachedAt: string;
 };
 
 export type SnagSyncState =

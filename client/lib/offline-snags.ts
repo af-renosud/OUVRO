@@ -10,6 +10,7 @@ import {
   SnagSubmitError,
 } from "./archidoc-api";
 import { clientVersionHeaders } from "./client-version";
+import { composeSnagLocation } from "../../shared/snag-location";
 import type {
   PendingSnagCapture,
   PendingSnagMedia,
@@ -59,8 +60,8 @@ function friendlySnagErrorMessage(err: SnagSubmitError): string {
       return "Projet introuvable dans ARCHIDOC.";
     case "FEATURE_DISABLED":
       return "L'envoi de snags n'est pas activé sur ARCHIDOC. Réessai automatique plus tard.";
-    case "ROOM_CONTRACT_UNCONFIRMED":
-      return "La liaison des pièces ARCHIDOC n'est pas encore activée. La réserve reste en attente.";
+    case "ROOM_REFERENCE_UNAVAILABLE":
+      return "La pièce enregistrée n'a pas de référence. La capture reste en attente de correction.";
     case "MISSING_API_KEY":
       return "Configuration serveur manquante (clé API). Contactez l'administrateur.";
     default:
@@ -169,6 +170,9 @@ class OfflineSnagService {
 
   async addCapture(params: AddSnagParams): Promise<string> {
     params = { ...params, projectId: requireProjectId(params.projectId, "réserve/défaut") };
+    // Validate before copying media; keep the detail and exact reference separate
+    // in the queue so server composition also works for old queued records.
+    composeSnagLocation(params.location, params.roomSelection, params.projectId);
     const localId = `snag_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     const now = new Date().toISOString();
 
@@ -420,7 +424,8 @@ class OfflineSnagService {
             ? err.message
             : "Échec de l'envoi du snag";
       capture.syncState = isPermanent ? "failed" : "pending";
-      if (!(err instanceof SnagSubmitError && err.code === "ROOM_CONTRACT_UNCONFIRMED")) {
+      if (!(err instanceof SnagSubmitError &&
+          (err.code === "ROOM_REFERENCE_UNAVAILABLE" || err.code === "ROOM_CONTRACT_UNCONFIRMED"))) {
         capture.retryCount += 1;
       }
       capture.lastSyncError = errMsg;

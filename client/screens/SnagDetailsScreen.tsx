@@ -24,7 +24,7 @@ import { Spacing, BorderRadius, BrandColors } from "@/constants/theme";
 import { useCaptureModeLock } from "@/hooks/useCaptureModeLock";
 import { useSnagSync } from "@/hooks/useSnagSync";
 import { DictationButton } from "@/components/DictationButton";
-import { type ProjectFile } from "@/lib/archidoc-api";
+import { ProjectRoomsApiError, type ProjectFile } from "@/lib/archidoc-api";
 import {
   getContractorsOfflineFirst,
   type ContractorListResult,
@@ -40,6 +40,7 @@ import type {
   RoomSelection,
 } from "@/lib/archidoc-types";
 import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
+import { composeSnagLocation } from "../../shared/snag-location";
 
 const SEVERITY_OPTIONS: { value: SnagSeverity; label: string }[] = [
   { value: "minor", label: "Mineur" },
@@ -87,14 +88,25 @@ export default function SnagDetailsScreen() {
     data: roomsResult,
     isLoading: roomsLoading,
     isError: roomsError,
+    error: roomsFailure,
     refetch: refetchRooms,
   } = useQuery<ProjectRoomListResult>({
     queryKey: ["archidoc-project-rooms", projectId],
     queryFn: () => getProjectRoomsOfflineFirst(projectId),
-    staleTime: 1000 * 60 * 10,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
   const rooms = roomsResult?.rooms ?? [];
-  const roomsFromCache = roomsResult?.fromCache ?? false;
+  const roomErrorLabel = roomsFailure instanceof ProjectRoomsApiError
+    ? roomsFailure.code === "ROOM_AUTH_UNAVAILABLE" || roomsFailure.status === 401
+      ? "Authentification des pièces indisponible"
+      : roomsFailure.status === 403
+        ? "Accès aux pièces de ce projet refusé"
+        : roomsFailure.status === 404
+          ? "Projet introuvable dans ARCHIDOC"
+          : "Liste des pièces indisponible"
+    : "Liste des pièces indisponible";
 
   const sortedContractors = useMemo(
     () => [...contractors].sort((a, b) => a.name.localeCompare(b.name)),
@@ -195,6 +207,7 @@ export default function SnagDetailsScreen() {
   const handleSave = async () => {
     setSubmitting(true);
     try {
+      composeSnagLocation(location, roomSelection, projectId);
       const mediaPayload = media.map((m) => ({
         type: m.type,
         uri: m.uri,
@@ -212,7 +225,7 @@ export default function SnagDetailsScreen() {
         severity,
         contractorId,
         contractorName: finalContractorName,
-        location: location.trim() || undefined,
+        location: location || undefined,
         roomSelection,
         media: mediaPayload,
       });
@@ -382,23 +395,16 @@ export default function SnagDetailsScreen() {
             styles.input,
             { color: theme.text, borderColor: theme.border, marginTop: Spacing.sm },
           ]}
-          placeholder="Ou saisir une localisation libre"
+          placeholder={roomSelection ? "Précision facultative (ex. près de la porte)" : "Ou saisir une localisation libre"}
           placeholderTextColor={theme.textTertiary}
           value={location}
           onChangeText={setLocation}
         />
-        {roomsFromCache ? (
-          <View style={styles.staleHintRow}>
-            <Feather name="wifi-off" size={13} color={theme.textTertiary} />
-            <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
-              Pièces hors ligne (dernière synchro connue)
-            </ThemedText>
-          </View>
-        ) : roomsError ? (
+        {roomsError ? (
           <Pressable onPress={() => refetchRooms()} style={styles.staleHintRow}>
             <Feather name="alert-circle" size={13} color={theme.textTertiary} />
             <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
-              Liste indisponible — toucher pour réessayer
+              {roomErrorLabel} — saisie libre possible
             </ThemedText>
           </Pressable>
         ) : null}
@@ -482,25 +488,15 @@ export default function SnagDetailsScreen() {
                 <Feather name="x" size={22} color={BrandColors.primary} />
               </Pressable>
             </View>
-            {roomsFromCache ? (
-              <View style={styles.staleHintRow}>
-                <Feather name="wifi-off" size={13} color={theme.textTertiary} />
-                <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
-                  Liste hors ligne (dernière synchro connue)
-                </ThemedText>
-              </View>
-            ) : null}
             <FlatList
-              data={[...rooms].sort((a, b) =>
-                `${a.reference} ${a.name}`.localeCompare(`${b.reference} ${b.name}`),
-              )}
-              keyExtractor={(item) => item.id}
+               data={rooms}
+               keyExtractor={(item) => item.reference}
               ListEmptyComponent={
                 <ThemedText style={styles.emptyPicker}>
                   {roomsLoading
                     ? "Chargement des pièces…"
                     : roomsError
-                      ? "Impossible de charger les pièces ARCHIDOC."
+                       ? `${roomErrorLabel}. Saisissez une localisation libre.`
                       : "Aucune pièce disponible pour ce projet"}
                 </ThemedText>
               }
@@ -519,7 +515,7 @@ export default function SnagDetailsScreen() {
                       {[item.reference, item.name].filter(Boolean).join(" — ")}
                     </ThemedText>
                   </View>
-                  {roomSelection?.id === item.id ? (
+                   {roomSelection?.reference === item.reference ? (
                     <Feather name="check" size={18} color={BrandColors.primary} />
                   ) : (
                     <Feather name="chevron-right" size={18} color={BrandColors.primary} />

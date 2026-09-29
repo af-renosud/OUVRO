@@ -7,6 +7,6 @@
 - [Voice agent & notes intake](voice-agent-notes-intake.md) — project-notes ARCHIDOC endpoint not live; waiting_endpoint state must never exhaust retries; offline voice cmds keep their original project.
 - [Voice command durable hand-off](voice-command-handoff.md) — cross-queue record creation must be idempotent: provenance field + startup reconciliation + strict persists, or crashes duplicate records.
 - [ARCHIDOC proxy deploy check](archidoc-proxy-deploy-check.md) — proxied 404 with HTML "Cannot GET" = route not deployed on ARCHIDOC host; JSON-bodied 404 = route exists. Smoke live before trusting go-live.
-- [Unconfirmed ARCHIDOC room contract](archidoc-room-contract.md) — keep room integration fail-closed and preserve free-text location until endpoint, fields, and access control are confirmed.
+- [ARCHIDOC room text/access contract](archidoc-room-contract.md) — save references as location text, not IDs; room reads require per-user authorization beyond the global key.
 - [Capture language policy](capture-language-policy.md) — English capture is separate from optional French contractor translation.
 - [Metro transient files](metro-transient-files.md) — workflow log rotation can crash Metro's initial file crawl; exclude transient state.

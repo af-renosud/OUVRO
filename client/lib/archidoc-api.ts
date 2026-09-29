@@ -1,4 +1,5 @@
 import type { FeatherIconName } from "@/lib/types";
+import { parseProjectRooms } from "../../shared/project-rooms";
 
 export type {
   RawExternalLinks,
@@ -43,7 +44,6 @@ export type {
   CachedReminderList,
   ProjectRoom,
   ProjectRoomListResponse,
-  CachedProjectRoomList,
   RoomSelection,
 } from "./archidoc-types";
 
@@ -78,7 +78,6 @@ import {
   type SiteReminder,
   type SiteReminderAttachment,
   type ProjectRoom,
-  type ProjectRoomListResponse,
 } from "./archidoc-types";
 
 const ARCHIDOC_API_URL = process.env.EXPO_PUBLIC_ARCHIDOC_API_URL;
@@ -249,23 +248,28 @@ export async function fetchContractors(): Promise<Contractor[]> {
   return (data.contractors ?? []).map(mapRawContractor);
 }
 
+export class ProjectRoomsApiError extends Error {
+  constructor(message: string, public readonly status: number, public readonly code?: string) {
+    super(message);
+    this.name = "ProjectRoomsApiError";
+  }
+}
+
 export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[]> {
   const { getApiUrl } = await import("./query-client");
   const url = new URL("/api/project-rooms", getApiUrl());
   url.searchParams.set("projectId", projectId);
   const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
   const body = (await response.json().catch(() => ({}))) as
-    | ProjectRoomListResponse
-    | { error?: string };
+    { error?: string; code?: string };
   if (!response.ok) {
-    throw new Error(
+    throw new ProjectRoomsApiError(
       ("error" in body && body.error) || `Impossible de charger les pièces (${response.status})`,
+      response.status,
+      body.code,
     );
   }
-  if (!("rooms" in body) || !Array.isArray(body.rooms)) {
-    throw new Error("Réponse ARCHIDOC invalide pour la liste des pièces");
-  }
-  return body.rooms;
+  return parseProjectRooms(body, projectId);
 }
 
 export async function fetchArchidocProjects(): Promise<MappedProject[]> {
