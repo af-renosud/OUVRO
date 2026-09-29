@@ -9,3 +9,4 @@
 - [ARCHIDOC room text/access contract](archidoc-room-contract.md) — save references as location text, not IDs; room reads require per-user authorization beyond the global key.
 - [Capture language policy](capture-language-policy.md) — English capture is separate from optional French contractor translation.
 - [Metro transient files](metro-transient-files.md) — workflow log rotation can crash Metro's initial file crawl; exclude transient state.
+- [Preview diagnostics](preview-diagnostics.md) — browser checks see the inner app, not Replit’s surrounding panel; distinguish these before claiming a loading issue is fixed.
