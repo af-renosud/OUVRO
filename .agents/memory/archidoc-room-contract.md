@@ -24,3 +24,9 @@ OAuth cancellation must be durable, not just an in-memory generation check.
 **Why:** Rotation can commit upstream before a client crash, and cancellation can occur during a secure-store write. Likewise, offline web logout cannot delete a server-owned HttpOnly cookie.
 
 **How to apply:** Consume persisted refresh credentials before exchange; compensate a cancelled credential write before releasing its serialized storage lock. Persist a nonsecret web logout barrier and destroy any surviving old server session before reconnect can clear it. Never trust a callback outcome query string as proof of authorization.
+
+Development transport must be explicitly separated from the fixed OAuth identity.
+
+**Why:** ARCHIDOC's development handoff retains the canonical issuer/audience but issues isolated development grants through development HTTPS endpoints. Following canonical discovery would accidentally target production.
+
+**How to apply:** Use explicitly approved development discovery and pin every advertised endpoint to the approved development origin, preserving issuer/audience validation. Register exact development callback/origin separately; reject overrides in production. Never transfer grants or credentials across environments. Development testing authorization does not authorize publishing or production writes.
