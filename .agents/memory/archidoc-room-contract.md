@@ -41,7 +41,13 @@ Keep synthetic OAuth testing separate from capture submission.
 
 **Why:** The synthetic ARCHIDOC project belongs only to its development database, while existing capture endpoints remain unchanged and may target production. Adding it as an ordinary capture project would risk sending test writes to the wrong environment.
 
-**How to apply:** Provide an auth-and-room-read-only development entry for integration verification. Open it on the exact registered browser origin, not the preview's alternate `.expo` hostname; do not relax origin checks to accommodate the preview.
+**How to apply:** Keep the synthetic project out of ordinary capture pickers and queues. The 2026-09-29 follow-on handoff authorizes exactly one synthetic réserve and one défaut through a separate development-only path, with immutable IDs/payloads/destination and one controlled replay each. Never retarget the normal capture queue. Open browser OAuth on the exact registered origin, not the preview's alternate `.expo` hostname.
+
+Saved capture readback requires ARCHIDOC's own development session or its agent's read-only development query.
+
+**Why:** The capture endpoint uses the backend integration key, while room OAuth only grants room reads. The capture create response omits persisted Localisation; neither a successful POST nor room catalogue read proves it was saved correctly.
+
+**How to apply:** Preserve the working OAuth flow and never export browser cookies or substitute room tokens for write/readback credentials. Report submitted IDs with readback explicitly pending until ARCHIDOC confirms exact location and réserve/défaut classification. Leave the two authorized synthetic records for inspection.
 
 ARCHIDOC native login forms require real-browser CSRF verification, not only HTTP fixtures.
 

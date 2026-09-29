@@ -1,0 +1,45 @@
+# Two-capture development verification
+
+The approved 29 September 2026 handoff permits exactly one synthetic réserve and
+one défaut in the existing integration project, plus one controlled replay each.
+No production activation, media upload, or real project capture is authorized.
+
+## Operator flow
+
+In Expo Go, open Settings → Development → ARCHIDOC development test.
+Verify connection and read the two rooms. The fixture-only controls then allow
+one confirmed submission per type, explicit same-ID retry after uncertain results,
+one controlled replay per successful capture, and copying a sanitized report.
+
+These controls exercise mobile-to-backend authentication, exact reference mapping,
+submission and idempotency. They do **not** exercise the ordinary capture picker
+or normal offline queue. Those paths must not contain the synthetic project.
+
+## Isolation and durability
+
+The backend accepts only the approved native identity and project, verifies the
+real room references, and attaches its integration key to the pinned development
+submission URL. It does not infer upstream write permission from room OAuth.
+Original payloads and IDs are persisted before sending, outside the normal queue.
+There is no production fallback or automatic retry.
+
+State is stored under `.local/dev-capture-harness/` and must be retained for all
+retries and readback. Do not delete or reset it to repeat a test. Serialization
+supports only **one development backend process**, not multiple instances.
+Malformed or incomplete state fails closed.
+
+## Evidence boundary
+
+Mocked tests cover isolation, authentication, payloads, persistence and retries.
+No live captures were submitted during implementation.
+
+After the phone submits the records, copy its report to the ARCHIDOC agent.
+That agent must use its development browser session endpoint or a read-only
+development database query to match the returned IDs and verify:
+
+- Réserve: `RDC.01.Test room`, `inPvReception: true`.
+- Défaut: `ETG.02.Test office`, `inPvReception: false`.
+- Both belong to `ouvro-dev-integration-project`.
+
+Until then, submission and persisted-location readback remain unverified.
+Do not export cookies, change roles, or use OAuth room credentials for readback.

@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { authStatus, clearRoomAccess, logoutArchidoc, nativeOAuth, onRoomAccessLoss, roomAccessEpoch } from "@/lib/archidoc-auth";
-import { fetchProjectRooms, ProjectRoomsApiError } from "@/lib/archidoc-api";
+import { devCaptureRequest, fetchProjectRooms, ProjectRoomsApiError, type DevCaptureReport } from "@/lib/archidoc-api";
 import { OAuthError, type Status } from "@/lib/archidoc-oauth-protocol";
 import type { ProjectRoom } from "@/lib/archidoc-types";
 import { isUserGrantDenial } from "@/lib/auth-access-policy";
 import { nativeDevTestEnabled, OUVRO_DEV_INTEGRATION_PROJECT } from "../../shared/archidoc-oauth-profile";
 
 const project = OUVRO_DEV_INTEGRATION_PROJECT;
+const fixtureSubject = "ouvro-dev-integration-user";
+const fixtureRefs = { reserve: "RDC.01.Test room", defaut: "ETG.02.Test office" } as const;
 const enabled = nativeDevTestEnabled(process.env.NODE_ENV, process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED, Platform.OS);
 
 // Never render raw server messages: only protocol codes and HTTP status (not credentials).
@@ -31,6 +34,7 @@ export default function ArchidocNativeDevTestScreen() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<DevCaptureReport>();
   const mounted = useRef(true);
   const serial = useRef(false);
   const generation = useRef(0);
@@ -160,6 +164,10 @@ export default function ArchidocNativeDevTestScreen() {
       setStatus(next);
       setRooms(actual);
       setMessage(`${actual.length} pièce(s) lue(s) depuis ARCHIDOC.`);
+      if (next.subject === fixtureSubject &&
+          Object.values(fixtureRefs).every(reference => actual.some(room => room.reference === reference))) {
+        setReport(await devCaptureRequest(project, "status"));
+      } else setReport(undefined);
     } catch (e) { if (mounted.current && current === generation.current) fail(e); }
     finally { if (mounted.current && current === generation.current) setBusy(false); }
   };
@@ -175,6 +183,34 @@ export default function ArchidocNativeDevTestScreen() {
     finally { if (mounted.current && current === generation.current) setBusy(false); }
   };
 
+  const fixtureReady = status?.connected && status.subject === fixtureSubject &&
+    rooms !== undefined && Object.values(fixtureRefs).every(reference => rooms.some(room => room.reference === reference));
+  const perform = async (type: "reserve" | "defaut", action: "submit" | "retry" | "replay") => {
+    if (!fixtureReady || busy) return;
+    setBusy(true); setError("");
+    try {
+      // The server also checks operator identity and re-reads the real fixture rooms.
+      const result = await devCaptureRequest(project, action, type);
+      if (mounted.current) { setReport(result); setMessage(`${type} : ${result.captures.find(c => c.type === type)?.phase ?? "unknown"}.`); }
+    } catch (e) {
+      if (mounted.current) {
+        setError(describe(e));
+        // A client timeout may follow a committed write. Read server state; never make another ID.
+        try { setReport(await devCaptureRequest(project, "status")); } catch { /* original error remains visible */ }
+      }
+    } finally { if (mounted.current) setBusy(false); }
+  };
+  const confirm = (type: "reserve" | "defaut", action: "submit" | "retry" | "replay") => {
+    Alert.alert("ARCHIDOC développement uniquement", `${action} ${type} — ${fixtureRefs[type]} ? Aucune file de production.`, [
+      { text: "Annuler", style: "cancel" }, { text: "Confirmer", onPress: () => { void perform(type, action); } },
+    ]);
+  };
+  const sanitizedReport = report ? [
+    `Development destination: ${report.destination}`,
+    ...report.captures.map(c => `${c.type}: localId=${c.localId}; location=${c.location}; HTTP=${c.httpStatus ?? "pending"}; archidocSnagId=${c.archidocSnagId ?? "pending"}; phase=${c.phase}; error=${c.error ?? "none"}; replay=${c.replay} (HTTP ${c.replayHttpStatus ?? "pending"}); readback location=pending; readback inPvReception=pending`),
+    "Persisted Localisation readback pending — ask ARCHIDOC agent to verify using its development session.",
+  ].join("\n") : "";
+
   if (!enabled) return null;
   const action = (label: string, onPress: () => void, disabled = false) => (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, disabled && styles.disabled]}>
@@ -184,8 +220,8 @@ export default function ArchidocNativeDevTestScreen() {
   return <BackgroundView style={styles.container}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]}>
       <ThemedText style={styles.title}>ARCHIDOC development test</ThemedText>
-      <ThemedText>Lecture seule · projet : {project}</ThemedText>
-      <ThemedText>Ce projet de test n’est pas disponible dans le sélecteur de captures. Ne soumettez aucune capture.</ThemedText>
+       <ThemedText>Projet synthétique : {project} · captures de développement uniquement.</ThemedText>
+       <ThemedText>OAuth confirme l’identité et les pièces, PAS l’autorisation d’écriture. Seul le serveur utilise la clé d’intégration. Aucun envoi dans la file normale.</ThemedText>
       <ThemedText>Statut : {status ? !status.enabled ? "désactivé" : status.connected ? "connecté" : "non connecté" : "non vérifié"}</ThemedText>
       {status?.connected ? <ThemedText>Expiration : {status.expiresAt ? new Date(status.expiresAt).toLocaleString() : "inconnue"}</ThemedText> : null}
       {error ? <ThemedText style={styles.error}>Erreur : {error}</ThemedText> : null}
@@ -203,6 +239,23 @@ export default function ArchidocNativeDevTestScreen() {
         <ThemedText style={styles.title}>Pièces ({rooms.length})</ThemedText>
         {rooms.map((room, i) => <ThemedText key={`${room.reference}-${i}`}>{room.reference} — {room.name} {room.floor} {room.roomNumber}</ThemedText>)}
       </View> : null}
+      {fixtureReady ? <View style={styles.section}>
+        <ThemedText style={styles.title}>Captures synthétiques · destination de développement figée</ThemedText>
+        {(["reserve", "defaut"] as const).map(type => {
+          const capture = report?.captures.find(c => c.type === type);
+          return <View key={type} style={styles.section}>
+            <ThemedText>{type} → {fixtureRefs[type]}</ThemedText>
+            {capture ? <ThemedText>localId : {capture.localId} · HTTP : {capture.httpStatus ?? "en attente"} · ARCHIDOC ID : {capture.archidocSnagId ?? "en attente"} · {capture.phase} · replay : {capture.replay}{capture.error ? ` · ${capture.error}` : ""}</ThemedText> : null}
+            {!capture || capture.phase === "pending" ? action(`Soumettre ${type} (développement uniquement)`, () => confirm(type, "submit"), busy) : null}
+            {capture?.phase === "uncertain" ? action(`Réessayer ${type} avec le même localId`, () => confirm(type, "retry"), busy) : null}
+            {capture?.phase === "success" && capture.replay === "not_requested" ? action(`Rejouer ${type} une seule fois`, () => confirm(type, "replay"), busy) : null}
+          </View>;
+        })}
+        <ThemedText>Lecture des valeurs enregistrées : en attente (session ARCHIDOC nécessaire).</ThemedText>
+        {report ? action("Copier le rapport sans identifiants secrets", () => { void Clipboard.setStringAsync(sanitizedReport); }) : null}
+        {action("Actualiser le rapport", () => { void devCaptureRequest(project, "status").then(setReport).catch(e => setError(describe(e))); }, busy)}
+      </View> : null}
+      {!fixtureReady && report ? action("Copier le rapport des captures existantes", () => { void Clipboard.setStringAsync(sanitizedReport); }) : null}
       {action("Déconnecter ARCHIDOC", () => { void logout(); }, busy)}
     </ScrollView>
   </BackgroundView>;

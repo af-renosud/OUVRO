@@ -274,6 +274,40 @@ export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[
   return parseProjectRooms(body, projectId);
 }
 
+export type DevCaptureReport = {
+  destination: string;
+  readback: "pending";
+  captures: {
+    localId: string; type: "reserve" | "defaut"; location: string; capturedAt: string;
+    httpStatus: number | null; archidocSnagId: string | null;
+    phase: "pending" | "uncertain" | "failed" | "success";
+    error: string | null; replay: "not_requested" | "uncertain" | "failed" | "verified";
+    replayHttpStatus: number | null;
+  }[];
+};
+
+/** Dedicated dev fixture, never the ordinary snag submission or offline queue. */
+export async function devCaptureRequest(
+  projectId: string,
+  action: "status" | "submit" | "retry" | "replay",
+  type?: "reserve" | "defaut",
+): Promise<DevCaptureReport> {
+  const { getApiUrl } = await import("./query-client");
+  const { nativeRoomHeaders, safeFetch } = await import("./archidoc-auth");
+  const path = action === "status" ? "/api/dev-captures" : `/api/dev-captures/${type}/${action}`;
+  const response = await safeFetch(new URL(path, getApiUrl()).toString(), {
+    method: action === "status" ? "GET" : "POST",
+    headers: { ...await nativeRoomHeaders(projectId), ...(action === "status" ? {} : { "Content-Type": "application/json" }) },
+    credentials: "omit",
+    ...(action === "status" ? {} : { body: "{}" }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ProjectRoomsApiError("Dev capture request rejected", response.status, data?.error);
+  if (!data || !Array.isArray(data.captures) || data.readback !== "pending")
+    throw new ProjectRoomsApiError("Invalid dev capture report", 502, "INVALID_REPORT");
+  return data as DevCaptureReport;
+}
+
 export async function fetchArchidocProjects(): Promise<MappedProject[]> {
   const data = await withRequestTimeout(async (signal) => {
     const response = await archidocApiFetch("/api/ouvro/projects", { signal });

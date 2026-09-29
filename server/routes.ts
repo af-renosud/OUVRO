@@ -12,6 +12,7 @@ import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
+import { devCaptureRouter } from "./oauth/dev-capture";
 import { createDevRoomPageRouter } from "./oauth/dev-room-page";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -22,6 +23,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Must precede legacy integration middleware; disabled auth never needs its config.
   app.use("/api", oauthRouter);
+  app.use("/api", devCaptureRouter);
   app.use("/api", aiRouter);
   app.use("/api", archidocRouter);
   app.use("/api", syncRouter);
