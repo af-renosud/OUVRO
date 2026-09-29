@@ -43,7 +43,7 @@ export default function ProjectsScreen() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
   const { lockedProject, isLocked, lockProject, unlockProject } = useProjectLock();
 
-  const { data: projects = [], isLoading, refetch, isRefetching } = useQuery<MappedProject[]>({
+  const { data: projects = [], isLoading, isError, error, refetch, isRefetching } = useQuery<MappedProject[]>({
     queryKey: ["archidoc-projects"],
     queryFn: fetchArchidocProjects,
   });
@@ -246,6 +246,24 @@ export default function ProjectsScreen() {
       {isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
+        </View>
+      ) : isError ? (
+        <View style={[styles.emptyContainer, { paddingHorizontal: Spacing.lg }]}>
+          <Feather name="alert-circle" size={40} color={theme.textSecondary} />
+          <ThemedText style={styles.projectName}>Unable to load projects</ThemedText>
+          <ThemedText accessibilityRole="alert" style={{ color: theme.textSecondary, textAlign: "center" }}>
+            {error?.message === "ARCHIDOC is taking too long to respond. Please try again."
+              ? error.message
+              : "The ARCHIDOC project list could not be loaded. Check your connection and try again."}
+          </ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            disabled={isRefetching}
+            style={[styles.syncButton, { backgroundColor: BrandColors.primary, opacity: isRefetching ? 0.6 : 1 }]}
+            onPress={() => { void refetch(); }}
+          >
+            <ThemedText style={styles.syncButtonText}>{isRefetching ? "Retrying…" : "Retry"}</ThemedText>
+          </Pressable>
         </View>
       ) : (
         <FlatList

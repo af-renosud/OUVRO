@@ -1,4 +1,5 @@
 import type { FeatherIconName } from "@/lib/types";
+import { withRequestTimeout } from "./request-timeout";
 import { parseProjectRooms } from "../../shared/project-rooms";
 
 export type {
@@ -274,8 +275,10 @@ export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[
 }
 
 export async function fetchArchidocProjects(): Promise<MappedProject[]> {
-  const response = await archidocApiFetch("/api/ouvro/projects");
-  const data = await response.json();
+  const data = await withRequestTimeout(async (signal) => {
+    const response = await archidocApiFetch("/api/ouvro/projects", { signal });
+    return await response.json();
+  });
 
   if (__DEV__) {
     console.log("[ARCHIDOC] Raw projects response:", JSON.stringify(data).substring(0, 500));
@@ -285,7 +288,7 @@ export async function fetchArchidocProjects(): Promise<MappedProject[]> {
 
   if (!Array.isArray(projects)) {
     console.warn("[ARCHIDOC] Unexpected response format - expected { projects: [...] }, got:", typeof data);
-    return [];
+    throw new Error("ARCHIDOC returned an invalid project list. Please try again.");
   }
 
   return projects.map(mapRawProject);
