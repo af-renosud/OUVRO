@@ -1,0 +1,83 @@
+ARCHIDOC confirmation — Localisation integration
+The ARCHIDOC-side room-list endpoint is implemented and tested, but not yet published or verified in production.
+
+API contract
+Production base URL:
+
+https://archiouvro.com
+New endpoint:
+
+GET /api/ouvro/projects/{projectId}/rooms
+Response:
+
+{
+  "projectId": "example-project",
+  "rooms": [
+    {
+      "reference": "RDC.01.Entrée",
+      "name": "Entrée",
+      "floor": "RDC",
+      "roomNumber": "01"
+    }
+  ]
+}
+References are taken from the project’s actual roomRefs and preserved exactly. No synthetic room IDs or structured snag-room relationship were introduced.
+
+Required OUVRO changes
+Set:
+
+ARCHIDOC_ROOMS_PATH_TEMPLATE=/api/ouvro/projects/{projectId}/rooms
+Leave ARCHIDOC_SNAG_ROOM_FIELD unset.
+
+Replace the canonical-room-ID adapter with a reference-to-location adapter:
+
+Load the project’s rooms.
+Let the user select a reference.
+Send that exact reference, optionally followed by additional detail, in the existing location string on POST /api/ouvro/snags.
+Example:
+
+{
+  "type": "reserve",
+  "location": "RDC.01.Entrée — beside the door"
+}
+The same applies to type: "defaut". Manual free-text location remains supported. Do not send roomId.
+
+Authentication — coordination still required
+The room endpoint requires both:
+
+The existing server-side OUVRO Bearer credential.
+The requesting user’s valid ARCHIDOC session, through the signed connect.sid cookie.
+The global API key alone is insufficient. Unsigned user-ID headers and capturedBy are not accepted as authenticated identity.
+
+OUVRO must establish secure per-user ARCHIDOC session handling, or coordinate an alternative trusted delegation mechanism with ARCHIDOC before changing either side. Do not substitute a shared staff session or expose credentials to the field app.
+
+ARCHIDOC checks the active database user and project authorization, and rejects deleted projects.
+
+Handling rules
+Empty names remain ""; display the reference as the fallback label.
+Exact duplicate references are removed in stored order.
+Invalid stored references produce an error, not a misleading empty list.
+References can change after renaming. Previously saved location text remains unchanged.
+Offline snapshots must be scoped to user/project, refreshed on reconnect, and cleared after logout or access loss.
+location is preserved without trimming or truncation, with a maximum of 500 UTF-16 code units.
+Existing localId deduplication remains unchanged: retrying an already-created snag does not update its location.
+Errors distinguish authentication/session failures (401), forbidden projects (403), missing/deleted projects (404), malformed room data/server failures (500), and unconfigured integration authentication (503).
+
+Verification and next steps
+ARCHIDOC verification completed:
+
+43 room-route tests passed.
+36 snag-location tests passed.
+Server/boot compilation and development startup passed.
+No production test records were created.
+No database migration or new secret is required.
+Full contract: docs/ouvro-rooms-contract.md.
+
+Next sequence:
+
+OUVRO prepares the adapter and resolves per-user authentication coordination.
+ARCHIDOC completes its release checks and publishes.
+Verify the deployed room route with an authorized, read-only request.
+Verify the cross-app workflow using approved test records/environment.
+Ready for OUVRO integration: the ARCHIDOC contract and source implementation are ready. Production availability, cross-app authentication and end-to-end verification remain pending. Keep the sister-app integration task open until these are complete.
+
