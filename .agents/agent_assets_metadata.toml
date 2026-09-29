@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Xr5wYnS7rtgDZkzvk36kq"
+uri = "file://attached_assets/ouvro-expo-go-qr.png"
+type = "image"
+title = "OUVRO — Expo Go QR code"
+description = "Scan with your iPhone Camera from another screen, then choose Open in Expo Go. This opens the development app, not the website."
+logical_id = "75f890ba-66d3-416c-be34-a65947689a2f"
+content_hash = "sha256:f21ca00cba9a7f1693c99f66dabbf9451ef257e99109464da2c24ab55082552c"
+size = 3424
+mtime_ms = 1790701605839
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:1bc12285-51be-45e6-8280-f1108f78c1ea/75f890ba-66d3-416c-be34-a65947689a2f/dbfe1aa9-5653-4476-940b-103ea2584651"
+storage_version_token = "1790701623324694"
+content_type = "image/png"
