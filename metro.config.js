@@ -9,10 +9,12 @@ config.server.enhanceMiddleware = (middleware, server) => {
   return (req, res, next) => proxy(req, res, () => metro(req, res, next));
 };
 const existing = config.resolver.blockList;
-// Workflow logs are transient and can disappear during Metro's initial crawl.
+// Replit logs and tooling folders can disappear while Metro crawls/watches them.
+// They are not app source; watching their temporary directories can crash Metro.
 config.resolver.blockList = [
   ...(Array.isArray(existing) ? existing : existing ? [existing] : []),
   /[/\\]\.local[/\\]state[/\\].*/,
+  /[/\\]\.local[/\\](?:skills|secondary_skills)[/\\].*/,
 ];
 
 module.exports = config;
