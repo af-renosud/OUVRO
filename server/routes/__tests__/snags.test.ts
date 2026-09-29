@@ -81,6 +81,42 @@ const okValidate = (
 };
 
 describe("POST /api/snags/submit — happy path forwards correctly", () => {
+  for (const type of ["reserve", "defaut"] as const) {
+    it(`forwards ${type} room selection as composed location text only`, async () => {
+      let forwarded: Record<string, unknown> | undefined;
+      const deps: SnagsRouterDeps = {
+        validateArchidocUrl: okValidate,
+        // Intercept before any upstream request; never write to ARCHIDOC.
+        forwardToArchidoc: async (_url, payload) => {
+          forwarded = payload;
+          return { data: { id: "mock-snag-id" } };
+        },
+      };
+
+      await withServer(deps, async (port) => {
+        const { status, data } = await postSnag(port, {
+          ...VALID_BODY,
+          type,
+          location: "près de la porte",
+          roomSelection: {
+            projectId: VALID_BODY.projectId,
+            id: "room-id-do-not-send",
+            reference: "RDC.01.Entrée",
+            name: "Entrée",
+          },
+        });
+        assert.equal(status, 200, String(data.error));
+        assert.ok(forwarded, "expected a forwarded payload");
+        assert.equal(forwarded.location, "RDC.01.Entrée — près de la porte");
+        assert.equal(forwarded.type, type);
+        assert.equal("roomSelection" in forwarded, false);
+        assert.equal("roomId" in forwarded, false);
+        assert.equal("id" in forwarded, false);
+        assert.equal(JSON.stringify(forwarded).includes("room-id-do-not-send"), false);
+      });
+    });
+  }
+
   it("returns 200 with archidocSnagId and forwards payload + clientVersion", async () => {
     let receivedUrl = "";
     let receivedPayload: Record<string, unknown> = {};

@@ -49,8 +49,19 @@ import type {
   PendingSnagCapture,
   SnagSyncState,
 } from "@/lib/archidoc-types";
+import { composeSnagLocation } from "../../shared/snag-location";
 
 const DQE_AMBER = "#D97706";
+
+function snagLocationLabel(item: PendingSnagCapture): string {
+  try {
+    return composeSnagLocation(item.location, item.roomSelection, item.projectId)
+      || "Localisation indisponible";
+  } catch {
+    // Persisted captures may predate the room-reference contract or be malformed.
+    return "Localisation indisponible";
+  }
+}
 
 function SyncProgressBar({ progress, isActive }: { progress: number; isActive: boolean }) {
   const { theme } = useTheme();
@@ -1200,6 +1211,9 @@ export default function QueueScreen() {
             <ThemedText style={[styles.observationDate, { color: theme.textSecondary }]}>
               {item.projectName} - {new Date(item.createdAt).toLocaleDateString()}
             </ThemedText>
+            <ThemedText style={[styles.snagLocationText, { color: theme.textSecondary }]}>
+              Localisation : {snagLocationLabel(item)}
+            </ThemedText>
             {item.contractorName ? (
               <ThemedText style={[styles.mediaCount, { color: theme.textTertiary }]}>
                 {item.contractorName}
@@ -2058,6 +2072,10 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "600",
     marginLeft: 2,
+  },
+  snagLocationText: {
+    ...Typography.bodySmall,
+    marginTop: Spacing.xs,
   },
   snagSuccessRow: {
     flexDirection: "row",
