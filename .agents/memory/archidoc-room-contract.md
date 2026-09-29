@@ -42,3 +42,9 @@ ARCHIDOC native login forms require real-browser CSRF verification, not only HTT
 **Why:** ARCHIDOC's 2026-09-29 browser investigation reported that its `no-referrer` policy caused Chromium form POSTs with `Origin: null`. HTTP tests explicitly supplying Origin missed this. Cross-site redirect chains also omitted Strict session cookies before interaction persistence.
 
 **How to apply:** ARCHIDOC reported fixing its form policy to `same-origin` and adding a same-origin continuation before reading/updating the pending session. Preserve strict CSRF/origin checks. Start a fresh OUVRO connection after upstream login-page changes; an old form retains its old policy. Reaching consent is not proof of successful callback/token exchange.
+
+ARCHIDOC's real authorization response includes RFC 9207 `iss`, although the original callback examples omitted it.
+
+**Why:** Real browser consent reached OUVRO but its strict parameter allowlist rejected this field before exchange. Code/state-only fixtures missed the interoperability difference.
+
+**How to apply:** Validate the issuer against the canonical `https://archiouvro.com`, including in development; never validate it against the transport hostname or accept duplicates. Use synthetic callback values in tests, never copied real codes or state.

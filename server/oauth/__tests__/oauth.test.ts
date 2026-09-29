@@ -168,7 +168,7 @@ test("PKCE callback one-time browser binding, exact redirect, regenerated sessio
     const started = await (await f.request("/auth/archidoc/start", { method: "POST", headers, body: '{"projectId":"p"}' })).json();
     const auth = new URL(started.authorizationUrl);
     assert.equal(auth.origin, "https://archiouvro.com"); assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
-    const path = `/auth/archidoc/callback?state=${auth.searchParams.get("state")}&code=the-code`;
+    const path = `/auth/archidoc/callback?state=${auth.searchParams.get("state")}&code=the-code&iss=https%3A%2F%2Farchiouvro.com`;
     assert.equal((await f.request(path)).status, 401);
     const other = f.seed();
     assert.equal((await f.request(path, { headers: other.headers })).status, 400);
@@ -193,6 +193,29 @@ test("denial consumes state, expired/replayed/duplicate callbacks never exchange
     assert.equal((await f.request(url, { headers })).status, 400);
     f.store.rows.get(id)!.pending = { ...session.pending, expires: 1 };
     assert.equal((await f.request(url, { headers })).status, 400);
+    assert.equal(calls, 0);
+  } finally { await f.close(); }
+});
+test("callback issuer must exactly match canonical identity and cannot be duplicated", async () => {
+  let calls = 0;
+  const f = await fixture(async () => { calls++; throw new Error("unexpected exchange"); });
+  try {
+    const { headers, session } = f.seed();
+    session.pending = { state: "a".repeat(43), verifier: "b".repeat(43), expires: Date.now() + 60000, project: "p" };
+    const base = `/auth/archidoc/callback?state=${session.pending.state}&error=access_denied`;
+    for (const suffix of [
+      "&iss=https%3A%2F%2Fevil.example",
+      "&iss=" + encodeURIComponent(ARCHIDOC_DEV_ORIGIN),
+      "&iss=https%3A%2F%2Farchiouvro.com%2F",
+      "&iss=",
+      "&iss=https%3A%2F%2Farchiouvro.com&iss=https%3A%2F%2Farchiouvro.com",
+    ]) {
+      assert.equal((await f.request(base + suffix, { headers })).status, 400);
+      assert.ok(session.pending);
+    }
+    const denial = await f.request(base + "&iss=https%3A%2F%2Farchiouvro.com", { headers });
+    assert.equal(denial.status, 303);
+    assert.equal(denial.headers.get("location"), ORIGIN + "/?archidocAuth=denied");
     assert.equal(calls, 0);
   } finally { await f.close(); }
 });

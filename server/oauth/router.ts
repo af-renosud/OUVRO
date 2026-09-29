@@ -3,7 +3,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { parseProjectRooms } from "../../shared/project-rooms";
 import { PostgresSessionStore, type SessionStore, type LockedStore, type Session } from "./store";
-import { Protocol, configuration, AUDIENCE, SCOPE, OAuthError, opaque, project, type Config, type Transport } from "./protocol";
+import { Protocol, configuration, ISSUER, AUDIENCE, SCOPE, OAuthError, opaque, project, type Config, type Transport } from "./protocol";
 import { oauthCallback, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 import { oauthReturnPath } from "./dev-room-page";
 
@@ -57,7 +57,7 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
       if (kind === "callback" && req.path !== "/auth/archidoc/callback") throw new OAuthError(400, "invalid_request");
       if (Buffer.byteLength(req.originalUrl) > 12000 || (Buffer.isBuffer(req.rawBody) && req.rawBody.length > 4096)) throw new OAuthError(400, "invalid_request");
       // No unknown or duplicate query parameters, including bearer credentials.
-      const allowed = kind === "callback" ? ["code", "state", "error"] : kind === "status" || kind === "rooms" ? ["projectId"] : [];
+      const allowed = kind === "callback" ? ["code", "state", "error", "iss"] : kind === "status" || kind === "rooms" ? ["projectId"] : [];
        const params = new URL(req.originalUrl, origin).searchParams;
       for (const key of params.keys()) if (!allowed.includes(key) || params.getAll(key).length !== 1) throw new OAuthError(400, "invalid_request");
       const native = bearer(req);
@@ -173,7 +173,9 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
           }
           return res.json({ revocationConfirmed: confirmed });
         }
-        const callback = parse(z.object({ state: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
+        // RFC 9207 issuer identifies the authorization server, not its dev transport.
+        // Optional for compatibility with the agreed original callback contract.
+        const callback = parse(z.object({ iss: z.literal(ISSUER).optional(), state: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
         const pending = session.pending;
         if (!pending || pending.expires <= Date.now() || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) throw new OAuthError(400, "INVALID_STATE");
         validatedCallback = true;
