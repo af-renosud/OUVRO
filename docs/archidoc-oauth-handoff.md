@@ -4,7 +4,7 @@
 
 The web Authorization Code + PKCE and Expo Go device flows are implemented
 against the agreed 29 September 2026 contract. External authentication remains
-disabled until development provisioning and readiness checks are complete.
+enabled for isolated development testing after provisioning and readiness checks.
 ARCHIDOC's implementation and development setup handoffs have been received. Fixture tests do
 not establish published interoperability or actual Expo Go device compatibility.
 Publishing requires separate user authorization.
@@ -51,10 +51,14 @@ backend JSON error (or disabled-auth response), never the Expo HTML shell.
 
 Browser session identifiers and native SecureStore records are separated by
 profile. Do not copy database sessions, grants or credentials across environments.
-The development client secret has been supplied; the separate encryption key
-still needs secure provisioning. The activation gate remains off, and the
-development SQL migration must be applied to a verified development database
-before enabling it. No production migration or publishing is authorized.
+The development client secret and separate encryption key have been supplied
+securely. Configuration validation passed, the application database matched
+the verified development migration target, and pinned discovery validated.
+The session migration has been applied to development only, and the activation
+gate is enabled in development scope only. A bare callback now returns
+`401 SESSION_REQUIRED` with `no-store`, as expected without a browser transaction.
+This is not evidence of successful cross-app login or matching client secrets.
+No production migration or publishing is authorized.
 
 ## Verification still required
 

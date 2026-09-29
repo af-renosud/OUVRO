@@ -83,7 +83,7 @@ SITE_REMINDERS_MODE = "live"
 
 [userenv.development]
 ARCHIDOC_OAUTH_DEV_ENABLED = "true"
-ARCHIDOC_OAUTH_ENABLED = "false"
+ARCHIDOC_OAUTH_ENABLED = "true"
 EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED = "true"
 
 [postMerge]
