@@ -74,9 +74,11 @@ at the server's interval. **Je suis revenu(e) — vérifier** requests a poll on
 when due. Use **Vérifier le statut**, **Lire les pièces réelles** and
 **Déconnecter ARCHIDOC** to verify the actual account/project read and cleanup.
 Use **Annuler l’autorisation** to abandon a pending code. The entry is absent
-outside native development with the exact public flag set to `true`. Device
-authorization is not yet verified on hardware; do not treat this as activation
-or approval for production writes.
+outside native development with the exact public flag set to `true`.
+On 29 September 2026, the user confirmed successful iPhone Expo Go device
+authorization and display of the same two development rooms as the browser test.
+This verifies the native authorization/read happy path only, not native
+refresh/revocation/logout, Android, capture save/readback, or production activation.
 
 The prior synthetic-project web test is available in a top-level browser at:
 `https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev/archidoc-dev-rooms`

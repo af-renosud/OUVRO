@@ -15,6 +15,12 @@ The agreed 2026-09-29 delegated contract supersedes the earlier session-cookie p
 
 **How to apply:** Web uses Authorization Code + PKCE; Expo Go uses device authorization with manual browser return, not claimed HTTPS callbacks. Each grant covers one project. Strict refresh rotation forbids retry after uncertain success; require reauthentication instead. Clear snapshots on logout or known access loss; do not fall back to cached rooms after authorization rejection. Source implementation is not proof of publication: verify an authorized deployed read before activation.
 
+Keep the manual browser-return device flow for Expo Go; do not replace it merely because browser approval does not automatically reopen OUVRO.
+
+**Why:** On 2026-09-29 the user confirmed this approach on a real iPhone: development consent followed by return to Expo Go displayed the same two rooms as the web test. This is evidence for that read-only path, not for capture writes or production readiness.
+
+**How to apply:** Explain the manual return before starting consent. Keep native lifecycle and capture-save verification separate from successful room reading.
+
 Do not activate external OAuth connections until ARCHIDOC's implementation handoff, and do not publish without separate authorization.
 
 **Why:** The user authorized OUVRO implementation against the agreed interface while ARCHIDOC endpoints and registrations were not live. Fixture-based preparation must not be confused with end-to-end availability.
