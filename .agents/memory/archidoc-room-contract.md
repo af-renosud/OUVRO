@@ -36,3 +36,9 @@ Keep synthetic OAuth testing separate from capture submission.
 **Why:** The synthetic ARCHIDOC project belongs only to its development database, while existing capture endpoints remain unchanged and may target production. Adding it as an ordinary capture project would risk sending test writes to the wrong environment.
 
 **How to apply:** Provide an auth-and-room-read-only development entry for integration verification. Open it on the exact registered browser origin, not the preview's alternate `.expo` hostname; do not relax origin checks to accommodate the preview.
+
+ARCHIDOC native login forms require real-browser CSRF verification, not only HTTP fixtures.
+
+**Why:** ARCHIDOC's 2026-09-29 browser investigation reported that its `no-referrer` policy caused Chromium form POSTs with `Origin: null`. HTTP tests explicitly supplying Origin missed this. Cross-site redirect chains also omitted Strict session cookies before interaction persistence.
+
+**How to apply:** ARCHIDOC reported fixing its form policy to `same-origin` and adding a same-origin continuation before reading/updating the pending session. Preserve strict CSRF/origin checks. Start a fresh OUVRO connection after upstream login-page changes; an old form retains its old policy. Reaching consent is not proof of successful callback/token exchange.
