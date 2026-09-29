@@ -4,8 +4,9 @@ import express from "express";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import { createOAuthRouter } from "../router";
-import { configuration, ORIGIN, CALLBACK, AUDIENCE, SCOPE, type Transport, type Config } from "../protocol";
+import { configuration, Protocol, ORIGIN, CALLBACK, AUDIENCE, SCOPE, type Transport, type Config } from "../protocol";
 import { seal, unseal, type Session, type SessionStore } from "../store";
+import { ARCHIDOC_DEV_ORIGIN, ARCHIDOC_DEV_CALLBACK, OUVRO_DEV_ORIGIN, discoveryPaths } from "../../../shared/archidoc-oauth-profile";
 
 class MemoryStore implements SessionStore {
   rows = new Map<string, Session>();
@@ -32,11 +33,13 @@ const config: Config = { secret: "fixture-secret", key: randomBytes(32), databas
 const tokens = { access_token: "access", refresh_token: "refresh", token_type: "Bearer", expires_in: 600, scope: SCOPE };
 const identity = (client = "ouvro-web", project = "p") => ({ active: true, sub: "user", client_id: client, aud: AUDIENCE, scope: SCOPE, exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), project_ids: [project] });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const metadata = (origin: string) => ({ issuer: "https://archiouvro.com", ...Object.fromEntries(Object.entries(discoveryPaths).map(([k, v]) => [k, origin + v])) });
 async function fixture(transport: Transport, enabled = true) {
   const store = new MemoryStore();
   const app = express();
   app.use(express.json({ limit: "4kb", verify: (req, _res, buf) => { (req as any).rawBody = buf; } }));
-  app.use("/api", createOAuthRouter({ config: () => enabled ? config : undefined, store, transport }));
+   app.use("/api", createOAuthRouter({ config: () => enabled ? config : undefined, store, transport: (url, init) =>
+     url.endsWith("/.well-known/oauth-authorization-server") ? Promise.resolve(json(metadata("https://archiouvro.com"))) : transport(url, init) }));
   const server = createServer(app);
   await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
@@ -44,7 +47,7 @@ async function fixture(transport: Transport, enabled = true) {
   const close = () => new Promise<void>(r => server.close(() => r()));
   const seed = () => {
     const id = randomBytes(32).toString("base64url");
-    const session: Session = { credential: randomBytes(32).toString("base64url"), csrf: "fixture-csrf", expires: Date.now() + 600000, grants: {
+     const session: Session = { profile: "production", credential: randomBytes(32).toString("base64url"), csrf: "fixture-csrf", expires: Date.now() + 600000, grants: {
       p: { access: "access", refresh: "refresh", subject: "user", expires: Date.now() + 600000 },
     } };
     store.rows.set(id, session);
@@ -59,9 +62,56 @@ test("explicit configuration gate, distinct secrets, 32-byte encryption key", ()
   assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_ENABLED: "TRUE" }), undefined);
   assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_CLIENT_SECRET: "integration" }), undefined);
   assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_ENCRYPTION_KEY: "bad" }), undefined);
+   assert.equal(configuration({ ...env, NODE_ENV: "development", ARCHIDOC_OAUTH_DEV_ENABLED: "true" })?.profile, "development");
+   assert.equal(configuration({ ...env, NODE_ENV: "production", ARCHIDOC_OAUTH_DEV_ENABLED: "true" })?.profile, "production");
+});
+test("development discovery must match canonical issuer and every pinned development endpoint", async () => {
+  const dev = { ...config, profile: "development" as const };
+  for (const bad of [
+    metadata("https://archiouvro.com"),
+    { ...metadata(ARCHIDOC_DEV_ORIGIN), issuer: ARCHIDOC_DEV_ORIGIN },
+    { ...metadata(ARCHIDOC_DEV_ORIGIN), token_endpoint: "https://archiouvro.com/oauth/token" },
+  ]) {
+    const urls: string[] = [];
+    const protocol = new Protocol(dev, async url => { urls.push(url); return json(bad); });
+    await assert.rejects(protocol.tokens({ grant_type: "refresh_token" }), /OAUTH_DISCOVERY_INVALID/);
+    assert.deepEqual(urls, [`${ARCHIDOC_DEV_ORIGIN}/.well-known/oauth-authorization-server`]);
+  }
+  const urls: string[] = [];
+  const protocol = new Protocol(dev, async url => { urls.push(url); return json(url.endsWith("/oauth/token") ? tokens : metadata(ARCHIDOC_DEV_ORIGIN)); });
+  await protocol.tokens({ grant_type: "refresh_token" });
+  assert.deepEqual(urls, [`${ARCHIDOC_DEV_ORIGIN}/.well-known/oauth-authorization-server`, `${ARCHIDOC_DEV_ORIGIN}/oauth/token`]);
+});
+test("development web start uses pinned callback and rejects production session", async () => {
+  const store = new MemoryStore();
+  const app = express();
+  app.use(express.json());
+  const dev = { ...config, profile: "development" as const };
+  app.use("/api", createOAuthRouter({ config: () => dev, store, transport: async url => {
+    assert.equal(url, `${ARCHIDOC_DEV_ORIGIN}/.well-known/oauth-authorization-server`);
+    return json(metadata(ARCHIDOC_DEV_ORIGIN));
+  } }));
+  const server = createServer(app);
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+  try {
+    const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
+    const id = randomBytes(32).toString("base64url");
+    const session: Session = { profile: "production", credential: randomBytes(32).toString("base64url"), csrf: "csrf", expires: Date.now() + 600000, grants: {} };
+    store.rows.set(id, session);
+    const headers = { Cookie: `__Host-ouvro=${id}.${session.credential}`, Origin: OUVRO_DEV_ORIGIN, "X-CSRF-Token": "csrf", "Content-Type": "application/json" };
+    const post = () => fetch(`${base}/auth/archidoc/start`, { method: "POST", headers, body: '{"projectId":"p"}' });
+    assert.equal((await post()).status, 401);
+    session.profile = "development";
+    const result = await post();
+    assert.equal(result.status, 200);
+    const url = new URL((await result.json()).authorizationUrl);
+    assert.equal(url.origin, ARCHIDOC_DEV_ORIGIN);
+    assert.equal(url.searchParams.get("redirect_uri"), ARCHIDOC_DEV_CALLBACK);
+    assert.equal(url.searchParams.get("resource"), AUDIENCE);
+  } finally { await new Promise<void>(r => server.close(() => r())); }
 });
 test("encrypted payload rejects row swaps and tampering, never contains credentials", () => {
-  const value: Session = { credential: "test", csrf: "secret", expires: Date.now(), grants: { p: { access: "private-access", refresh: "private-refresh", subject: "u", expires: 1 } } };
+   const value: Session = { profile: "production", credential: "test", csrf: "secret", expires: Date.now(), grants: { p: { access: "private-access", refresh: "private-refresh", subject: "u", expires: 1 } } };
   const encrypted = seal(value, "id", config.key);
   assert.ok(!encrypted.includes("private"));
   assert.deepEqual(unseal(encrypted, "id", config.key), value);

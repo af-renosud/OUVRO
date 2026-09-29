@@ -6,6 +6,7 @@ import { NativeOAuth, OAuthError, trustedBrowserUrl, type Status } from "./archi
 import { RoomAccessCache } from "./room-access-cache";
 import type { ProjectRoom } from "./archidoc-types";
 import { AccessGeneration, WebLogoutBarrier, WEB_LOGOUT_KEY, isUserGrantDenial, prepareWebConnection } from "./auth-access-policy";
+import { oauthProfile } from "../../shared/archidoc-oauth-profile";
 
 export const roomCache = new RoomAccessCache<ProjectRoom[]>();
 const listeners = new Set<(project?: string, connectionPreserved?: boolean) => void>();
@@ -37,8 +38,10 @@ export const safeFetch: typeof fetch = async (input, init) => {
   try { return await fetch(input, { ...init, signal: controller.signal }); }
   finally { clearTimeout(timer); }
 };
-const STORE_KEY = "ouvro.archidoc.oauth.v1";
+const profile = oauthProfile(process.env.NODE_ENV, process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED);
+const STORE_KEY = `ouvro.archidoc.oauth.v2.${profile}`;
 export const nativeOAuth = new NativeOAuth({
+  profile,
   fetch: safeFetch, base: getApiUrl, now: Date.now,
   read: async () => {
     if (Platform.OS === "web" || !(await SecureStore.isAvailableAsync())) throw new OAuthError("SECURE_STORAGE_UNAVAILABLE");
@@ -109,7 +112,7 @@ export async function connectWeb(project: string) {
       });
       if (!res.ok) throw new OAuthError("CONNECTION_FAILED", res.status);
       const body = await res.json();
-      return trustedBrowserUrl(body.authorizationUrl, "/oauth/authorize");
+      return trustedBrowserUrl(body.authorizationUrl, "/oauth/authorize", profile);
     },
   });
   window.location.assign(url);

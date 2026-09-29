@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NativeOAuth, trustedBrowserUrl } from "../archidoc-oauth-protocol";
+import { ARCHIDOC_DEV_ORIGIN, discoveryPaths } from "../../../shared/archidoc-oauth-profile";
 import { RoomAccessCache } from "../room-access-cache";
 import { AccessGeneration, WebLogoutBarrier, WEB_LOGOUT_KEY, consumeAuthOutcome, isUserGrantDenial, prepareWebConnection } from "../auth-access-policy";
 
 const token = { access_token: "opaque-access", refresh_token: "opaque-refresh", token_type: "Bearer", scope: "ouvro:rooms:read", expires_in: 600 };
 const device = { device_code: "private-device", user_code: "TEST-CODE", verification_uri: "https://archiouvro.com/oauth/device", verification_uri_complete: "https://archiouvro.com/oauth/device?user_code=TEST-CODE", expires_in: 600, interval: 5 };
 const json = (body: unknown, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+const metadata = (origin: string) => ({ issuer: "https://archiouvro.com", ...Object.fromEntries(Object.entries(discoveryPaths).map(([k, v]) => [k, origin + v])) });
 function fixture() {
   let now = 1000000, stored: string | null = null;
   let handler: (url: string, init?: RequestInit) => Promise<Response> = async url => {
@@ -18,7 +20,7 @@ function fixture() {
   const invalidations: (string | undefined)[] = [];
   let failWrite = false;
   const oauth = new NativeOAuth({
-    fetch: (async (input, init) => { const url = String(input); calls.push({ url, init }); return handler(url, init); }) as typeof fetch,
+     fetch: (async (input, init) => { const url = String(input); if (url.endsWith("/.well-known/oauth-authorization-server")) return json(metadata("https://archiouvro.com")); calls.push({ url, init }); return handler(url, init); }) as typeof fetch,
     base: () => "https://ouvro.test", now: () => now,
     read: async () => stored,
     write: async value => { if (failWrite) throw Error("storage"); stored = value; },
@@ -31,6 +33,56 @@ function fixture() {
 test("issuer browser URLs are constrained and duplicate parameters rejected", () => {
   for (const url of ["http://archiouvro.com/oauth/device", "https://evil.test/oauth/device", "https://archiouvro.com/oauth/device?device_code=secret", "https://archiouvro.com/oauth/device?user_code=a&user_code=b"])
     assert.throws(() => trustedBrowserUrl(url, "/oauth/device"));
+});
+test("development verification URLs stay on pinned origin", () => {
+  assert.equal(trustedBrowserUrl(`${ARCHIDOC_DEV_ORIGIN}/oauth/device?user_code=TEST`, "/oauth/device", "development"), `${ARCHIDOC_DEV_ORIGIN}/oauth/device?user_code=TEST`);
+  assert.throws(() => trustedBrowserUrl(device.verification_uri, "/oauth/device", "development"), /UNTRUSTED_VERIFICATION_URL/);
+  assert.throws(() => trustedBrowserUrl(`${ARCHIDOC_DEV_ORIGIN}/oauth/authorize`, "/oauth/authorize"), /UNTRUSTED_VERIFICATION_URL/);
+});
+test("development rejects production discovery before device issuance", async () => {
+  const calls: string[] = [];
+  const oauth = new NativeOAuth({
+    profile: "development", base: () => "https://ouvro.test", now: () => 1000,
+    read: async () => null, write: async () => {}, clear: async () => {}, invalidate: () => {},
+    fetch: (async input => {
+      const url = String(input); calls.push(url);
+      if (url.includes("/status")) return json({ enabled: true });
+      return json(metadata("https://archiouvro.com"));
+    }) as typeof fetch,
+  });
+  await assert.rejects(oauth.begin("p"), /OAUTH_DISCOVERY_INVALID/);
+  assert.deepEqual(calls, ["https://ouvro.test/api/auth/archidoc/status?projectId=p", `${ARCHIDOC_DEV_ORIGIN}/.well-known/oauth-authorization-server`]);
+});
+test("development native device issuance stays on approved discovery and verification origins", async () => {
+  const urls: string[] = [];
+  const oauth = new NativeOAuth({
+    profile: "development", base: () => "https://ouvro.test", now: () => 1000,
+    read: async () => null, write: async () => {}, clear: async () => {}, invalidate: () => {},
+    fetch: (async input => {
+      const url = String(input); urls.push(url);
+      if (url.includes("/status")) return json({ enabled: true });
+      if (url.endsWith("/.well-known/oauth-authorization-server")) return json(metadata(ARCHIDOC_DEV_ORIGIN));
+      return json({ ...device, verification_uri: `${ARCHIDOC_DEV_ORIGIN}/oauth/device`,
+        verification_uri_complete: `${ARCHIDOC_DEV_ORIGIN}/oauth/device?user_code=TEST-CODE` });
+    }) as typeof fetch,
+  });
+  assert.equal((await oauth.begin("p")).url, `${ARCHIDOC_DEV_ORIGIN}/oauth/device?user_code=TEST-CODE`);
+  assert.deepEqual(urls, [
+    "https://ouvro.test/api/auth/archidoc/status?projectId=p",
+    `${ARCHIDOC_DEV_ORIGIN}/.well-known/oauth-authorization-server`,
+    `${ARCHIDOC_DEV_ORIGIN}/oauth/device_authorization`,
+  ]);
+});
+test("native persisted grants are bound to profile and legacy raw maps are rejected", async () => {
+  const grant = { ...token, subject: "user", projectId: "p", expiresAt: 2000000 };
+  for (const stored of [JSON.stringify({ profile: "production", grants: { p: grant } }), JSON.stringify({ p: grant })]) {
+    const oauth = new NativeOAuth({
+      profile: "development", base: () => "https://ouvro.test", now: () => 1000,
+      read: async () => stored, write: async () => {}, clear: async () => {}, invalidate: () => {},
+      fetch: (async () => { throw Error("must not use persisted token"); }) as typeof fetch,
+    });
+    await assert.rejects(oauth.grant("p"), /SECURE_STORAGE_UNAVAILABLE/);
+  }
 });
 test("disabled backend never sends native issuance", async () => {
   const f = fixture(); f.handler(async () => json({ enabled: false, connected: false }));
@@ -73,7 +125,7 @@ test("refresh serializes and persists replacement before use", async () => {
   assert.equal(a, b);
   await a;
   assert.equal(f.calls.filter(c => c.url.endsWith("/oauth/token")).length, original + 1);
-  assert.equal(JSON.parse(f.stored()!).p1.access_token, token.access_token);
+   assert.equal(JSON.parse(f.stored()!).grants.p1.access_token, token.access_token);
 });
 test("uncertain refresh clears grant and never retries spent refresh token", async () => {
   const f = fixture(); await f.login();
@@ -136,7 +188,7 @@ test("refresh tombstones persisted grant before exchange (crash requires login)"
   const started = new Promise<void>(resolve => { requested = resolve; });
   f.handler(async url => {
     if (url.includes("/status")) return json({ enabled: true, connected: true, subject: "user-a", projectId: "p1", expiresAt: 2000000 });
-    assert.equal(JSON.parse(f.stored()!).p1, undefined);
+     assert.equal(JSON.parse(f.stored()!).grants.p1, undefined);
     requested(); return new Promise(resolve => { release = resolve; });
   });
   const refreshing = f.oauth.refresh("p1");
@@ -144,7 +196,7 @@ test("refresh tombstones persisted grant before exchange (crash requires login)"
   assert.equal(await f.oauth.grant("p1"), undefined);
   f.oauth.cancel(); release(json(token));
   await assert.rejects(refreshing, /CANCELLED/);
-  assert.equal(JSON.parse(f.stored()!).p1, undefined);
+   assert.equal(JSON.parse(f.stored()!).grants.p1, undefined);
 });
 test("failed secure tombstone never sends refresh request", async () => {
   const f = fixture(); await f.login(); f.failWrite();
@@ -266,7 +318,8 @@ test("cancel during secure write durably compensates before fresh client reload"
   const dependencies = {
     fetch: (async (input: any) => {
       const url = String(input);
-      return url.includes("/status") ? json({ enabled: true, connected: true, subject: "user-a", projectId: new URL(url).searchParams.get("projectId"), expiresAt: 2000000 })
+       return url.endsWith("/.well-known/oauth-authorization-server") ? json(metadata("https://archiouvro.com"))
+         : url.includes("/status") ? json({ enabled: true, connected: true, subject: "user-a", projectId: new URL(url).searchParams.get("projectId"), expiresAt: 2000000 })
         : url.includes("device_authorization") ? json(device) : json(token);
     }) as typeof fetch,
     base: () => "https://ouvro.test", now: () => now,

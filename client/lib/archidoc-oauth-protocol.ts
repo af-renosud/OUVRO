@@ -1,5 +1,6 @@
 // Opaque OAuth credentials. This module has no platform dependencies.
-export const ISSUER = "https://archiouvro.com";
+import { ARCHIDOC_ISSUER, oauthOrigin, validateDiscovery, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
+export const ISSUER = ARCHIDOC_ISSUER;
 const CLIENT = "ouvro-expo-go";
 export type Status = { enabled: boolean; connected: boolean; subject?: string; projectId?: string; expiresAt?: number; csrfToken?: string };
 export type Grant = { access_token: string; refresh_token: string; subject: string; projectId: string; expiresAt: number };
@@ -8,6 +9,7 @@ export class OAuthError extends Error {
   constructor(public code: string, public status = 0, public retryAfter = 0) { super(code); }
 }
 export interface OAuthDependencies {
+  profile?: OAuthProfile;
   fetch: typeof fetch;
   base: () => string;
   now: () => number;
@@ -16,10 +18,10 @@ export interface OAuthDependencies {
   clear: () => Promise<void>;
   invalidate: (project?: string, renewal?: boolean) => void;
 }
-export function trustedBrowserUrl(value: unknown, path: "/oauth/device" | "/oauth/authorize"): string {
+export function trustedBrowserUrl(value: unknown, path: "/oauth/device" | "/oauth/authorize", profile: OAuthProfile = "production"): string {
   if (typeof value !== "string") throw new OAuthError("UNTRUSTED_VERIFICATION_URL");
   const url = new URL(value);
-  if (url.origin !== ISSUER || url.pathname !== path || url.username || url.password || url.hash)
+  if (url.origin !== oauthOrigin(profile) || url.pathname !== path || url.username || url.password || url.hash)
     throw new OAuthError("UNTRUSTED_VERIFICATION_URL");
   const keys = [...url.searchParams.keys()];
   if (new Set(keys).size !== keys.length || (path === "/oauth/device" && keys.some(k => k !== "user_code")))
@@ -27,6 +29,20 @@ export function trustedBrowserUrl(value: unknown, path: "/oauth/device" | "/oaut
   return url.href;
 }
 export class NativeOAuth {
+  private get profile(): OAuthProfile { return this.d.profile || "production"; }
+  private get origin() { return oauthOrigin(this.profile); }
+  private discovery?: Promise<void>;
+  private ensureDiscovery(): Promise<void> {
+    return this.discovery ??= (async () => {
+      try {
+        const res = await this.d.fetch(`${this.origin}/.well-known/oauth-authorization-server`, { redirect: "error" });
+        if (!res.ok || Number(res.headers.get("content-length")) > 65536) throw Error();
+        const text = await res.text();
+        if (text.length > 65536) throw Error();
+        validateDiscovery(JSON.parse(text), this.profile);
+      } catch { throw new OAuthError("OAUTH_DISCOVERY_INVALID"); }
+    })();
+  }
   private grants: Record<string, Grant> = {};
   private loaded = false;
   private epoch = 0;
@@ -55,8 +71,10 @@ export class NativeOAuth {
       if (this.loaded) return;
       try {
         const raw = await this.d.read();
-        const parsed = raw ? JSON.parse(raw) : {};
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error();
+         const container = raw ? JSON.parse(raw) : { profile: this.profile, grants: {} };
+         if (!container || container.profile !== this.profile || !container.grants) throw Error();
+         const parsed = container.grants;
+         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error();
         const subjects = new Set<string>();
         for (const [key, g] of Object.entries(parsed) as [string, Grant][]) {
           if (!g || g.projectId !== key || !g.subject || !g.access_token || !g.refresh_token || !Number.isFinite(g.expiresAt)) throw Error();
@@ -79,7 +97,7 @@ export class NativeOAuth {
         next[project] = grant;
       } else delete next[project];
       try {
-        await this.d.write(JSON.stringify(next));
+         await this.d.write(JSON.stringify({ profile: this.profile, grants: next }));
         this.current(project, epoch, generation);
         this.grants = next;
         if (grant) this.accountSubject = grant.subject;
@@ -90,7 +108,7 @@ export class NativeOAuth {
           const compensated = { ...next };
           delete compensated[project];
           try {
-            await this.d.write(JSON.stringify(compensated));
+             await this.d.write(JSON.stringify({ profile: this.profile, grants: compensated }));
             this.grants = compensated;
             this.d.invalidate(project);
           } catch {
@@ -112,9 +130,10 @@ export class NativeOAuth {
     });
   }
   private async form(path: string, fields: Record<string, string>) {
+    await this.ensureDiscovery();
     let res: Response;
     try {
-      res = await this.d.fetch(`${ISSUER}${path}`, {
+       res = await this.d.fetch(`${this.origin}${path}`, {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ client_id: CLIENT, ...fields }).toString(),
       });
@@ -158,8 +177,8 @@ export class NativeOAuth {
     if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
     if (typeof b.device_code !== "string" || !b.device_code || typeof b.user_code !== "string" || !b.user_code || !Number.isFinite(b.expires_in) || b.expires_in <= 0 || b.expires_in > 600 ||
         (b.interval !== undefined && (!Number.isFinite(b.interval) || b.interval < 0))) throw new OAuthError("INVALID_DEVICE_RESPONSE");
-    trustedBrowserUrl(b.verification_uri, "/oauth/device");
-    const url = trustedBrowserUrl(b.verification_uri_complete || b.verification_uri, "/oauth/device");
+    trustedBrowserUrl(b.verification_uri, "/oauth/device", this.profile);
+    const url = trustedBrowserUrl(b.verification_uri_complete || b.verification_uri, "/oauth/device", this.profile);
     if (b.verification_uri_complete && new URL(url).searchParams.get("user_code") !== b.user_code) throw new OAuthError("INVALID_DEVICE_RESPONSE");
     const interval = Math.max(5000, (b.interval ?? 5) * 1000);
     this.deviceProject = project;
@@ -241,7 +260,8 @@ export class NativeOAuth {
     });
     const results = await Promise.all(grants.map(async g => {
       try {
-        const res = await this.d.fetch(`${ISSUER}/oauth/revoke`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+         await this.ensureDiscovery();
+         const res = await this.d.fetch(`${this.origin}/oauth/revoke`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ client_id: CLIENT, token: g.refresh_token, token_type_hint: "refresh_token" }).toString() });
         return res.ok;
       } catch { return false; }

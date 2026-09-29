@@ -4,7 +4,8 @@
 
 The web Authorization Code + PKCE and Expo Go device flows are implemented
 against the agreed 29 September 2026 contract. External authentication remains
-disabled until ARCHIDOC supplies its implementation handoff. Fixture tests do
+disabled until development provisioning and readiness checks are complete.
+ARCHIDOC's implementation and development setup handoffs have been received. Fixture tests do
 not establish published interoperability or actual Expo Go device compatibility.
 Publishing requires separate user authorization.
 
@@ -26,8 +27,34 @@ Publishing requires separate user authorization.
    Missing configuration fails closed. Leave `ARCHIDOC_SNAG_ROOM_FIELD` unset.
 6. Confirm exact registered web callback:
    `https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback`.
-   Browser origin checks deliberately require this published origin; development
-   domains are not implicitly accepted or registered.
+    Production browser origin checks require this published origin.
+    Development uses only the explicitly registered profile described below.
+
+## Isolated development profile
+
+In development scope only, set both `ARCHIDOC_OAUTH_DEV_ENABLED=true` and
+`EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED=true`. The server also requires
+`NODE_ENV=development`; Expo must be running a development bundle. Production
+does not select the development profile from either flag.
+
+The reviewed endpoint and callback allowlist is in
+`shared/archidoc-oauth-profile.ts`. Development discovery is fetched from the
+pinned ARCHIDOC development origin, not the canonical production issuer.
+Every required endpoint must exactly match its pinned origin/path, while the
+issuer and resource audience remain canonical. A changed hostname requires
+explicit review and re-registration, not a wildcard.
+
+Metro forwards `/api` to the local Express backend without redirecting,
+preserving callback queries and browser cookies. Web API requests use the
+current browser origin. A callback without a valid transaction must return a
+backend JSON error (or disabled-auth response), never the Expo HTML shell.
+
+Browser session identifiers and native SecureStore records are separated by
+profile. Do not copy database sessions, grants or credentials across environments.
+The development client secret has been supplied; the separate encryption key
+still needs secure provisioning. The activation gate remains off, and the
+development SQL migration must be applied to a verified development database
+before enabling it. No production migration or publishing is authorized.
 
 ## Verification still required
 

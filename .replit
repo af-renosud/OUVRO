@@ -81,6 +81,11 @@ ARCHIDOC_API_URL = "https://archidoc-app-ARCHIDOC.replit.app"
 OUVRO_TEST_PROJECT_ID = "7e2ea927-9f2b-4322-a5ba-bea612b747cf"
 SITE_REMINDERS_MODE = "live"
 
+[userenv.development]
+ARCHIDOC_OAUTH_DEV_ENABLED = "true"
+ARCHIDOC_OAUTH_ENABLED = "false"
+EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED = "true"
+
 [postMerge]
 path = "post-merge.sh"
 timeoutMs = 180000

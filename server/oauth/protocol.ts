@@ -1,15 +1,16 @@
 import { z } from "zod";
-export const ISSUER = "https://archiouvro.com";
-export const AUDIENCE = `${ISSUER}/api/ouvro`;
+import { ARCHIDOC_ISSUER, ARCHIDOC_AUDIENCE, ARCHIDOC_PRODUCTION_CALLBACK, oauthOrigin, oauthProfile, validateDiscovery, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
+export const ISSUER = ARCHIDOC_ISSUER;
+export const AUDIENCE = ARCHIDOC_AUDIENCE;
 export const SCOPE = "ouvro:rooms:read";
-export const CALLBACK = "https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback";
+export const CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
 export const ORIGIN = new URL(CALLBACK).origin;
 export const opaque = z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
 export const project = z.string().min(1).max(200).refine(v => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
 export class OAuthError extends Error {
   constructor(public status: number, public code: string, public retryAfter?: string) { super(code); }
 }
-export interface Config { secret: string; key: Buffer; databaseUrl: string; integrationKey: string }
+export interface Config { secret: string; key: Buffer; databaseUrl: string; integrationKey: string; profile?: OAuthProfile }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
   const { ARCHIDOC_OAUTH_CLIENT_SECRET: secret, ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded, DATABASE_URL: databaseUrl, OUVRO_API_KEY: integrationKey } = env;
@@ -17,7 +18,7 @@ export function configuration(env = process.env): Config | undefined {
   if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
   const key = Buffer.from(encoded, "base64");
   if (key.length !== 32) return;
-  return { secret, key, databaseUrl, integrationKey };
+  return { secret, key, databaseUrl, integrationKey, profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED) };
 }
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
 const tokenSchema = z.object({
@@ -26,9 +27,25 @@ const tokenSchema = z.object({
 });
 export class Protocol {
   constructor(private config: Config, private transport: Transport = fetch) {}
+  get origin() { return oauthOrigin(this.config.profile || "production"); }
+  private discovery?: Promise<void>;
+  ensureDiscovery(): Promise<void> {
+    return this.discovery ??= (async () => {
+      try {
+        const res = await this.transport(`${this.origin}/.well-known/oauth-authorization-server`, {
+          method: "GET", redirect: "error", signal: AbortSignal.timeout(12000),
+        });
+        if (!res.ok || Number(res.headers.get("content-length")) > 65536) throw Error();
+        const text = await res.text();
+        if (text.length > 65536) throw Error();
+        validateDiscovery(JSON.parse(text), this.config.profile || "production");
+      } catch { throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID"); }
+    })();
+  }
   async request(path: string, form?: Record<string, string>, token?: string) {
     try {
-      const response = await this.transport(`${ISSUER}${path}`, {
+      await this.ensureDiscovery();
+      const response = await this.transport(`${this.origin}${path}`, {
         method: form ? "POST" : "GET", redirect: "error",
         signal: AbortSignal.timeout(12000),
         headers: form ? {

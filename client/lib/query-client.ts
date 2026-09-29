@@ -5,6 +5,11 @@ import { QueryClient, QueryFunction } from "@tanstack/react-query";
  * @returns {string} The API base URL
  */
 export function getApiUrl(): string {
+  // Web callbacks and browser sessions use the same public origin as the UI.
+  // Metro forwards /api to Express in development; production serves both.
+  if (typeof window !== "undefined" && window.location?.protocol === "https:") {
+    return `${window.location.origin}/`;
+  }
   let host = process.env.EXPO_PUBLIC_DOMAIN;
 
   if (!host) {

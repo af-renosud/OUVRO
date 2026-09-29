@@ -3,7 +3,8 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { parseProjectRooms } from "../../shared/project-rooms";
 import { PostgresSessionStore, type SessionStore, type LockedStore, type Session } from "./store";
-import { Protocol, configuration, CALLBACK, ORIGIN, ISSUER, AUDIENCE, SCOPE, OAuthError, opaque, project, type Config, type Transport } from "./protocol";
+import { Protocol, configuration, AUDIENCE, SCOPE, OAuthError, opaque, project, type Config, type Transport } from "./protocol";
+import { oauthCallback, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
@@ -29,16 +30,17 @@ function bearer(req: Request): string | undefined {
   if (!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth) || auth.length > 8200) throw new OAuthError(401, "invalid_token");
   return auth.slice(7);
 }
-function csrf(req: Request, session: Session, logout = false) {
-  if (req.headers.origin !== ORIGIN || typeof req.headers["x-csrf-token"] !== "string" ||
+function csrf(req: Request, session: Session, origin: string, logout = false) {
+  if (req.headers.origin !== origin || typeof req.headers["x-csrf-token"] !== "string" ||
     ![session.csrf, ...(logout ? session.logoutCsrf || [] : [])].some(token => equal(req.headers["x-csrf-token"] as string, token))) throw new OAuthError(403, "CSRF_INVALID");
 }
 export function createOAuthRouter(options: { config?: () => Config | undefined; store?: SessionStore; transport?: Transport } = {}) {
   const router = Router();
-  let persistent: SessionStore | undefined;
+   const persistent = new Map<OAuthProfile, SessionStore>();
   const run = (kind: "status" | "start" | "callback" | "logout" | "rooms") => async (req: Request, res: Response) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
     let validatedCallback = false;
+     let safeOrigin = new URL(oauthCallback("production")).origin;
     try {
       const config = (options.config || configuration)();
       if (!config) {
@@ -46,11 +48,15 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         throw new OAuthError(503, kind === "rooms" ? "ROOM_AUTH_UNAVAILABLE" : "AUTH_NOT_AVAILABLE");
       }
       const protocol = new Protocol(config, options.transport);
+       const profile: OAuthProfile = config.profile || "production";
+       const origin = new URL(oauthCallback(profile)).origin;
+       safeOrigin = origin;
+       const callbackUrl = oauthCallback(profile);
       if (kind === "callback" && req.path !== "/auth/archidoc/callback") throw new OAuthError(400, "invalid_request");
       if (Buffer.byteLength(req.originalUrl) > 12000 || (Buffer.isBuffer(req.rawBody) && req.rawBody.length > 4096)) throw new OAuthError(400, "invalid_request");
       // No unknown or duplicate query parameters, including bearer credentials.
       const allowed = kind === "callback" ? ["code", "state", "error"] : kind === "status" || kind === "rooms" ? ["projectId"] : [];
-      const params = new URL(req.originalUrl, ORIGIN).searchParams;
+       const params = new URL(req.originalUrl, origin).searchParams;
       for (const key of params.keys()) if (!allowed.includes(key) || params.getAll(key).length !== 1) throw new OAuthError(400, "invalid_request");
       const native = bearer(req);
       if (native && (kind === "start" || kind === "logout" || kind === "callback")) throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
@@ -71,13 +77,15 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         if (native) return await respond(native, "ouvro-expo-go");
         const cookie = browserId(req);
         const id = cookie?.split(".")[0] || random();
-        const store = options.store || (persistent ??= new PostgresSessionStore(config.databaseUrl, config.key));
+         const store = options.store || persistent.get(profile) || new PostgresSessionStore(config.databaseUrl, config.key, profile);
+         if (!options.store) persistent.set(profile, store);
         return await store.lock(id, async locked => {
           let session = await locked.load();
+           if (session && session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
           if (session && !equal(cookie?.split(".")[1] || "", session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
           if (!session) {
             if (kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
-            session = { credential: random(), csrf: random(), expires: Date.now() + 30 * 86400_000, grants: {} };
+             session = { profile, credential: random(), csrf: random(), expires: Date.now() + 30 * 86400_000, grants: {} };
             // Never adopt an attacker-supplied unknown session identifier.
             const fresh = random();
             await locked.rotate(fresh, session);
@@ -122,15 +130,16 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
       const cookie = browserId(req);
       if (!cookie) throw new OAuthError(401, "SESSION_REQUIRED");
       const [id, credential] = cookie.split(".");
-      const store = options.store || (persistent ??= new PostgresSessionStore(config.databaseUrl, config.key));
+       const store = options.store || persistent.get(profile) || new PostgresSessionStore(config.databaseUrl, config.key, profile);
+       if (!options.store) persistent.set(profile, store);
       return await store.lock(id, async (locked: LockedStore) => {
         const session = await locked.load();
-        if (!session) throw new OAuthError(401, "SESSION_REQUIRED");
+         if (!session || session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
         // A prior cookie may only finish an already initiated logout, using its
         // matching session CSRF. It can never read grants or initiate authorization.
         if (kind !== "logout" && !equal(credential, session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
         if (kind !== "callback") {
-          csrf(req, session, kind === "logout");
+           csrf(req, session, origin, kind === "logout");
           if (!req.is("application/json")) throw new OAuthError(400, "invalid_request");
           // Body supports only a single projectId or empty object. Reject duplicate
           // JSON member names, including escaped names, rather than last-wins.
@@ -140,13 +149,14 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
           }
         }
         if (kind === "start") {
+           await protocol.ensureDiscovery();
           const { projectId } = parse(querySchema, req.body);
           if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId)) throw new OAuthError(429, "rate_limited", "60");
           const state = random(), verifier = random();
           session.pending = { state, verifier, project: projectId, expires: Date.now() + 600_000 };
           await locked.save(session);
-          const url = new URL("/oauth/authorize", ISSUER);
-          url.search = new URLSearchParams({ response_type: "code", client_id: "ouvro-web", redirect_uri: CALLBACK, scope: SCOPE, resource: AUDIENCE, project_id: projectId, state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }).toString();
+           const url = new URL("/oauth/authorize", protocol.origin);
+           url.search = new URLSearchParams({ response_type: "code", client_id: "ouvro-web", redirect_uri: callbackUrl, scope: SCOPE, resource: AUDIENCE, project_id: projectId, state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }).toString();
           return res.json({ authorizationUrl: url.toString() });
         }
         if (kind === "logout") {
@@ -167,8 +177,8 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         validatedCallback = true;
         delete session.pending;
         await locked.save(session);
-        if (callback.error) return res.redirect(303, `${ORIGIN}/?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
-        const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: CALLBACK, code_verifier: pending.verifier });
+         if (callback.error) return res.redirect(303, `${origin}/?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+         const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: callbackUrl, code_verifier: pending.verifier });
         const identity = await protocol.identity(tokens.access_token, pending.project, "ouvro-web");
         // Avoid mixing different ARCHIDOC accounts within one browser session.
         const replaced = Object.entries(session.grants).filter(([p, g]) => p === pending.project || g.subject !== identity.subject);
@@ -188,12 +198,12 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         session.credential = random();
         await locked.save(session);
         res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
-        return res.redirect(303, `${ORIGIN}/?archidocAuth=connected`);
+         return res.redirect(303, `${origin}/?archidocAuth=connected`);
       });
     } catch (error) {
       // Once binding is proven, never leave code/state in the displayed URL,
       // including token, introspection, and persistence failures.
-      if (validatedCallback) return res.redirect(303, `${ORIGIN}/?archidocAuth=failed`);
+       if (validatedCallback) return res.redirect(303, `${safeOrigin}/?archidocAuth=failed`);
       const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
       if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
       if (safe.code === "invalid_token") res.set("WWW-Authenticate", 'Bearer error="invalid_token"');

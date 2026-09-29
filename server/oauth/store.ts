@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
 import pg from "pg";
+import type { OAuthProfile } from "../../shared/archidoc-oauth-profile";
 
 export interface Grant {
   access: string;
@@ -8,6 +9,7 @@ export interface Grant {
   expires: number;
 }
 export interface Session {
+  profile: OAuthProfile;
   credential: string;
   csrf: string;
   logoutCsrf?: string[];
@@ -49,11 +51,11 @@ export function unseal(value: string, id: string, key: Buffer): Session {
  */
 export class PostgresSessionStore implements SessionStore {
   private pool?: pg.Pool;
-  constructor(private url: string, private key: Buffer) {}
+  constructor(private url: string, private key: Buffer, private profile: OAuthProfile = "production") {}
   async lock<T>(rawId: string, fn: (store: LockedStore) => Promise<T>): Promise<T> {
     this.pool ??= new pg.Pool({ connectionString: this.url, max: 10, connectionTimeoutMillis: 5000 });
     const client = await this.pool.connect();
-    const id = digest(rawId);
+    const id = digest(`${this.profile}:${rawId}`);
     let locked = false;
     let discard = false;
     try {
@@ -76,7 +78,7 @@ export class PostgresSessionStore implements SessionStore {
         rotate: async (newId, session) => {
           // Delete first: a failed write never leaves the old authenticated session valid.
           await remove();
-          await save(digest(newId), session);
+           await save(digest(`${this.profile}:${newId}`), session);
         },
       });
     } finally {
