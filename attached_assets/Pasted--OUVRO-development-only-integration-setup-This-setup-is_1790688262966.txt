@@ -1,0 +1,167 @@
+# OUVRO development-only integration setup
+
+This setup is authorized for isolated development testing only. It does not
+authorize publishing, production migrations, production test records, or live
+activation. OUVRO confirms its callback/device flow is implemented and secure
+storage is installed; real Expo Go iOS/Android verification remains pending.
+
+## Verified setup status — 29 September 2026
+
+- ARCHIDOC development configuration is applied and the workflow restarted.
+- Six transport/provider tests and the PostgreSQL integration test passed;
+  server compilation and schema assertion passed.
+- Reachable HTTPS discovery retains the fixed issuer and advertises only the
+  development endpoints below. Real development device issuance returned only
+  development verification URLs, with 600-second expiry and 5-second polling.
+  No device approval or token redemption was performed by that smoke check.
+- The production callback is rejected in the development profile. The approved
+  development callback passes callback validation. The dedicated client secret
+  is now configured and client authentication passed a development token exchange.
+- The synthetic account/project below were created and read back successfully.
+  The account is now active with a securely supplied password.
+- OUVRO callback reachability check returned HTTP 200 with the Expo application
+  HTML shell, without OAuth parameters. This is not proof of backend callback
+  execution: OUVRO must verify development proxy/router handling before web login.
+- An ARCHIDOC-side HTTPS test passed synthetic-account login, denial, explicit
+  consent, exact callback/state, PKCE code exchange, introspection, delegated
+  reads of both synthetic rooms, refresh and revocation. The test intercepted
+  the callback rather than contacting OUVRO; its grant was revoked afterwards.
+- Actual cross-app callback execution and real Expo Go verification are pending.
+  No publishing or production writes were performed.
+
+## Identity and transport are separate
+
+- Fixed OAuth issuer: `https://archiouvro.com`
+- Fixed resource audience: `https://archiouvro.com/api/ouvro`
+- Scope: `ouvro:rooms:read`
+- Clients: confidential `ouvro-web`, public `ouvro-expo-go`
+
+OUVRO must explicitly select a development-only endpoint configuration. It must
+not fetch discovery from the canonical production issuer and then follow those
+production endpoints during this test. Use the development discovery URL below,
+require the fixed issuer, and verify all advertised endpoint origins against the
+exact ARCHIDOC development origin. Never relax issuer, audience, PKCE, state,
+client authentication or TLS checks to make a test pass.
+
+Opaque tokens are validated against the issuing development database; the fixed
+issuer/audience does not make development grants valid in production. Never
+transfer tokens, cookies, credentials or grants between environments.
+
+## Exact HTTPS endpoints
+
+```text
+Discovery:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/.well-known/oauth-authorization-server
+
+Authorization:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/authorize
+
+Device authorization:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/device_authorization
+
+Browser device verification:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/device
+
+Token exchange and refresh:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/token
+
+Introspection:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/introspect
+
+Revocation:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/oauth/revoke
+
+Approved test-project room reads:
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev/api/ouvro/projects/ouvro-dev-integration-project/rooms
+```
+
+Development servers must be running and reachable by both the browser/device
+and OUVRO backend. A changed development hostname requires explicit configuration
+review and re-registration; never use wildcard redirects.
+
+## Registered development callback and browser origins
+
+Exact development web callback:
+
+```text
+https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev/api/auth/archidoc/callback
+```
+
+OUVRO browser origin:
+
+```text
+https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev
+```
+
+ARCHIDOC browser origin:
+
+```text
+https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev
+```
+
+ARCHIDOC login/consent/connection mutations require ARCHIDOC's own development
+origin plus its session-bound CSRF token. OUVRO's origin is not an allowed origin
+for submitting those forms. No cross-origin browser token API or permissive CORS
+is needed. OUVRO must bind its authorization state/PKCE transaction to its own
+browser session and accommodate the top-level callback GET.
+
+ARCHIDOC's development profile uses `OUVRO_OAUTH_DEV_ENABLED=true`,
+`OUVRO_OAUTH_DEV_ORIGIN` and `OUVRO_OAUTH_DEV_CALLBACK` in development scope only.
+Production must retain the canonical endpoint origin and the reserved production
+callback, ignoring these development overrides.
+
+## Secure provisioning
+
+Generate one fresh high-entropy development client secret in a password manager.
+Enter the same value through each workspace's secure Secrets flow:
+
+- ARCHIDOC: `OUVRO_OAUTH_WEB_CLIENT_SECRET`
+- OUVRO: `ARCHIDOC_OAUTH_CLIENT_SECRET`
+
+Do not send the value through chat or documentation. Do not reuse
+`OUVRO_API_KEY`, a password, or a production credential. OUVRO's backend also needs
+the existing authorized development integration key for room reads, never on a
+device or in a browser bundle. Do not infer that keys in separate environments
+match; verify through an authorized backend room-read test.
+
+The synthetic ARCHIDOC account needs a separate password, entered through the
+secure `OUVRO_DEV_TEST_PASSWORD` field. This password is only for first-party
+ARCHIDOC browser login, not for OUVRO's OAuth client configuration.
+Use at least 16 characters and at most 72 UTF-8 bytes. The setup script cannot
+reset the password of an already activated account.
+
+## Approved synthetic test data
+
+The user approved creation of an isolated development-only account/project.
+Provisioning reserves these stable identifiers:
+
+- Account: `ouvro-dev-integration-user`
+- Login: `ouvro.integration@example.invalid`
+- Role: `viewer`, with explicit access only to the test project
+- Project: `ouvro-dev-integration-project`
+- Project label: `[TEST DEVELOPMENT ONLY] OUVRO OAuth integration`
+
+The account has been activated through secure password provisioning and the
+guarded development-only setup script.
+Never substitute an administrator account or copy a real person's session.
+
+After secure provisioning, run:
+
+```sh
+NODE_ENV=development npx tsx scripts/setup-ouvro-development-fixtures.ts
+```
+
+This command rejects production/deployment contexts, verifies the pinned
+development database identity, refuses identifier collisions, and never prints
+passwords or hashes. The expected room references are `RDC.01.Test room` and
+`ETG.02.Test office`.
+
+## Remaining joint checks
+
+After secure setup, verify web login/denial and the exact callback; device browser
+verification and explicit account/project/code consent; foreground polling on
+real Expo Go iOS/Android; secure storage; introspection; authorized room reads;
+refresh serialization/replay; project permission loss; logout/revocation; and no
+cached-room fallback after 401/403. Confirm all requests stay on development
+origins. Record fixture, development browser, real-device and production evidence
+separately. Production remains out of scope.
