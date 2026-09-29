@@ -77,8 +77,12 @@ Use **Annuler l’autorisation** to abandon a pending code. The entry is absent
 outside native development with the exact public flag set to `true`.
 On 29 September 2026, the user confirmed successful iPhone Expo Go device
 authorization and display of the same two development rooms as the browser test.
-This verifies the native authorization/read happy path only, not native
-refresh/revocation/logout, Android, capture save/readback, or production activation.
+This verifies the native authorization/read happy path, not native
+refresh/revocation/logout, Android, or production activation.
+The subsequent isolated two-capture test also passed creation, controlled replay,
+and persisted location/classification verification reported by ARCHIDOC from
+`archidoc-dev`. See `docs/archidoc-development-capture-test.md` for evidence and
+limits; this did not exercise the ordinary capture picker/offline queue on-device.
 
 The prior synthetic-project web test is available in a top-level browser at:
 `https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev/archidoc-dev-rooms`
@@ -95,7 +99,8 @@ project into the capture picker or offer any capture writes.
 - Real Expo Go iOS/Android secure storage, foreground polling and browser return.
 - Authorized room reads, expiry/refresh, revoked permissions, multi-project
   logout and offline-cache invalidation against the implemented issuer.
-- Approved test-environment save/readback for both réserve and défaut.
+- Ordinary capture picker/offline queue device flow; the separate approved
+  synthetic réserve/défaut save/readback test is complete.
 
 No production records should be created merely to test authentication.
 Existing snag submission authentication is intentionally unchanged.

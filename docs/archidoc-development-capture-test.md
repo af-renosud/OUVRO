@@ -33,13 +33,20 @@ Malformed or incomplete state fails closed.
 Mocked tests cover isolation, authentication, payloads, persistence and retries.
 No live captures were submitted during implementation.
 
-After the phone submits the records, copy its report to the ARCHIDOC agent.
-That agent must use its development browser session endpoint or a read-only
-development database query to match the returned IDs and verify:
+The user subsequently supplied the iPhone submission report: both creates returned
+201 and both controlled replays returned 200 with the same saved IDs. The user
+then relayed ARCHIDOC's PASS confirmation from a read-only query after checking
+database identity `archidoc-dev`. Observed persisted records:
 
-- Réserve: `RDC.01.Test room`, `inPvReception: true`.
-- Défaut: `ETG.02.Test office`, `inPvReception: false`.
+- Réserve ID `157`, sourceId `6f632f5e-e626-427f-93be-e79b8ab1c100`:
+  `RDC.01.Test room`, `inPvReception: true`.
+- Défaut ID `158`, sourceId `d0b34d32-b197-4ead-82ca-947dfcfd2a68`:
+  `ETG.02.Test office`, `inPvReception: false`.
 - Both belong to `ouvro-dev-integration-project`.
+- Exactly one record per sourceId; no additional records from replays.
 
-Until then, submission and persisted-location readback remain unverified.
-Do not export cookies, change roles, or use OAuth room credentials for readback.
+This completes the approved two-capture development test. The persisted-value
+evidence is ARCHIDOC's reported verification, not a database query run by OUVRO.
+Leave the records and durable harness state in place; do not submit or replay
+again. No production readiness is implied. Ordinary picker/offline queue device
+coverage and native lifecycle/Android checks remain separate.
