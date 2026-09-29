@@ -1,0 +1,659 @@
+# ARCHIDOC–OUVRO OAuth implementation handoff
+
+## Status and boundary
+
+The agreed interface is recorded in [the full OAuth contract](ouvro-oauth-contract.md).
+The ARCHIDOC implementation is present and verified in development. Endpoints
+are registered in the development app. This is NOT a production deployment or
+joint OUVRO/Expo Go verification.
+
+Implementation is authorized. Publishing is **not** authorized. Do not publish,
+create production test records, or claim the integration is ready for release.
+The dedicated `OUVRO_OAUTH_WEB_CLIENT_SECRET` is not configured. Web client
+authentication fails closed until it is provisioned securely on both backends.
+
+The maintained `oidc-provider` 9.12.2 library is integrated with PostgreSQL
+storage and transaction controls. These
+are OAuth flows, not OpenID Connect. Do not add ID tokens, `openid`, or JWT
+decoding as a substitute for opaque-token introspection.
+
+## Verification evidence — 29 September 2026
+
+- 86 room-route tests passed, including existing legacy-session coverage and
+  delegated identity, permission loss, duplicate headers and infrastructure errors.
+- Three provider/PostgreSQL integration tests passed (no skips), with assertions
+  for real code + PKCE and device flows, consent CSRF, account switching, approval
+  session binding, introspection, concurrent refresh replay, revocation, account
+  disable/re-enable, token digests, grant deadlines and commit-failure withholding.
+- Frontend and server compilation passed. The development workflow restarted
+  successfully and the schema assertion passed after the new development-only
+  migration. No production migration was applied.
+- HTTPS development discovery and the login/connection entry page were checked,
+  including a browser screenshot. Direct HTTP is deliberately rejected.
+- Real OUVRO callback execution, Expo Go iOS/Android, secure storage and published
+  authenticated room reads remain unverified.
+
+OUVRO reports Expo SDK `^57.0.20`, web, and compatible Expo Go versions on iOS
+and Android. Secure storage is not installed yet. Verify actual SDK/device
+compatibility and Expo Go-compatible secure storage jointly; do not infer
+compatibility from the SDK version or library capability test.
+
+## Configuration and migration boundary
+
+- Keep the existing global `OUVRO_API_KEY` as the backend-only integration
+  credential. It is not a user identity and does not authenticate token
+  introspection.
+- The confidential web client uses a dedicated
+  `OUVRO_OAUTH_WEB_CLIENT_SECRET`. It is pending secure provisioning after
+  authorization. Never put its value in documentation, source, chat, client
+  bundles, or logs; never reuse `OUVRO_API_KEY`.
+- Keep the existing room session-authentication branch as legacy compatibility.
+  Presence of `X-OUVRO-API-Key` selects the delegated-bearer branch exclusively;
+  a failed delegated request must never fall back to session authentication.
+  Both the existing global key (in `X-OUVRO-API-Key`) and a valid per-user bearer
+  token are required on that branch.
+- The reserved web callback is byte-for-byte
+  `https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback`.
+  It is not implemented on OUVRO yet; do not use wildcard or arbitrary return
+  URLs.
+- Initial clients: confidential `ouvro-web` (authorization code and refresh,
+  `client_secret_basic`) and public `ouvro-expo-go` (device-code and refresh,
+  no client authentication). No native redirect client is registered initially.
+- A grant authorizes one project only, with scope `ouvro:rooms:read` and
+  audience `https://archiouvro.com/api/ouvro`. Another project requires another
+  explicit authorization.
+
+## Exact protocol endpoint forms
+
+The contract in `ouvro-oauth-contract.md` is authoritative. These forms are
+URL-encoded query parameters or `application/x-www-form-urlencoded` POST bodies
+as shown, not JSON request bodies. Use HTTPS only. Reject duplicate, conflicting,
+malformed, or unexpected security-sensitive parameters. Do not put tokens in
+URLs, analytics, logs, or error text.
+
+### Discovery
+
+```http
+GET /.well-known/oauth-authorization-server
+```
+
+The response advertises issuer `https://archiouvro.com`; authorization
+`/oauth/authorize`; device authorization `/oauth/device_authorization`; token
+`/oauth/token`; introspection `/oauth/introspect`; revocation `/oauth/revoke`;
+response type `code`; grants `authorization_code`,
+`urn:ietf:params:oauth:grant-type:device_code`, and `refresh_token`; PKCE
+`S256`; scope `ouvro:rooms:read`; token auth methods `client_secret_basic` and
+`none`; introspection auth `client_secret_basic`; and revocation auth
+`client_secret_basic` and `none`. These are server capabilities, not permission
+for every client to use every grant. Opaque tokens require no `jwks_uri`.
+
+### Web authorization and code exchange
+
+OUVRO creates browser-bound, server-side state and an RFC 7636 verifier with
+at least 256 bits of entropy; use S256 only. The login transaction expires after
+10 minutes and must survive ARCHIDOC login without relying on a
+`SameSite=Strict` cookie on the initial cross-site request.
+
+```http
+GET /oauth/authorize?response_type=code&client_id=ouvro-web&redirect_uri=https%3A%2F%2Fsite-scout--clivegpalmer.replit.app%2Fapi%2Fauth%2Farchidoc%2Fcallback&scope=ouvro%3Arooms%3Aread&resource=https%3A%2F%2Farchiouvro.com%2Fapi%2Fouvro&project_id=<requested-project-id>&state=<one-time-state>&code_challenge=<base64url-SHA256-verifier-without-padding>&code_challenge_method=S256
+```
+
+ARCHIDOC authenticates the user, rechecks current project access, and obtains
+CSRF-protected explicit consent for OUVRO, the account, project, and read-only
+scope. Success redirects only to the exact registered callback with a
+single-use code and unchanged state. Codes expire in 60 seconds. Denial,
+inaccessible/missing/deleted project, or inactive user returns
+`error=access_denied` and unchanged valid state without disclosing project
+existence. Other validated errors are `invalid_request`, `invalid_scope`,
+`invalid_target`, `unsupported_response_type`, or
+`temporarily_unavailable`. Invalid client/state or an unvalidated redirect gets
+a local 400 page, not a redirect.
+
+OUVRO must validate the browser-bound transaction and exact one-time state for
+both success and error, reject unsolicited/expired/replayed callbacks before
+exchange, regenerate its own session after login, and remove code/state from
+the displayed URL.
+
+```http
+POST /oauth/token
+Authorization: Basic <ouvro-web client credentials>
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code&code=<authorization-code>&redirect_uri=https%3A%2F%2Fsite-scout--clivegpalmer.replit.app%2Fapi%2Fauth%2Farchidoc%2Fcallback&code_verifier=<original-verifier>
+```
+
+Expired/reused/wrong-client code, redirect mismatch, or wrong verifier returns
+400 `invalid_grant`; consume the transaction atomically and recheck account and
+project access before issuance.
+
+### Expo Go device authorization and polling
+
+```http
+POST /oauth/device_authorization
+Content-Type: application/x-www-form-urlencoded
+
+client_id=ouvro-expo-go&scope=ouvro%3Arooms%3Aread&resource=https%3A%2F%2Farchiouvro.com%2Fapi%2Fouvro&project_id=<requested-project-id>
+```
+
+No client secret. On success, HTTP 200 JSON contains `device_code`,
+`user_code`, `verification_uri` (`https://archiouvro.com/oauth/device`),
+`verification_uri_complete` (that URI with the user code), `expires_in: 600`,
+and `interval: 5`. The private device code has at least 256 bits of randomness:
+ARCHIDOC stores its digest and Expo Go keeps the raw code in memory only. Never
+display it, put it in a browser URL, or send it to analytics. Issuance does not
+reveal whether the project exists.
+
+The browser verification UI is ARCHIDOC first-party UI, not an OUVRO API. It
+requires a signed-in user, matching user-code confirmation, app/project/scope
+review, opaque transaction, CSRF protection, and explicit approve/deny. Merely
+opening the verification URL is not approval.
+
+```http
+POST /oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=ouvro-expo-go&device_code=<private-device-code>
+```
+
+No redirect URI, state, PKCE verifier, or secret is used for this grant.
+
+| Device poll result | HTTP | Required behavior |
+| --- | --- | --- |
+| Waiting for approval | 400 `{"error":"authorization_pending"}` | Wait at least the current interval |
+| Too early | 400 `{"error":"slow_down"}` | Add at least 5 seconds to all subsequent intervals |
+| User/authorization denied | 400 `{"error":"access_denied"}` | Stop |
+| Expired transaction | 400 `{"error":"expired_token"}` | Stop; require a new explicit login |
+| Unknown, consumed, or wrong-client code | 400 `{"error":"invalid_grant"}` | Stop |
+| Approved | 200 | Accept token response; stop |
+
+Start polling no sooner than every five seconds; use one polling loop, pause in
+the background, honor expiry and accumulated interval, and back off on network
+timeouts. A 429 obeys `Retry-After`. Cancellation discards the local transaction
+without claiming remote revocation. Lost device code or lost redemption response
+requires a new login. Redemption is single-use and transactionally prevents a
+second token family.
+
+### Token response and refresh
+
+Both login grants and refresh return HTTP 200 JSON with opaque
+`access_token`, `token_type: "Bearer"`, actual `expires_in` (normally 600
+seconds, capped by grant lifetime), `refresh_token`, and
+`scope: "ouvro:rooms:read"`. There is no ID token or caller-supplied user
+identity. Each grant expires absolutely 30 days after approval and after
+7 days of inactivity; only successful refresh renews inactivity, never the
+absolute deadline. Store token digests on ARCHIDOC.
+
+```http
+POST /oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&refresh_token=<current-refresh-token>
+```
+
+Web uses Basic authentication; Expo Go adds `client_id=ouvro-expo-go` and no
+secret. Omit scope/resource: they cannot be expanded. Preserve subject, client,
+project, and audience. Wrong-client, expired/revoked token, inactive account, or
+lost project authorization returns 400 `invalid_grant`.
+
+Serialize refresh per grant across requests and web backend instances. Rotate
+on every successful use. Reuse of a spent token revokes the whole family,
+including newly issued tokens, and returns `invalid_grant`; no grace window or
+blind retry. An uncertain refresh outcome requires stopping use of that grant
+and a fresh login rather than retrying the old token. Store a replacement
+securely before using it; stale responses must not restore credentials after
+logout.
+
+### Introspection
+
+Only the confidential web backend authenticates introspection, using Basic:
+
+```http
+POST /oauth/introspect
+Authorization: Basic <ouvro-web client credentials>
+Content-Type: application/x-www-form-urlencoded
+
+token=<access-token>&token_type_hint=access_token
+```
+
+Allowlist access tokens issued to `ouvro-web` or `ouvro-expo-go` for the
+contract audience. The global integration key and public clients cannot
+authenticate. Active response contains `active: true`, `sub`, `client_id`,
+`aud`, `scope`, Unix-second `exp` and `iat`, and `project_ids` (one project).
+No email or role is required. Unknown/expired/revoked/wrong-audience,
+disallowed-client, non-access token, inactive/missing user, missing/deleted
+project, or current access denial returns HTTP 200 `{"active":false}`.
+Infrastructure/authorization failure returns HTTP 503
+`{"error":"temporarily_unavailable"}`, never active true.
+
+OUVRO verifies active status, expected client/audience/scope, unexpired
+expiration, and exact project membership; it does not trust caller-supplied
+identity or cache positive introspection across requests. ARCHIDOC rechecks
+current authorization when serving room data.
+
+### Revocation and first-party grant management
+
+```http
+POST /oauth/revoke
+Content-Type: application/x-www-form-urlencoded
+
+token=<refresh-token-or-access-token>&token_type_hint=refresh_token
+```
+
+Web uses Basic authentication; Expo Go sends `client_id=ouvro-expo-go` without
+a secret. The hint is optional (`access_token` is also valid). A recognized
+token revokes its entire family; mismatched-client tokens are treated as
+unknown and are not revoked. Valid requests return HTTP 200 with an empty body
+for successful, unknown, or already-revoked tokens. Unsupported hint returns
+400 `unsupported_token_type`; malformed request returns 400 `invalid_request`;
+invalid client authentication returns `invalid_client`. Revocation is
+idempotent; token exchange and refresh are not.
+
+The following are ARCHIDOC first-party authenticated-session endpoints, not
+integration-key or OUVRO-token endpoints:
+
+```http
+GET /api/auth/ouvro/grants
+```
+
+HTTP 200: `{"grants":[{"id":"<grant-id>","clientId":"ouvro-expo-go","projectId":"example-project","createdAt":"<ISO-8601>","expiresAt":"<ISO-8601>"}]}`
+
+```http
+POST /api/auth/ouvro/grants/<grant-id>/revoke
+POST /api/auth/ouvro/disconnect
+```
+
+GET requires a fresh active ARCHIDOC session and lists only that user's
+unrevoked/unexpired grants. POST requires that session, a session-bound CSRF
+token, and validated origin; success is 204. Unknown/not-owned grant is 404
+`GRANT_NOT_FOUND`; missing/invalid session is 401 `SESSION_REQUIRED`; bad
+CSRF/origin is 403 `CSRF_INVALID`; database failure is 503
+`temporarily_unavailable`. Mutations never accept caller-supplied user IDs.
+
+OUVRO logout revokes only grants owned by that local device/browser session,
+not all account grants or other devices. Clear local credentials and caches
+regardless of online revocation outcome; offline logout must report that remote
+revocation was not confirmed. ARCHIDOC account lifecycle actions and
+sign-out-everywhere invalidate grants as defined in the contract.
+
+## Delegated room request and exact error behavior
+
+Once the delegated path is activated, OUVRO calls:
+
+```http
+GET /api/ouvro/projects/<URL-encoded-project-id>/rooms
+Authorization: Bearer <per-user-access-token>
+X-OUVRO-API-Key: <existing-backend-only-integration-key>
+```
+
+Both headers are mandatory. The service key alone never identifies a user.
+Check service credentials and token before project data is returned. Check
+grant project membership before looking up the project; recheck current
+database user and project permissions with fail-closed behavior. Return the
+existing room shape and `Cache-Control: no-store`.
+
+| HTTP | JSON `error` | Meaning |
+| --- | --- | --- |
+| 401 | `INVALID_INTEGRATION_CREDENTIAL` | Missing/wrong `X-OUVRO-API-Key` |
+| 503 | `INTEGRATION_NOT_CONFIGURED` | Server-side integration credential unavailable |
+| 401 | `invalid_token` | Missing, malformed, expired, revoked, wrong-audience/client token, or missing/inactive user |
+| 403 | `insufficient_scope` | Valid token lacks `ouvro:rooms:read` |
+| 403 | `PROJECT_FORBIDDEN` | Outside grant or current user access denied |
+| 404 | `PROJECT_NOT_FOUND` | Granted project missing/deleted |
+| 500 | `INVALID_ROOM_REFERENCES` | Stored room list malformed |
+| 500 | `ROOMS_READ_FAILED` | Database/read/permission infrastructure error; no fallback |
+| 429 | `rate_limited` | `Retry-After` supplied |
+
+Each error body is `{"error":"<listed-code>"}` with optional safe message.
+`invalid_token` has `WWW-Authenticate: Bearer error="invalid_token"`;
+`insufficient_scope` has
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="ouvro:rooms:read"`.
+Do not serve cached rooms following any 401 or 403. A 401 `invalid_token` may
+cause one serialized refresh followed by a new authorized fetch; `invalid_grant`
+requires login. A 403 clears that project's cache/selection. Invalid service
+credentials are configuration failures, not a reason to loop user login.
+
+The separate legacy room branch remains unchanged for compatibility when
+`X-OUVRO-API-Key` is absent; no failed delegated request can enter it.
+
+## Shared error and response rules
+
+- Confidential endpoint authentication failure: 401 `invalid_client` with the
+  appropriate `WWW-Authenticate` challenge. Unknown public client: 400
+  `invalid_client`.
+- Invalid syntax/parameters: 400 `invalid_request`; unauthorized grant:
+  400 `unauthorized_client`; unknown grant type: 400 `unsupported_grant_type`;
+  unknown/expanded scope: 400 `invalid_scope`; wrong/missing required resource
+  at authorization/device issuance: 400 `invalid_target`.
+- Token errors are `{"error":"<code>"}` with optional safe
+  `error_description`. Rate limiting is HTTP 429
+  `{"error":"rate_limited"}` with integer `Retry-After`, except early device
+  polling uses `slow_down`. Temporary endpoint/database failure is HTTP 503
+  `{"error":"temporarily_unavailable"}` with `Retry-After`.
+- Token, introspection, and device-issuance responses are JSON with
+  `Cache-Control: no-store` and `Pragma: no-cache`. Permission/database errors
+  fail closed; never synthesize successful authorization.
+
+## Joint verification before declaring completion
+
+Verify web login, denial, CSRF, state, PKCE, exact callback and callback session
+behavior; real Expo Go iOS and Android browser return; actual SDK and secure
+storage compatibility; device slow-down, expiry, denial and redemption races;
+refresh serialization, replay and uncertain outcome; logout across multiple
+projects/devices; revocation; removed permissions and account lifecycle; and
+401/403 room-cache exclusion. Verify source fixtures separately from live
+Expo Go, joint OUVRO behavior, and deployed behavior. Development verification
+is recorded above; joint checks and production readiness are still pending.
+No publishing without separate explicit authorization.
+
+============================================================
+COMPLETE AGREED INTERFACE
+============================================================
+
+# ARCHIDOC–OUVRO authentication contract
+
+## Status and approval boundary
+
+Agreed interface, 29 September 2026. ARCHIDOC implementation is present and tested in development; see ouvro-oauth-handoff.md for evidence and remaining setup. The dedicated web-client secret is not configured. Production deployment and joint OUVRO/Expo Go verification have NOT occurred. Implementation is authorized; publishing is not. This document supersedes earlier authentication proposals where they differ.
+
+OUVRO reports Expo SDK ^57.0.20, web plus compatible Expo Go versions on iOS and Android. Secure storage is not installed yet. Verify actual SDK/device compatibility during implementation; do not claim it based on this contract.
+
+ARCHIDOC issuer/base: https://archiouvro.com
+Resource audience: https://archiouvro.com/api/ouvro
+Only initial scope: ouvro:rooms:read
+
+These are OAuth authorization flows, not OpenID Connect. There is no ID token, openid scope or JWT decoding requirement. Tokens are opaque; subject identity comes from authenticated introspection.
+
+## 1. Client registrations
+
+| Client ID | Type | Permitted grants | Client authentication | Redirect |
+|---|---|---|---|---|
+| ouvro-web | Confidential OUVRO backend | authorization_code, refresh_token | client_secret_basic | https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback |
+| ouvro-expo-go | Public native client | urn:ietf:params:oauth:grant-type:device_code, refresh_token | none | None |
+
+The web callback is reserved by OUVRO but not implemented. It must match byte-for-byte; no wildcard, prefix or arbitrary return URL. A dedicated web client secret will be provisioned securely after authorization, not in this document or chat and not by reusing OUVRO_API_KEY.
+
+No ouvro-native redirect client is registered initially. A standalone/development-build PKCE client is optional future work; native callbacks are not an Expo Go prerequisite. Public client IDs identify configuration, not authentic app instances.
+
+Each approval covers exactly one project and creates an independent authorization grant/token family. Another project requires another approval, not silent expansion. The grant is bound to user, client, project, scope and audience. project_ids is an array of one ID in this initial contract.
+
+## 2. Common protocol rules
+
+- HTTPS only. Token/device/introspection/revocation POST bodies are application/x-www-form-urlencoded, not JSON. Token, introspection and device issuance responses are JSON with Cache-Control: no-store and Pragma: no-cache.
+- Reject duplicate, conflicting, malformed or unexpected security-sensitive parameters; do not silently choose one value. Body size is bounded. No tokens in URLs, analytics, logs or error text.
+- The client secret is sent only using HTTP Basic per OAuth client_secret_basic. For the web client, a redundant client_id is optional but must match the authenticated client. Public requests must supply client_id and must not send a client secret or impersonate the confidential client.
+- Token errors use {"error":"<code>"} with optional safe error_description. Clients branch on error, never message wording. Permission/database failures fail closed.
+- Confidential endpoint authentication failures: 401 invalid_client, with the appropriate WWW-Authenticate challenge. Unknown public client: 400 invalid_client. Invalid syntax/parameters: 400 invalid_request. Client not permitted the requested grant: 400 unauthorized_client. Unknown grant type: 400 unsupported_grant_type.
+- Unknown/expanded scopes: 400 invalid_scope. Wrong/missing required resource at authorization/device issuance: 400 invalid_target.
+- Rate limiting: HTTP 429 {"error":"rate_limited"} and integer Retry-After seconds, except early device token polling, which uses the RFC 8628 slow_down behavior below. Temporary endpoint/database failure: 503 {"error":"temporarily_unavailable"} and Retry-After. No synthetic successful authorization.
+
+## 3. Discovery
+
+GET /.well-known/oauth-authorization-server -> 200:
+
+```json
+{
+  "issuer": "https://archiouvro.com",
+  "authorization_endpoint": "https://archiouvro.com/oauth/authorize",
+  "device_authorization_endpoint": "https://archiouvro.com/oauth/device_authorization",
+  "token_endpoint": "https://archiouvro.com/oauth/token",
+  "introspection_endpoint": "https://archiouvro.com/oauth/introspect",
+  "revocation_endpoint": "https://archiouvro.com/oauth/revoke",
+  "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "urn:ietf:params:oauth:grant-type:device_code", "refresh_token"],
+  "code_challenge_methods_supported": ["S256"],
+  "scopes_supported": ["ouvro:rooms:read"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "none"],
+  "introspection_endpoint_auth_methods_supported": ["client_secret_basic"],
+  "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "none"]
+}
+```
+
+These are server capabilities; per-client grant restrictions in section 1 still apply. No jwks_uri is required for opaque tokens.
+
+## 4. Web authorization
+
+OUVRO's backend creates a one-time state with at least 128 bits of cryptographic randomness and an RFC 7636 verifier (43–128 valid characters, at least 256 bits of entropy). It retains them server-side in a 10-minute login transaction bound to the initiating browser, not in arbitrary callback parameters. Use S256 only. The OUVRO callback/session design must accommodate the top-level cross-site GET without depending on a SameSite=Strict cookie being sent.
+
+GET /oauth/authorize with URL-encoded query:
+
+```text
+response_type=code
+client_id=ouvro-web
+redirect_uri=https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback
+scope=ouvro:rooms:read
+resource=https://archiouvro.com/api/ouvro
+project_id=<requested-project-id>
+state=<one-time-state>
+code_challenge=<base64url-SHA256-verifier-without-padding>
+code_challenge_method=S256
+```
+
+project_id is a required contract extension, not proof of permission. ARCHIDOC preserves a validated transaction across its own existing login, including a same-origin continuation for its Strict cookie. Users enter credentials only on ARCHIDOC. ARCHIDOC re-reads the active user and checks current project access before CSRF-protected, explicit consent showing OUVRO, the account, project and read-only scope.
+
+Success -> 302 to the exact registered callback with code and the unchanged state. The code expires after 60 seconds and is single-use.
+
+User denial, inaccessible/missing/deleted project or inactive user -> callback error=access_denied and unchanged state, without disclosing project existence. Other validated authorization errors use the applicable invalid_request, invalid_scope, invalid_target, unsupported_response_type or temporarily_unavailable code and unchanged valid state. Never redirect to an unvalidated callback or when client/state validation fails: show a local 400 error page instead.
+
+The OUVRO callback must validate the browser-bound transaction and exact one-time state on both success and error. It rejects unsolicited, expired and replayed callbacks before exchange, regenerates its own session on login, and removes code/state from the displayed URL. Never treat merely receiving a code as a completed login.
+
+POST /oauth/token with web Basic authentication:
+
+```text
+grant_type=authorization_code
+code=<authorization-code>
+redirect_uri=https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback
+code_verifier=<original-verifier>
+```
+
+Expired/reused/wrong-client codes, redirect mismatch and wrong verifier -> 400 invalid_grant. The transaction is consumed atomically. Issuance rechecks account/project access; a lost permission prevents issuance. The standard authorization-server implementation handles PKCE and protocol validation.
+
+## 5. Expo Go device authorization
+
+POST /oauth/device_authorization, no client secret:
+
+```text
+client_id=ouvro-expo-go
+scope=ouvro:rooms:read
+resource=https://archiouvro.com/api/ouvro
+project_id=<requested-project-id>
+```
+
+200:
+
+```json
+{
+  "device_code": "<high-entropy-private-device-code>",
+  "user_code": "ABCD-EFGH",
+  "verification_uri": "https://archiouvro.com/oauth/device",
+  "verification_uri_complete": "https://archiouvro.com/oauth/device?user_code=ABCD-EFGH",
+  "expires_in": 600,
+  "interval": 5
+}
+```
+
+The example user code is illustrative. Clients treat codes as opaque and display user_code exactly. The device_code is at least 256 bits of randomness; it is never displayed, embedded in the browser URL or sent to analytics. Store its digest on ARCHIDOC and retain the raw value in Expo Go memory only. Expiry is 10 minutes from issuance and approval does not extend it.
+
+Issuance cannot prove project access without a user. Do not disclose project existence at this stage. Approval and redemption must verify actual access.
+
+Expo Go displays the code and opens verification_uri_complete in the system browser (with verification_uri plus manual code entry as fallback). GET /oauth/device serves ARCHIDOC's own login/verification UI. Its first-party forms POST to /oauth/device with an opaque transaction, CSRF token and approve/deny decision. These forms are not an OUVRO API; their browser-session identity must never be replaced by caller headers.
+
+Even with verification_uri_complete, ARCHIDOC displays and requires confirmation of the matching user_code, signed-in account, requested app/project and scope. Opening the URL is never approval. Warn against approving unsolicited codes. Rate-limit issuance, guessing, approval attempts and polling; use safe failure messages and no project enumeration. The displayed human code cannot redeem tokens.
+
+Expo Go polls POST /oauth/token, no secret:
+
+```text
+grant_type=urn:ietf:params:oauth:grant-type:device_code
+client_id=ouvro-expo-go
+device_code=<private-device-code>
+```
+
+No redirect_uri, state or PKCE verifier is used in this distinct RFC 8628 grant.
+
+| Result | HTTP | Body/behavior |
+|---|---|---|
+| Waiting for approval | 400 | {"error":"authorization_pending"}; wait interval |
+| Polling too quickly | 400 | {"error":"slow_down"}; increase interval by at least 5 seconds for all subsequent polls |
+| User denied or authorization denied | 400 | {"error":"access_denied"}; stop |
+| Transaction expired | 400 | {"error":"expired_token"}; stop and require a new explicit login |
+| Unknown, consumed or wrong-client device code | 400 | {"error":"invalid_grant"}; stop |
+| Approved | 200 | Token response in section 6; stop |
+
+Poll no sooner than 5 seconds initially. Never run simultaneous polling loops. Pause while Expo Go is backgrounded and resume when active, honoring the accumulated interval and original expiry. Network timeouts require backoff; 429 obeys Retry-After. Do not assume iOS/Android allow background polling.
+
+User cancellation stops polling and discards the local transaction; it does not falsely claim remote revocation. Unredeemed transactions expire automatically. If the app restarts and loses device_code, start a new login rather than recover it from an insecure store. Concurrent successful redemption is prevented transactionally; no replay can produce a second token family. A lost redemption response requires a new login, not returning the same tokens on replay.
+
+## 6. Token response and renewal
+
+Both login grants and refresh return 200 with:
+
+```json
+{
+  "access_token": "<opaque-access-token>",
+  "token_type": "Bearer",
+  "expires_in": 600,
+  "refresh_token": "<opaque-refresh-token>",
+  "scope": "ouvro:rooms:read"
+}
+```
+
+No ID token or caller-supplied user identity. Normal access lifetime is 600 seconds, capped by remaining grant lifetime; expires_in reports actual remaining seconds.
+
+Each grant has a 30-day absolute lifetime from approval and a 7-day inactivity deadline renewed only by successful refresh, never beyond the absolute deadline. Both access-token validation and refresh enforce grant expiry. Refresh tokens rotate on every successful use; access tokens and refresh tokens are stored only as digests on ARCHIDOC. OUVRO web must store its retrievable credentials securely server-side with restricted access; native uses verified Expo Go-compatible secure storage, never AsyncStorage.
+
+POST /oauth/token:
+
+```text
+grant_type=refresh_token
+refresh_token=<current-refresh-token>
+```
+
+Web adds Basic authentication. Expo Go adds client_id=ouvro-expo-go, with no secret. Scope/resource cannot be expanded during refresh; omit both. Renewal preserves subject/client/project/audience. Expired/revoked tokens, wrong-client tokens, inactive accounts or lost project authorization -> 400 invalid_grant.
+
+Concurrency policy: serialize refresh per grant across requests and, for web, across backend instances. ARCHIDOC atomically consumes and replaces refresh tokens. Reusing a spent token revokes the entire family, including access tokens and any newly issued refresh token, and returns invalid_grant. No grace window or blind retry.
+
+A failed/uncertain refresh response may have followed a committed rotation. Without a safely obtained new token, stop use of that grant and require a fresh login; never retry the old refresh token or claim its remote revocation succeeded. Stale in-flight responses must not restore local credentials after logout. Persist the replacement token securely before using it; storage failure requires reauthentication.
+
+## 7. Introspection and identity
+
+POST /oauth/introspect with ouvro-web Basic authentication:
+
+```text
+token=<access-token>
+token_type_hint=access_token
+```
+
+Only OUVRO's confidential backend can introspect. Its explicit allowlist covers access tokens belonging to ouvro-web or ouvro-expo-go for this resource audience. Neither public clients nor the shared integration API key authenticate introspection.
+
+Active -> 200:
+
+```json
+{
+  "active": true,
+  "sub": "<archidoc-user-id>",
+  "client_id": "ouvro-expo-go",
+  "aud": "https://archiouvro.com/api/ouvro",
+  "scope": "ouvro:rooms:read",
+  "exp": 1790683200,
+  "iat": 1790682600,
+  "project_ids": ["example-project"]
+}
+```
+
+Numeric times are Unix seconds; shown values are illustrative. No email or role is required. Unknown, expired, revoked, wrong-audience, disallowed-client or non-access tokens -> 200 {"active":false}. Missing/inactive users, missing/deleted projects or currently denied project access also yield active:false. Database/authorization infrastructure failure -> 503 temporarily_unavailable, never active:true.
+
+OUVRO requires active:true, expected client and audience, the scope token, unexpired exp and exact project membership. It must not trust an unsigned sub supplied by an app. Do not cache positive introspection responses across requests. ARCHIDOC independently verifies all authorization again when serving rooms; introspection is not a permanent project entitlement.
+
+## 8. Room API replacement authentication
+
+Only OUVRO's backend calls:
+
+```http
+GET /api/ouvro/projects/<URL-encoded-project-id>/rooms
+Authorization: Bearer <per-user-access-token>
+X-OUVRO-API-Key: <existing-backend-only-integration-key>
+```
+
+No connect.sid cookie is needed on this delegated path. Both credentials are required; the integration key alone never identifies a user. A malformed/invalid delegated request must never fall back to session authentication.
+
+After activation, OUVRO must use this contract. If the existing key-plus-real-session path is retained temporarily, it must be an explicitly separate compatibility branch and must not accept a failed delegated request. Other existing OUVRO endpoints remain unchanged.
+
+Success -> 200, existing shape:
+
+```json
+{
+  "projectId": "example-project",
+  "rooms": [
+    {
+      "reference": "RDC.01.Entrée",
+      "name": "Entrée",
+      "floor": "RDC",
+      "roomNumber": "01"
+    }
+  ]
+}
+```
+
+All delegated responses use no-store. Check service credentials and token before project data is returned. User attributes and project access come from current database state; reject permissive timeout/error AUDIT fallbacks. Check grant project membership before looking up the requested project. Active architects/admins use the existing strict canonical staff policy; others require explicit matching project shares. OAuth consent restricts rather than enlarges these existing permissions.
+
+| HTTP | JSON error | Meaning |
+|---|---|---|
+| 401 | INVALID_INTEGRATION_CREDENTIAL | Missing/wrong X-OUVRO-API-Key |
+| 503 | INTEGRATION_NOT_CONFIGURED | Server-side integration credential unavailable |
+| 401 | invalid_token | Missing, malformed, expired, revoked, wrong-audience/client token, or missing/inactive user |
+| 403 | insufficient_scope | Valid token lacks ouvro:rooms:read |
+| 403 | PROJECT_FORBIDDEN | Project outside grant or current user access denied |
+| 404 | PROJECT_NOT_FOUND | Granted project missing/deleted |
+| 500 | INVALID_ROOM_REFERENCES | Stored room list malformed |
+| 500 | ROOMS_READ_FAILED | Database/read/permission infrastructure error; no fallback |
+| 429 | rate_limited | Retry-After supplied |
+
+Each row's body is {"error":"<listed-code>"} with optional safe message. invalid_token uses WWW-Authenticate: Bearer error="invalid_token"; insufficient_scope uses Bearer error="insufficient_scope", scope="ouvro:rooms:read".
+
+OUVRO must not serve cached rooms after any 401/403. A 401 invalid_token may trigger one serialized refresh and a new authorized fetch; no cached result is shown during this process. invalid_grant requires login. A 403 clears the affected project's room cache/selection and surfaces the denial. Invalid service credentials are configuration errors, not a reason to loop user login.
+
+A previously authorized, explicitly stale offline snapshot may be shown only under a deliberate offline policy while local authorization is still valid and no denial/logout/access-loss is known. Never classify 401/403/404/500 as offline permission to show cached rooms. Clear caches on logout, known expiry/access loss and project removal.
+
+## 9. Revocation, logout and connection management
+
+POST /oauth/revoke:
+
+```text
+token=<refresh-token-or-access-token>
+token_type_hint=refresh_token
+```
+
+The hint is optional; access_token is also valid. Web uses its Basic authentication. Public Expo Go supplies client_id=ouvro-expo-go, with no secret. Verify token/client binding; a mismatched client's token is treated as unknown without revoking it. Either recognized token revokes its entire authorization family, including all of its access/refresh tokens.
+
+Valid request -> 200 with empty body for both successful revocation and unknown/already-revoked tokens. Invalid client authentication -> invalid_client as above. Bad request -> 400 invalid_request; unsupported hint -> 400 unsupported_token_type. Rate-limit requests. Revocation is idempotent and can be retried; token exchange/refresh are not idempotent.
+
+- OUVRO logout means the current device/browser session's grant(s), including all projects authorized in that local session, not other devices or all grants for the account. OUVRO tracks its own session-to-grant/token ownership.
+- Online logout attempts revocation then clears local sessions, credentials and room caches regardless of revocation success. Report failure honestly, never block local logout.
+- Offline logout clears local credentials and caches immediately, stops pending requests/polling and reports that server revocation was not confirmed. Do not retain bearer credentials merely to promise later cleanup; users may revoke remaining connections from ARCHIDOC. Remote grants remain bounded by expiry until explicitly revoked.
+- Ordinary ARCHIDOC browser logout ends only that browser session. It does not implicitly revoke OUVRO grants.
+- ARCHIDOC connection management lets the authenticated user revoke a selected grant or disconnect OUVRO across all grants. Show client/project/date information without token values.
+- ARCHIDOC sign-out-everywhere revokes all account sessions and OAuth grants. Password change/reset and account disable also invalidate all OAuth grants; re-enabling an account must not revive previous grants.
+
+First-party connection UI API (not authenticated using the integration key or an OUVRO access token):
+
+```text
+GET /api/auth/ouvro/grants
+200 {"grants":[{"id":"<grant-id>","clientId":"ouvro-expo-go","projectId":"example-project","createdAt":"<ISO-8601>","expiresAt":"<ISO-8601>"}]}
+POST /api/auth/ouvro/grants/<grant-id>/revoke
+POST /api/auth/ouvro/disconnect
+```
+
+GET requires a fresh active ARCHIDOC session and lists only that user's unrevoked, unexpired grants. POSTs require that session plus a session-bound CSRF token and validated origin, and return 204 on success. Unknown/not-owned grant IDs -> 404 GRANT_NOT_FOUND, with no cross-user disclosure. Missing/invalid session -> 401 SESSION_REQUIRED, bad CSRF/origin -> 403 CSRF_INVALID, database failure -> 503 temporarily_unavailable. Mutations never accept caller-supplied user IDs. The exact first-party CSRF bootstrap follows the implementation's reviewed session/consent mechanism and is not an OUVRO integration endpoint.
+
+## 10. Responsibilities and verification
+
+ARCHIDOC: select and review a maintained authorization server supporting both grants, durable transactional token storage, consent, strict live permission checks, revocation UI, lifecycle invalidation, rate limits, migrations and truthful release evidence. If the library cannot meet the interface safely, return the incompatibility for approval; do not silently substitute a custom protocol.
+
+OUVRO: web callback and CSRF-safe server session, backend-only secrets, introspection, secure native token storage, browser verification UI launch, foreground polling, serialized renewal, logout and denied-cache handling. Do not place user credentials or bearer tokens in query strings or application logs.
+
+Verify both apps jointly: web login/denial/CSRF/state/PKCE, real Expo Go iOS/Android browser return, actual secure storage support, device slow_down/expiry/denial and races, refresh replay/uncertain outcome, logout across multiple projects/devices, revocation, removed permissions, account lifecycle, and 401/403 cache exclusion. Source fixtures alone are not live Expo Go or published integration verification.
+
+The room reference-to-location adapter stays text-only; ARCHIDOC_SNAG_ROOM_FIELD stays unset. Snag submission authentication remains unchanged and outside this scope. No production test records or publishing without explicit authorization.
+
+## Authorization boundary
+
+This is the agreed contract, including the reserved web callback, two initial clients, device grant, strict refresh replay behavior, local-session-only OUVRO logout and 401/403 cache exclusion. ARCHIDOC implementation is authorized and development-tested. This agreement does not assert production readiness or authorize publishing.
