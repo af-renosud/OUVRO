@@ -1,9 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NativeOAuth, trustedBrowserUrl } from "../archidoc-oauth-protocol";
-import { ARCHIDOC_DEV_ORIGIN, discoveryPaths } from "../../../shared/archidoc-oauth-profile";
+import { ARCHIDOC_DEV_ORIGIN, discoveryPaths, nativeDevTestEnabled } from "../../../shared/archidoc-oauth-profile";
 import { RoomAccessCache } from "../room-access-cache";
 import { AccessGeneration, WebLogoutBarrier, WEB_LOGOUT_KEY, consumeAuthOutcome, isUserGrantDenial, prepareWebConnection } from "../auth-access-policy";
+
+test("native development entry requires both exact development flags and a native platform", () => {
+  assert.equal(nativeDevTestEnabled("development", "true", "ios"), true);
+  assert.equal(nativeDevTestEnabled("development", "true", "android"), true);
+  for (const [env, flag, platform] of [
+    ["production", "true", "ios"],
+    ["development", "false", "ios"],
+    ["development", "TRUE", "ios"],
+    ["development", "true", "web"],
+  ]) assert.equal(nativeDevTestEnabled(env, flag, platform), false);
+});
 
 const token = { access_token: "opaque-access", refresh_token: "opaque-refresh", token_type: "Bearer", scope: "ouvro:rooms:read", expires_in: 600 };
 const device = { device_code: "private-device", user_code: "TEST-CODE", verification_uri: "https://archiouvro.com/oauth/device", verification_uri_complete: "https://archiouvro.com/oauth/device?user_code=TEST-CODE", expires_in: 600, interval: 5 };

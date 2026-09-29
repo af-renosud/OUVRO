@@ -10,6 +10,9 @@ export type OAuthProfile = "production" | "development";
 export function oauthProfile(environment: string | undefined, enabled: string | undefined): OAuthProfile {
   return environment === "development" && enabled === "true" ? "development" : "production";
 }
+export function nativeDevTestEnabled(environment: string | undefined, enabled: string | undefined, platform: string): boolean {
+  return platform !== "web" && oauthProfile(environment, enabled) === "development";
+}
 export function oauthOrigin(profile: OAuthProfile) {
   return profile === "development" ? ARCHIDOC_DEV_ORIGIN : ARCHIDOC_ISSUER;
 }

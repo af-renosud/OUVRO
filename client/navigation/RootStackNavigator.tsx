@@ -23,6 +23,9 @@ import DQECaptureReviewScreen from "@/screens/DQECaptureReviewScreen";
 import SnagDetailsScreen from "@/screens/SnagDetailsScreen";
 import SiteRemindersScreen from "@/screens/SiteRemindersScreen";
 import VoiceCommandScreen from "@/screens/VoiceCommandScreen";
+import ArchidocNativeDevTestScreen from "@/screens/ArchidocNativeDevTestScreen";
+import { Platform } from "react-native";
+import { nativeDevTestEnabled } from "../../shared/archidoc-oauth-profile";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { HeaderTitle } from "@/components/HeaderTitle";
@@ -39,6 +42,7 @@ export type ShareObservation = {
 
 export type RootStackParamList = {
   Main: undefined;
+  ArchidocNativeDevTest: undefined;
   CaptureModal: undefined;
   PhotoCapture: {
     projectId: string;
@@ -125,6 +129,13 @@ export default function RootStackNavigator() {
         component={MainTabNavigator}
         options={{ headerShown: false }}
       />
+      {nativeDevTestEnabled(process.env.NODE_ENV, process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED, Platform.OS) ? (
+        <Stack.Screen
+          name="ArchidocNativeDevTest"
+          component={ArchidocNativeDevTestScreen}
+          options={{ headerTitle: "ARCHIDOC development test" }}
+        />
+      ) : null}
       <Stack.Screen
         name="CaptureModal"
         component={CaptureModalScreen}

@@ -62,7 +62,23 @@ No production migration or publishing is authorized.
 
 ## Verification still required
 
-Start the synthetic-project web test in a top-level browser at:
+The browser OAuth sequence has been completed. For the next **real-device Expo Go
+iPhone/iPad test**, use a development bundle with `NODE_ENV=development` and
+`EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED=true` (and the existing server-side
+development activation). On the phone/tablet open OUVRO → **Settings** tab →
+**Development** → **ARCHIDOC development test**. Tap **Démarrer
+l’autorisation appareil**, note the displayed user code, and approve only that
+code and the intended development project in the trusted ARCHIDOC browser page.
+Return manually to OUVRO (do not expect a deep link); foreground polling resumes
+at the server's interval. **Je suis revenu(e) — vérifier** requests a poll only
+when due. Use **Vérifier le statut**, **Lire les pièces réelles** and
+**Déconnecter ARCHIDOC** to verify the actual account/project read and cleanup.
+Use **Annuler l’autorisation** to abandon a pending code. The entry is absent
+outside native development with the exact public flag set to `true`. Device
+authorization is not yet verified on hardware; do not treat this as activation
+or approval for production writes.
+
+The prior synthetic-project web test is available in a top-level browser at:
 `https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev/archidoc-dev-rooms`
 
 Click **Connect to ARCHIDOC**. The page starts the existing browser-session,
