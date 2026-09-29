@@ -5,7 +5,7 @@ const http = require("node:http");
 function createDevApiProxy(port = 5000) {
   return (req, res, next) => {
     const pathname = (req.url || "").split("?")[0];
-    if (pathname !== "/api" && !pathname.startsWith("/api/")) return next();
+    if (pathname !== "/archidoc-dev-rooms" && pathname !== "/api" && !pathname.startsWith("/api/")) return next();
     const upstream = http.request({
       hostname: "127.0.0.1",
       port,

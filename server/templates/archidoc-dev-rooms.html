@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OUVRO development room connection</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem; color: #152d43; }
+    button { padding: .7rem 1rem; margin: .4rem .5rem .4rem 0; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .6; }
+    #message { white-space: pre-wrap; padding: 1rem; background: #edf3f6; }
+    li { margin: .5rem 0; }
+  </style>
+</head>
+<body>
+  <h1>ARCHIDOC development room connection</h1>
+  <p>Auth-only test for the approved synthetic project <strong>ouvro-dev-integration-project</strong>. This page cannot create captures or submit project data.</p>
+  <p>Start here in your OUVRO browser session. The Connect button initiates the normal state/PKCE authorization flow; do not open an ARCHIDOC authorization URL directly.</p>
+  <div>
+    <button id="connect" type="button">Connect to ARCHIDOC</button>
+    <button id="refresh" type="button">Check status and read rooms</button>
+    <button id="logout" type="button">Logout</button>
+  </div>
+  <p id="message" role="status" aria-live="polite">Checking connection…</p>
+  <h2>Rooms returned by ARCHIDOC</h2>
+  <ul id="rooms"></ul>
+  <script>
+    (() => {
+      "use strict";
+      const project = "ouvro-dev-integration-project";
+      const $ = id => document.getElementById(id);
+      const message = $("message");
+      const rooms = $("rooms");
+      const buttons = ["connect", "refresh", "logout"].map($);
+      let csrf;
+      let busy = false;
+      const show = value => { message.textContent = value; };
+      const clear = () => { rooms.replaceChildren(); };
+      const setBusy = value => { busy = value; buttons.forEach(button => { button.disabled = value; }); };
+      async function request(path, options) {
+        const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
+        const data = await response.json();
+        if (!response.ok) {
+          const code = typeof data.error === "string" && /^[A-Za-z_]{1,64}$/.test(data.error) ? data.error : "REQUEST_FAILED";
+          throw new Error(code + " (HTTP " + response.status + ")");
+        }
+        return data;
+      }
+      async function status() {
+        const data = await request("/api/auth/archidoc/status?projectId=" + encodeURIComponent(project));
+        csrf = data.csrfToken;
+        if (!data.enabled) { show("ARCHIDOC OAuth is not enabled on this server."); return; }
+        if (!data.connected) { show("Not connected. Use Connect to request access to this project."); return; }
+        show("Connected. Reading current rooms from ARCHIDOC…");
+        const result = await request("/api/project-rooms?projectId=" + encodeURIComponent(project));
+        if (result.projectId !== project || !Array.isArray(result.rooms)) throw new Error("INVALID_ROOM_REFERENCES");
+        for (const room of result.rooms) {
+          const item = document.createElement("li");
+          item.textContent = room.name + " — " + room.reference + " (floor: " + room.floor + ", room number: " + room.roomNumber + ")";
+          rooms.append(item);
+        }
+        show("Connected. ARCHIDOC returned " + result.rooms.length + " room(s).");
+      }
+      async function action(fn) {
+        if (busy) return;
+        setBusy(true);
+        clear();
+        try { await fn(); }
+        catch (error) {
+          const code = error instanceof Error && /^[A-Za-z_]{2,64}( \(HTTP [0-9]{3}\))?$/.test(error.message) ? error.message : "REQUEST_FAILED";
+          show("Request failed: " + code);
+        }
+        finally { setBusy(false); }
+      }
+      $("refresh").onclick = () => action(status);
+      $("connect").onclick = () => action(async () => {
+        const bootstrap = await request("/api/auth/archidoc/status");
+        if (!bootstrap.csrfToken) throw new Error("AUTH_NOT_AVAILABLE");
+        const data = await request("/api/auth/archidoc/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": bootstrap.csrfToken },
+          body: JSON.stringify({ projectId: project }),
+        });
+        const url = new URL(data.authorizationUrl);
+        // No arbitrary redirects; this page never displays the URL, state or code.
+        if (url.origin !== "https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev" ||
+            url.pathname !== "/oauth/authorize" || url.username || url.password || url.hash ||
+            new Set(url.searchParams.keys()).size !== [...url.searchParams.keys()].length) throw new Error("UNTRUSTED_AUTHORIZATION_URL");
+        window.location.assign(url.href);
+      });
+      $("logout").onclick = () => action(async () => {
+        // Bootstrap is session-only, and works even after a grant has expired.
+        const data = await request("/api/auth/archidoc/status");
+        if (!data.csrfToken) throw new Error("AUTH_NOT_AVAILABLE");
+        const result = await request("/api/auth/archidoc/logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": data.csrfToken },
+          body: "{}",
+        });
+        csrf = undefined;
+        show(result.revocationConfirmed ? "Logged out; remote revocation confirmed." : "Logged out locally; remote revocation was not confirmed.");
+      });
+      const outcome = new URL(location.href).searchParams.get("archidocAuth");
+      if (outcome === "denied") show("Access denied by ARCHIDOC. Check status or try connecting again.");
+      else if (outcome === "failed") show("ARCHIDOC connection failed. Check status or try again.");
+      else if (outcome === "connected") show("Authorization completed. Checking current access and rooms…");
+      // Remove callback outcome, leaving no OAuth parameters in browser history.
+      history.replaceState(null, "", location.pathname);
+      if (outcome !== "denied" && outcome !== "failed") void action(status);
+    })();
+  </script>
+</body>
+</html>

@@ -30,3 +30,9 @@ Development transport must be explicitly separated from the fixed OAuth identity
 **Why:** ARCHIDOC's development handoff retains the canonical issuer/audience but issues isolated development grants through development HTTPS endpoints. Following canonical discovery would accidentally target production.
 
 **How to apply:** Use explicitly approved development discovery and pin every advertised endpoint to the approved development origin, preserving issuer/audience validation. Register exact development callback/origin separately; reject overrides in production. Never transfer grants or credentials across environments. Development testing authorization does not authorize publishing or production writes.
+
+Keep synthetic OAuth testing separate from capture submission.
+
+**Why:** The synthetic ARCHIDOC project belongs only to its development database, while existing capture endpoints remain unchanged and may target production. Adding it as an ordinary capture project would risk sending test writes to the wrong environment.
+
+**How to apply:** Provide an auth-and-room-read-only development entry for integration verification. Open it on the exact registered browser origin, not the preview's alternate `.expo` hostname; do not relax origin checks to accommodate the preview.

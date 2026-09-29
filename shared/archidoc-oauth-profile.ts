@@ -4,6 +4,8 @@ export const ARCHIDOC_PRODUCTION_CALLBACK = "https://site-scout--clivegpalmer.re
 export const ARCHIDOC_DEV_ORIGIN = "https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev";
 export const OUVRO_DEV_ORIGIN = "https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev";
 export const ARCHIDOC_DEV_CALLBACK = `${OUVRO_DEV_ORIGIN}/api/auth/archidoc/callback`;
+export const OUVRO_DEV_INTEGRATION_PROJECT = "ouvro-dev-integration-project";
+export const OUVRO_DEV_ROOMS_PATH = "/archidoc-dev-rooms";
 export type OAuthProfile = "production" | "development";
 export function oauthProfile(environment: string | undefined, enabled: string | undefined): OAuthProfile {
   return environment === "development" && enabled === "true" ? "development" : "production";

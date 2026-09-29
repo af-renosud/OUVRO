@@ -62,6 +62,16 @@ No production migration or publishing is authorized.
 
 ## Verification still required
 
+Start the synthetic-project web test in a top-level browser at:
+`https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev/archidoc-dev-rooms`
+
+Click **Connect to ARCHIDOC**. The page starts the existing browser-session,
+state and PKCE flow and receives the real callback outcome before checking
+access and reading rooms. It also provides status/read and logout controls.
+Use this exact registered origin, not the preview's alternate `.expo` hostname.
+This auth-only development entry deliberately does not put the synthetic
+project into the capture picker or offer any capture writes.
+
 - Actual PostgreSQL cross-instance locking, crash recovery and session storage.
 - Published web callback, browser-bound state, CSRF and denial handling.
 - Real Expo Go iOS/Android secure storage, foreground polling and browser return.

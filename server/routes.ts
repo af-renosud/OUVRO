@@ -12,8 +12,10 @@ import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
+import { createDevRoomPageRouter } from "./oauth/dev-room-page";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  app.use(createDevRoomPageRouter());
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString(), uptime: process.uptime() });
   });

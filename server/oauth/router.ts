@@ -5,6 +5,7 @@ import { parseProjectRooms } from "../../shared/project-rooms";
 import { PostgresSessionStore, type SessionStore, type LockedStore, type Session } from "./store";
 import { Protocol, configuration, AUDIENCE, SCOPE, OAuthError, opaque, project, type Config, type Transport } from "./protocol";
 import { oauthCallback, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
+import { oauthReturnPath } from "./dev-room-page";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
@@ -41,6 +42,7 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
     let validatedCallback = false;
      let safeOrigin = new URL(oauthCallback("production")).origin;
+      let safeReturnPath = "/";
     try {
       const config = (options.config || configuration)();
       if (!config) {
@@ -175,9 +177,11 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         const pending = session.pending;
         if (!pending || pending.expires <= Date.now() || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) throw new OAuthError(400, "INVALID_STATE");
         validatedCallback = true;
+         const returnPath = oauthReturnPath(profile, pending.project, process.env);
+         safeReturnPath = returnPath;
         delete session.pending;
         await locked.save(session);
-         if (callback.error) return res.redirect(303, `${origin}/?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+          if (callback.error) return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
          const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: callbackUrl, code_verifier: pending.verifier });
         const identity = await protocol.identity(tokens.access_token, pending.project, "ouvro-web");
         // Avoid mixing different ARCHIDOC accounts within one browser session.
@@ -198,12 +202,12 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         session.credential = random();
         await locked.save(session);
         res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
-         return res.redirect(303, `${origin}/?archidocAuth=connected`);
+          return res.redirect(303, `${origin}${returnPath}?archidocAuth=connected`);
       });
     } catch (error) {
       // Once binding is proven, never leave code/state in the displayed URL,
       // including token, introspection, and persistence failures.
-       if (validatedCallback) return res.redirect(303, `${safeOrigin}/?archidocAuth=failed`);
+        if (validatedCallback) return res.redirect(303, `${safeOrigin}${safeReturnPath}?archidocAuth=failed`);
       const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
       if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
       if (safe.code === "invalid_token") res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
