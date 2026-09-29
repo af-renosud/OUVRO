@@ -1,0 +1,173 @@
+Findings
+The requested structured room integration is not implemented. ARCHIDOC currently stores a réserve/défaut’s localisation as free text, even when its own UI suggests a project room.
+
+There is no confirmed OUVRO room-list endpoint, and POST /api/ouvro/snags does not accept or persist a separate room ID.
+
+This investigation was read-only. No code changes, publishing, test snags, or production updates were performed.
+
+1. Room list endpoint
+Current source
+I found no dedicated OUVRO endpoint for listing a project’s rooms.
+
+These existing endpoints are not suitable replacements:
+
+Endpoint	What it returns
+GET /api/ouvro/projects	Project summaries; no rooms
+GET /api/ouvro/projects/:projectId	Project details and DQE items; no rooms
+Their response mappings explicitly omit roomRefs. The handlers also do not attach the OUVRO Bearer middleware, so they should not be used as the authorization pattern for a new endpoint.
+
+Evidence: server.ts:5854–5937.
+
+Existing room representation
+Rooms are currently stored on the project:
+
+roomRefs: JSON array of strings, default [].
+roomTypes: separate reference-to-type map.
+Room references are parsed into floor, roomNumber, roomName, and fullRef, all strings.
+A reference resembles RDC.01.Entrée. The parser can return null for an invalid reference, and a parsed name can be empty.
+There is no separate stable room ID in this representation.
+Evidence: shared/schema.ts:462–469; shared/roomRefUtils.ts:1–55.
+
+These are storage/parser details, not a published room-response contract. No room API pagination, building hierarchy, archive flags, or nullability contract exists to implement against. Floor grouping exists in the room utilities.
+
+Deployed check
+A read-only request to:
+
+GET https://archiouvro.com/api/ouvro/projects/__nonexistent__/rooms
+returned 404 HTML, containing Cannot GET ..., not a room-list JSON response.
+
+The existing project-detail route returned:
+
+GET /api/ouvro/projects/__nonexistent__
+404 application/json
+{"error":"Project not found"}
+This confirms the deployed project route responds, but does not establish any deployed room-list capability. There is no actual room-list JSON example to provide without inventing one.
+
+2. Room assignment on réserves / défauts
+Accepted field today
+POST /api/ouvro/snags
+Authorization: Bearer <server-side credential>
+Content-Type: application/json
+The accepted localisation field is:
+
+location?: string
+It is not a room relationship. No single room ID, multiple IDs, or nested room object is accepted as structured room data.
+
+Importantly, the request schema strips unknown fields. Sending roomId, roomRef, or room can therefore appear successful while silently discarding that value.
+
+Evidence: server/routes/ouvroSnags.ts:35–49,155–167.
+
+Valid illustrative requests
+These examples use supported fields only. They were not submitted.
+
+Réserve:
+
+{
+  "localId": "example-reserve-001",
+  "projectId": "<existing-project-id>",
+  "projectName": "Example project",
+  "type": "reserve",
+  "title": "Finish requires correction",
+  "location": "RDC.01.Entrée — beside the door",
+  "media": [],
+  "capturedAt": "2026-09-29T10:00:00Z",
+  "capturedBy": "<ouvro-user-reference>"
+}
+Défaut:
+
+{
+  "localId": "example-defaut-001",
+  "projectId": "<existing-project-id>",
+  "projectName": "Example project",
+  "type": "defaut",
+  "title": "Damaged finish",
+  "location": "R+1.02.Bureau — north wall",
+  "media": [],
+  "capturedAt": "2026-09-29T10:00:00Z",
+  "capturedBy": "<ouvro-user-reference>"
+}
+A room reference and additional location detail can coexist inside this one string, but cannot be independently stored or retrieved as structured fields.
+
+Persistence and visibility
+The handler persists location to pv_reception_items.location. ARCHIDOC displays that value, and its localisation editor uses room references as suggestions for the same free-text input.
+
+Evidence:
+
+Persistence: server/routes/ouvroSnags.ts:202–224.
+Storage: shared/schema.ts:5784–5798.
+UI: components/PvReceptionView.tsx:3618–3633,3993–3998.
+Thus, text persistence and UI display are confirmed in source; a structured room relationship is not implemented.
+
+Readback
+The ordinary ARCHIDOC endpoint is:
+
+GET /api/pv-reception/{projectId}/items
+It returns the project’s item array, including id and location. Match the item’s ID to the POST response’s archidocSnagId, which is returned as a string.
+
+This endpoint requires ARCHIDOC session authentication and project-access middleware, not merely the OUVRO Bearer key.
+
+Evidence: server.ts:53484–53496; server/routes/ouvroSnags.ts:226–249.
+
+A deployed unauthenticated GET returned:
+
+{"error":"Unauthorized","redirect":"/login"}
+with HTTP 401.
+
+No OUVRO-specific snag GET/readback route was found. A deployed GET to /api/ouvro/snags/__nonexistent__ returned 404 HTML. No authenticated production item contents were retrieved.
+
+3. Authorization and validation
+Current behavior
+OUVRO_API_KEY is one global shared credential, not project-scoped.
+It authenticates the integration, not the individual field user.
+capturedBy is supplied by the caller and stored as createdBy; it is not independently authenticated.
+The snag handler checks that projectId exists, but does not enforce the field user’s project membership.
+That existence check does not filter out soft-deleted projects.
+Room membership cannot be validated because there is no accepted room field.
+Evidence: server/middleware/requireOuvroApiKey.ts:5–26; server/routes/ouvroSnags.ts:169–181,219.
+
+Expected responses from source
+Situation	Current behavior
+Missing/wrong Bearer credential	401, {"error":"Unauthorized"}
+Server API key unconfigured	503, {"error":"Ouvro API not configured"}
+Unknown project	400, error PROJECT_NOT_FOUND
+Invalid request body	400, error VALIDATION_FAILED
+Snag feature disabled	503, error FEATURE_DISABLED
+Existing but unauthorized project	No project-specific rejection implemented on this route
+Unknown/cross-project room in an extra room field	Field stripped; no room-specific rejection
+These POST behaviors are source-confirmed, not live-tested, to avoid production mutations.
+
+OUVRO’s trusted backend should authenticate its user and verify project access before forwarding requests. The shared key must remain server-side. Stronger ARCHIDOC-side enforcement requires a coordinated caller/project authorization contract.
+
+Offline handling
+Keep the same localId when retrying an upload. The backend deduplicates by project, mobile source, and local ID:
+
+First creation: 201.
+Duplicate retry: 200, with duplicate: true.
+A duplicate retry does not update the original location.
+
+There is currently no room-cache version, deletion reconciliation, inaccessible-room response, or stable identity across room renaming. Those semantics need defining before enabling structured offline room assignment.
+
+4. Exact OUVRO configuration
+Do not configure either setting as a working structured room integration yet:
+
+ARCHIDOC_ROOMS_PATH_TEMPLATE: no supported path confirmed
+ARCHIDOC_SNAG_ROOM_FIELD: no structured room field implemented
+Setting ARCHIDOC_SNAG_ROOM_FIELD=location would be misleading if OUVRO sends an ID or object. A text-only adapter could instead explicitly send the selected room’s reference as location, optionally combined with free text—but this would not provide a room relationship or solve room retrieval.
+
+5. Smallest required change
+Two different scopes are possible:
+
+Match ARCHIDOC’s current text-only behavior: add a properly authorized room-list endpoint and an OUVRO adapter that writes the selected reference into location.
+Provide the structured relationship requested: additionally define room identity, add a separate persisted room-reference field, validate project membership, retain free-text location, and expose authorized readback. Define rename/deletion and offline-conflict behavior.
+Neither change has been implemented during this investigation.
+
+Handoff to OUVRO agent
+Confirmed in source: POST /api/ouvro/snags accepts type: "reserve" | "defaut" and optional location: string. Location text is persisted and displayed in ARCHIDOC. Unknown room fields are silently discarded.
+
+Deployed checks: the proposed room-list path returns 404; ARCHIDOC item readback requires session authentication and returns 401 without it. No production POST was attempted.
+
+Configuration: leave both room-integration settings unconfigured. Do not invent a room ID or endpoint.
+
+Authorization: use the global Bearer key only from the trusted server; independently verify the user’s project access. capturedBy is not authenticated identity.
+
+Blockers: no OUVRO room-list API, no structured snag-room assignment, no room ownership validation, and no OUVRO Bearer-authenticated snag readback. A coordinated ARCHIDOC/OUVRO change is required.
