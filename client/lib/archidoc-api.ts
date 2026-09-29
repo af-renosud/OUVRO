@@ -257,16 +257,17 @@ export class ProjectRoomsApiError extends Error {
 
 export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[]> {
   const { getApiUrl } = await import("./query-client");
+  const { nativeRoomHeaders, safeFetch } = await import("./archidoc-auth");
   const url = new URL("/api/project-rooms", getApiUrl());
   url.searchParams.set("projectId", projectId);
-  const response = await fetch(url.toString(), { method: "GET", credentials: "include" });
+  const response = await safeFetch(url.toString(), { method: "GET", credentials: "include", headers: await nativeRoomHeaders(projectId) });
   const body = (await response.json().catch(() => ({}))) as
     { error?: string; code?: string };
   if (!response.ok) {
     throw new ProjectRoomsApiError(
       ("error" in body && body.error) || `Impossible de charger les pièces (${response.status})`,
       response.status,
-      body.code,
+      body.error || body.code,
     );
   }
   return parseProjectRooms(body, projectId);

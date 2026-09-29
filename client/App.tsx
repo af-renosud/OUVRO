@@ -12,6 +12,7 @@ import { queryClient } from "@/lib/query-client";
 import RootStackNavigator from "@/navigation/RootStackNavigator";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ColdStartOverlay } from "@/components/ColdStartOverlay";
+import { ArchidocAuthOutcome } from "@/components/ArchidocAuthOutcome";
 import { OfflineSyncProvider } from "@/hooks/useOfflineSync";
 import { OfflineTasksProvider } from "@/hooks/useOfflineTasks";
 import { OfflineAnnotationsProvider } from "@/hooks/useOfflineAnnotations";
@@ -64,6 +65,7 @@ export default function App() {
                 </NavigationContainer>
                 <StatusBar style="auto" />
                 <ColdStartOverlay ready={navReady} />
+                <ArchidocAuthOutcome />
               </KeyboardProvider>
             </GestureHandlerRootView>
           </SafeAreaProvider>

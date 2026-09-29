@@ -1,0 +1,420 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import { createServer } from "node:http";
+import { randomBytes, createHash } from "node:crypto";
+import { createOAuthRouter } from "../router";
+import { configuration, ORIGIN, CALLBACK, AUDIENCE, SCOPE, type Transport, type Config } from "../protocol";
+import { seal, unseal, type Session, type SessionStore } from "../store";
+
+class MemoryStore implements SessionStore {
+  rows = new Map<string, Session>();
+  queues = new Map<string, Promise<void>>();
+  calls = 0;
+  async lock<T>(id: string, fn: Parameters<SessionStore["lock"]>[1]): Promise<T> {
+    this.calls++;
+    const previous = this.queues.get(id) || Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>(r => { release = r; });
+    this.queues.set(id, previous.then(() => next));
+    await previous;
+    try {
+      return await fn({
+        load: async () => structuredClone(this.rows.get(id)),
+        save: async value => { this.rows.set(id, structuredClone(value)); },
+        remove: async () => { this.rows.delete(id); },
+        rotate: async (newId, value) => { this.rows.delete(id); this.rows.set(newId, structuredClone(value)); },
+      }) as T;
+    } finally { release(); }
+  }
+}
+const config: Config = { secret: "fixture-secret", key: randomBytes(32), databaseUrl: "unused", integrationKey: "fixture-integration" };
+const tokens = { access_token: "access", refresh_token: "refresh", token_type: "Bearer", expires_in: 600, scope: SCOPE };
+const identity = (client = "ouvro-web", project = "p") => ({ active: true, sub: "user", client_id: client, aud: AUDIENCE, scope: SCOPE, exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), project_ids: [project] });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+async function fixture(transport: Transport, enabled = true) {
+  const store = new MemoryStore();
+  const app = express();
+  app.use(express.json({ limit: "4kb", verify: (req, _res, buf) => { (req as any).rawBody = buf; } }));
+  app.use("/api", createOAuthRouter({ config: () => enabled ? config : undefined, store, transport }));
+  const server = createServer(app);
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
+  const request = (path: string, init?: RequestInit) => fetch(base + path, { ...init, redirect: "manual" });
+  const close = () => new Promise<void>(r => server.close(() => r()));
+  const seed = () => {
+    const id = randomBytes(32).toString("base64url");
+    const session: Session = { credential: randomBytes(32).toString("base64url"), csrf: "fixture-csrf", expires: Date.now() + 600000, grants: {
+      p: { access: "access", refresh: "refresh", subject: "user", expires: Date.now() + 600000 },
+    } };
+    store.rows.set(id, session);
+    return { id, session, headers: { Cookie: `__Host-ouvro=${id}.${session.credential}`, Origin: ORIGIN, "X-CSRF-Token": session.csrf, "Content-Type": "application/json" } };
+  };
+  return { store, request, close, seed };
+}
+test("explicit configuration gate, distinct secrets, 32-byte encryption key", () => {
+  assert.equal(configuration({}), undefined);
+  const env = { ARCHIDOC_OAUTH_ENABLED: "true", ARCHIDOC_OAUTH_CLIENT_SECRET: "dedicated", ARCHIDOC_OAUTH_ENCRYPTION_KEY: config.key.toString("base64"), OUVRO_API_KEY: "integration", DATABASE_URL: "postgres://unused" };
+  assert.ok(configuration(env));
+  assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_ENABLED: "TRUE" }), undefined);
+  assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_CLIENT_SECRET: "integration" }), undefined);
+  assert.equal(configuration({ ...env, ARCHIDOC_OAUTH_ENCRYPTION_KEY: "bad" }), undefined);
+});
+test("encrypted payload rejects row swaps and tampering, never contains credentials", () => {
+  const value: Session = { credential: "test", csrf: "secret", expires: Date.now(), grants: { p: { access: "private-access", refresh: "private-refresh", subject: "u", expires: 1 } } };
+  const encrypted = seal(value, "id", config.key);
+  assert.ok(!encrypted.includes("private"));
+  assert.deepEqual(unseal(encrypted, "id", config.key), value);
+  assert.throws(() => unseal(encrypted, "other", config.key));
+  const tampered = Buffer.from(encrypted, "base64"); tampered[15] ^= 1;
+  assert.throws(() => unseal(tampered.toString("base64"), "id", config.key));
+});
+test("disabled status does not initialize persistence or call issuer", async () => {
+  const f = await fixture(async () => { throw new Error("must not call"); }, false);
+  try {
+    assert.deepEqual(await (await f.request("/auth/archidoc/status?projectId=p")).json(), { enabled: false, connected: false });
+    for (const [path, method] of [["/auth/archidoc/start", "POST"], ["/auth/archidoc/callback", "GET"], ["/auth/archidoc/logout", "POST"], ["/project-rooms?projectId=p", "GET"]]) {
+      const result = await f.request(path, { method });
+      assert.equal(result.status, 503);
+      assert.equal(result.headers.get("cache-control"), "no-store");
+    }
+    assert.equal(f.store.calls, 0);
+  } finally { await f.close(); }
+});
+test("browser bootstrap and CSRF/origin/body protections", async () => {
+  const f = await fixture(async () => { throw new Error("no issuer call"); });
+  try {
+    const status = await f.request("/auth/archidoc/status?projectId=p");
+    const cookie = status.headers.get("set-cookie")!;
+    assert.match(cookie, /HttpOnly/); assert.match(cookie, /Secure/); assert.match(cookie, /SameSite=Lax/);
+    const data = await status.json(); assert.equal(data.connected, false); assert.ok(data.csrfToken);
+    const { headers } = f.seed();
+    for (const changes of [{ Origin: "https://evil.example" }, { "X-CSRF-Token": "wrong" }]) {
+      assert.equal((await f.request("/auth/archidoc/start", { method: "POST", headers: { ...headers, ...changes }, body: '{"projectId":"p"}' })).status, 403);
+    }
+    for (const body of ['{"projectId":"p","projectId":"q"}', '{"projectId":"p","returnUrl":"https://evil.example"}', '{"projectId":["p"]}']) {
+      assert.equal((await f.request("/auth/archidoc/start", { method: "POST", headers, body })).status, 400);
+    }
+  } finally { await f.close(); }
+});
+test("PKCE callback one-time browser binding, exact redirect, regenerated session", async () => {
+  let exchanges = 0;
+  let verifier = "";
+  const f = await fixture(async (url, init) => {
+    assert.equal(init.redirect, "error");
+    assert.ok((init.headers as any).Authorization.startsWith("Basic "));
+    const form = new URLSearchParams(init.body as string);
+    if (url.endsWith("/token")) {
+      exchanges++; verifier = form.get("code_verifier")!;
+      assert.equal(form.get("redirect_uri"), CALLBACK);
+      assert.equal(form.get("code"), "the-code");
+      return json(tokens);
+    }
+    if (url.endsWith("/introspect")) return json(identity());
+    return new Response(null, { status: 200 });
+  });
+  try {
+    const { id, headers } = f.seed();
+    const started = await (await f.request("/auth/archidoc/start", { method: "POST", headers, body: '{"projectId":"p"}' })).json();
+    const auth = new URL(started.authorizationUrl);
+    assert.equal(auth.origin, "https://archiouvro.com"); assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
+    const path = `/auth/archidoc/callback?state=${auth.searchParams.get("state")}&code=the-code`;
+    assert.equal((await f.request(path)).status, 401);
+    const other = f.seed();
+    assert.equal((await f.request(path, { headers: other.headers })).status, 400);
+    const callback = await f.request(path, { headers });
+    assert.equal(callback.status, 303); assert.equal(callback.headers.get("location"), ORIGIN + "/?archidocAuth=connected");
+    assert.equal(createHash("sha256").update(verifier).digest("base64url"), auth.searchParams.get("code_challenge"));
+    assert.ok(f.store.rows.has(id));
+    assert.notEqual(callback.headers.get("set-cookie")?.split(";")[0], headers.Cookie);
+    assert.equal((await f.request(path, { headers })).status, 401);
+    assert.equal(exchanges, 1);
+  } finally { await f.close(); }
+});
+test("denial consumes state, expired/replayed/duplicate callbacks never exchange", async () => {
+  let calls = 0;
+  const f = await fixture(async () => { calls++; throw new Error("unexpected"); });
+  try {
+    const { id, headers, session } = f.seed();
+    session.pending = { state: "a".repeat(43), verifier: "b".repeat(43), expires: Date.now() + 60000, project: "p" };
+    const url = `/auth/archidoc/callback?state=${session.pending.state}&error=access_denied`;
+    assert.equal((await f.request(url + "&error=access_denied", { headers })).status, 400);
+    assert.equal((await f.request(url, { headers })).status, 303);
+    assert.equal((await f.request(url, { headers })).status, 400);
+    f.store.rows.get(id)!.pending = { ...session.pending, expires: 1 };
+    assert.equal((await f.request(url, { headers })).status, 400);
+    assert.equal(calls, 0);
+  } finally { await f.close(); }
+});
+test("native authenticated identity and rooms enforce exact introspection each request", async () => {
+  let introspections = 0, reads = 0;
+  const f = await fixture(async (url, init) => {
+    if (url.endsWith("/introspect")) { introspections++; return json(identity("ouvro-expo-go")); }
+    reads++;
+    assert.equal(url, "https://archiouvro.com/api/ouvro/projects/p/rooms");
+    assert.deepEqual(init.headers, { Authorization: "Bearer native-access", "X-OUVRO-API-Key": config.integrationKey });
+    return json({ projectId: "p", rooms: [{ reference: "R.01", name: "Room", floor: "R", roomNumber: "01" }] });
+  });
+  try {
+    const headers = { Authorization: "Bearer native-access", Cookie: "connect.sid=untrusted" };
+    const status = await (await f.request("/auth/archidoc/status?projectId=p", { headers })).json();
+    assert.equal(status.subject, "user"); assert.equal(status.csrfToken, undefined);
+    for (let i = 0; i < 2; i++) assert.equal((await f.request("/project-rooms?projectId=p", { headers })).status, 200);
+    assert.equal(introspections, 3); assert.equal(reads, 2); assert.equal(f.store.calls, 0);
+    assert.equal((await f.request("/auth/archidoc/logout", { method: "POST", headers })).status, 400);
+  } finally { await f.close(); }
+});
+test("native rejection matrix never reaches rooms or cookie fallback", async () => {
+  for (const patch of [{ active: false }, { client_id: "ouvro-web" }, { aud: "wrong" }, { sub: "" }, { project_ids: ["p", "q"] }, { project_ids: ["q"] }, { scope: "other" }, { exp: 1 }, { exp: "99999999999" }, { iat: "invalid" }]) {
+    let calls = 0;
+    const f = await fixture(async url => { calls++; assert.ok(url.endsWith("/introspect")); return json({ ...identity("ouvro-expo-go"), ...patch }); });
+    try {
+      const web = f.seed();
+      const response = await f.request("/project-rooms?projectId=p", { headers: { ...web.headers, Authorization: "Bearer native-access" } });
+      assert.ok([401, 403].includes(response.status));
+      assert.equal(calls, 1);
+    } finally { await f.close(); }
+  }
+});
+test("refresh is serialized and replacement durable before use; logout cannot resurrect", async () => {
+  let refreshes = 0, releases!: () => void, started!: () => void;
+  const blocked = new Promise<void>(r => { releases = r; });
+  const start = new Promise<void>(r => { started = r; });
+  const f = await fixture(async url => {
+    if (url.endsWith("/token")) { refreshes++; started(); await blocked; return json(tokens); }
+    if (url.endsWith("/introspect")) return json(identity());
+    if (url.endsWith("/revoke")) return new Response(null, { status: 200 });
+    return json({ projectId: "p", rooms: [] });
+  });
+  try {
+    const { id, headers, session } = f.seed(); session.grants.p.expires = 1;
+    const first = f.request("/project-rooms?projectId=p", { headers });
+    await start;
+    assert.equal(f.store.rows.get(id)!.grants.p, undefined, "durable tombstone before outbound refresh");
+    const second = f.request("/project-rooms?projectId=p", { headers });
+    const logout = f.request("/auth/archidoc/logout", { method: "POST", headers, body: "{}" });
+    releases();
+    assert.equal((await first).status, 200);
+    assert.ok([200, 401].includes((await second).status));
+    assert.equal((await logout).status, 200);
+    assert.equal(refreshes, 1); assert.equal(f.store.rows.has(id), false);
+  } finally { releases(); await f.close(); }
+});
+test("uncertain/invalid_grant refresh never retries old token", async () => {
+  for (const uncertain of [true, false]) {
+    let refreshes = 0;
+    const f = await fixture(async url => {
+      assert.ok(url.endsWith("/token")); refreshes++;
+      if (uncertain) throw new Error("timeout sensitive credentials");
+      return json({ error: "invalid_grant" }, 400);
+    });
+    try {
+      const { id, headers, session } = f.seed(); session.grants.p.expires = 1;
+      const first = await f.request("/project-rooms?projectId=p", { headers });
+      assert.equal(first.status, uncertain ? 503 : 400);
+      assert.ok(!(await first.text()).includes("sensitive"));
+      assert.equal(f.store.rows.get(id)!.grants.p, undefined);
+      assert.equal((await f.request("/project-rooms?projectId=p", { headers })).status, 401);
+      assert.equal(refreshes, 1);
+    } finally { await f.close(); }
+  }
+});
+test("logout revokes only current browser's projects; local clearing survives failed revoke", async () => {
+  const revoked: string[] = [];
+  const f = await fixture(async (_url, init) => {
+    revoked.push(new URLSearchParams(init.body as string).get("token")!);
+    throw new Error("offline");
+  });
+  try {
+    const a = f.seed(), b = f.seed();
+    a.session.grants.q = { ...a.session.grants.p, refresh: "refresh-q" };
+    const response = await f.request("/auth/archidoc/logout", { method: "POST", headers: a.headers, body: "{}" });
+    assert.deepEqual(await response.json(), { revocationConfirmed: false });
+    assert.deepEqual(revoked, ["refresh", "refresh-q"]);
+    assert.equal(f.store.rows.has(a.id), false); assert.equal(f.store.rows.has(b.id), true);
+  } finally { await f.close(); }
+});
+test("room permission/config failures preserved without body leakage or refresh loops", async () => {
+  for (const [status, error] of [[403, "PROJECT_FORBIDDEN"], [404, "PROJECT_NOT_FOUND"], [500, "ROOMS_READ_FAILED"], [401, "INVALID_INTEGRATION_CREDENTIAL"], [429, "rate_limited"]] as const) {
+    let calls = 0;
+    const f = await fixture(async url => {
+      calls++;
+      if (url.endsWith("/introspect")) return json(identity("ouvro-expo-go"));
+      return json({ error, message: "secret upstream detail" }, status);
+    });
+    try {
+      const result = await f.request("/project-rooms?projectId=p", { headers: { Authorization: "Bearer access" } });
+      assert.equal(result.status, status); assert.deepEqual(await result.json(), { error }); assert.equal(calls, 2);
+    } finally { await f.close(); }
+  }
+});
+test("callback racing logout cannot resurrect newly issued credentials", async () => {
+  let release!: () => void, started!: () => void;
+  const blocked = new Promise<void>(r => { release = r; });
+  const start = new Promise<void>(r => { started = r; });
+  const revoked: string[] = [];
+  const f = await fixture(async (url, init) => {
+    if (url.endsWith("/token")) { started(); await blocked; return json(tokens); }
+    if (url.endsWith("/introspect")) return json(identity());
+    revoked.push(new URLSearchParams(init.body as string).get("token")!);
+    return new Response(null, { status: 200 });
+  });
+  try {
+    const { headers, session, id } = f.seed();
+    session.grants = {};
+    session.pending = { state: "a".repeat(43), verifier: "b".repeat(43), project: "p", expires: Date.now() + 60000 };
+    const callback = f.request(`/auth/archidoc/callback?state=${session.pending.state}&code=code`, { headers });
+    await start;
+    const logout = f.request("/auth/archidoc/logout", { method: "POST", headers, body: "{}" });
+    release();
+    const completed = await callback;
+    assert.equal(completed.status, 303);
+    assert.equal((await logout).status, 200);
+    assert.equal(f.store.rows.has(id), false);
+    const staleCookie = completed.headers.get("set-cookie")!.split(";")[0];
+    assert.equal((await f.request("/project-rooms?projectId=p", { headers: { Cookie: staleCookie } })).status, 401);
+    assert.deepEqual(revoked, ["refresh"]);
+  } finally { release(); await f.close(); }
+});
+test("one invalid-token retry, no refresh loops or changing refresh identity", async () => {
+  for (const wrongIdentity of [false, true]) {
+    let refreshes = 0, introspections = 0, rooms = 0;
+    const f = await fixture(async url => {
+      if (url.endsWith("/token")) { refreshes++; return json(tokens); }
+      if (url.endsWith("/introspect")) {
+        introspections++;
+        return json({ ...identity(), ...(wrongIdentity && refreshes ? { sub: "other" } : {}) });
+      }
+      rooms++;
+      return json({ error: "invalid_token" }, 401);
+    });
+    try {
+      const { headers, id } = f.seed();
+      assert.equal((await f.request("/project-rooms?projectId=p", { headers })).status, 401);
+      assert.equal(refreshes, 1); assert.equal(rooms, wrongIdentity ? 1 : 2);
+      assert.equal(f.store.rows.get(id)!.grants.p, undefined);
+      assert.ok(introspections >= 2);
+    } finally { await f.close(); }
+  }
+});
+test("replacement persistence failure prevents using newly rotated access token", async () => {
+  let roomCalls = 0, refreshes = 0;
+  const f = await fixture(async url => {
+    if (url.endsWith("/token")) { refreshes++; return json(tokens); }
+    if (url.endsWith("/introspect")) return json(identity());
+    roomCalls++; throw new Error("must not use unpersisted token");
+  });
+  try {
+    const { headers, session, id } = f.seed(); session.grants.p.expires = 1;
+    const original = f.store.lock.bind(f.store);
+    f.store.lock = (key, fn) => original(key, locked => fn({
+      ...locked,
+      save: async value => {
+        if (value.grants.p) throw new Error("database failed");
+        await locked.save(value);
+      },
+    }));
+    assert.equal((await f.request("/project-rooms?projectId=p", { headers })).status, 503);
+    assert.equal(f.store.rows.get(id)!.grants.p, undefined);
+    assert.equal(refreshes, 1); assert.equal(roomCalls, 0);
+  } finally { await f.close(); }
+});
+test("malformed/duplicate queries, malformed bearer and forged cookie fail closed", async () => {
+  let calls = 0;
+  const f = await fixture(async () => { calls++; throw new Error("unexpected"); });
+  try {
+    for (const path of ["/project-rooms?projectId=p&projectId=q", "/project-rooms?projectId=p&token=private", "/project-rooms", "/project-rooms?projectId=%00"]) {
+      assert.equal((await f.request(path, { headers: { Authorization: "Bearer access" } })).status, 400);
+    }
+    assert.equal((await f.request("/project-rooms?projectId=p", { headers: { Authorization: "Basic invalid" } })).status, 401);
+    assert.equal((await f.request("/project-rooms?projectId=p", { headers: { Cookie: "__Host-ouvro=forged" } })).status, 400);
+    assert.equal(calls, 0);
+  } finally { await f.close(); }
+});
+test("session-only status bootstraps CSRF and enables logout without project or valid grant", async () => {
+  let upstreamCalls = 0;
+  const f = await fixture(async url => {
+    upstreamCalls++;
+    assert.ok(url.endsWith("/revoke"), "bootstrap must not introspect or refresh");
+    return new Response(null, { status: 200 });
+  });
+  try {
+    const fresh = await f.request("/auth/archidoc/status");
+    assert.equal(fresh.status, 200);
+    assert.ok(fresh.headers.get("set-cookie"));
+    const freshBody = await fresh.json();
+    assert.equal(freshBody.enabled, true);
+    assert.equal(freshBody.connected, false);
+    assert.equal(freshBody.projectId, undefined);
+    assert.ok(freshBody.csrfToken);
+    const { id, session, headers } = f.seed();
+    session.grants.p.expires = 1;
+    const status = await f.request("/auth/archidoc/status", { headers });
+    assert.deepEqual(await status.json(), { enabled: true, connected: false, csrfToken: session.csrf });
+    assert.equal(upstreamCalls, 0);
+    assert.equal((await f.request("/auth/archidoc/status", { headers: { Authorization: "Bearer native" } })).status, 400);
+    const logout = await f.request("/auth/archidoc/logout", { method: "POST", headers, body: "{}" });
+    assert.deepEqual(await logout.json(), { revocationConfirmed: true });
+    assert.equal(f.store.rows.has(id), false);
+    assert.equal(upstreamCalls, 1);
+  } finally { await f.close(); }
+});
+test("web service-credential rejection retains grant and never triggers reactive refresh", async () => {
+  for (const [status, code] of [[401, "INVALID_INTEGRATION_CREDENTIAL"], [503, "INTEGRATION_NOT_CONFIGURED"]] as const) {
+    let refreshes = 0;
+    const f = await fixture(async url => {
+      if (url.endsWith("/token")) { refreshes++; return json(tokens); }
+      if (url.endsWith("/introspect")) return json(identity());
+      return json({ error: code }, status);
+    });
+    try {
+      const { id, headers } = f.seed();
+      const before = structuredClone(f.store.rows.get(id)!.grants.p);
+      const response = await f.request("/project-rooms?projectId=p", { headers });
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), { error: code });
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.deepEqual(f.store.rows.get(id)!.grants.p, before);
+      assert.equal(refreshes, 0);
+    } finally { await f.close(); }
+  }
+});
+test("validated callbacks always clean URL with safe outcome, including storage failures", async () => {
+  for (const scenario of ["denied", "authorization-error", "token-error", "introspection-error", "consume-storage-error", "credential-storage-error"] as const) {
+    let tokenCalls = 0;
+    const f = await fixture(async url => {
+      if (url.endsWith("/token")) {
+        tokenCalls++;
+        if (scenario === "token-error") throw new Error("secret-exchange-detail");
+        return json(tokens);
+      }
+      if (url.endsWith("/introspect")) {
+        if (scenario === "introspection-error") return json({ active: false });
+        return json(identity());
+      }
+      return new Response(null, { status: 200 });
+    });
+    try {
+      const { headers, session } = f.seed();
+      session.grants = {};
+      session.pending = { state: "a".repeat(43), verifier: "b".repeat(43), project: "p", expires: Date.now() + 60000 };
+      if (scenario.endsWith("storage-error")) {
+        const original = f.store.lock.bind(f.store);
+        f.store.lock = (key, fn) => original(key, locked => fn({
+          ...locked,
+          save: async value => {
+            if (scenario === "consume-storage-error" || value.grants.p) throw new Error("secret-storage-detail");
+            await locked.save(value);
+          },
+        }));
+      }
+      const resultParam = scenario === "denied" ? "error=access_denied" : scenario === "authorization-error" ? "error=temporarily_unavailable" : "code=private-code";
+      const response = await f.request(`/auth/archidoc/callback?state=${session.pending.state}&${resultParam}`, { headers });
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("location"), `${ORIGIN}/?archidocAuth=${scenario === "denied" ? "denied" : "failed"}`);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.doesNotMatch(await response.text(), /private-code|secret-|state=/);
+      if (scenario === "consume-storage-error") assert.equal(tokenCalls, 0);
+    } finally { await f.close(); }
+  }
+});

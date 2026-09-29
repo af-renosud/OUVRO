@@ -40,7 +40,7 @@ function setupCors(app: express.Application) {
         "Access-Control-Allow-Methods",
         "GET, POST, PUT, DELETE, OPTIONS",
       );
-      res.header("Access-Control-Allow-Headers", "Content-Type");
+      res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token");
       res.header("Access-Control-Allow-Credentials", "true");
     }
 
@@ -53,6 +53,10 @@ function setupCors(app: express.Application) {
 }
 
 function setupBodyParsing(app: express.Application) {
+  app.use("/api/auth/archidoc", express.json({
+    limit: "4kb",
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
   app.use(
     express.json({
       limit: "100mb",
@@ -69,11 +73,12 @@ function setupRequestLogging(app: express.Application) {
   app.use((req, res, next) => {
     const start = Date.now();
     const path = req.path;
+    const sensitive = path.startsWith("/api/auth/archidoc") || path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
     const originalResJson = res.json;
     res.json = function (bodyJson, ...args) {
-      capturedJsonResponse = bodyJson;
+      if (!sensitive) capturedJsonResponse = bodyJson;
       return originalResJson.apply(res, [bodyJson, ...args]);
     };
 
@@ -82,7 +87,7 @@ function setupRequestLogging(app: express.Application) {
 
       const duration = Date.now() - start;
 
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
+      let logLine = `${req.method} ${sensitive ? "[delegated-auth]" : path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
@@ -261,6 +266,13 @@ function configureExpoAndLanding(app: express.Application) {
 
 function setupErrorHandler(app: express.Application) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
+      // Parser errors can contain raw body excerpts. Never log or echo them.
+      const status = (err as { status?: number }).status === 413 ? 413 : 400;
+      res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
+      if (!res.headersSent) res.status(status).json({ error: "invalid_request" });
+      return;
+    }
     const error = err as {
       status?: number;
       statusCode?: number;

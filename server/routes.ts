@@ -11,13 +11,15 @@ import { uploadsRouter } from "./routes/uploads";
 import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
-import { projectRoomsRouter } from "./routes/project-rooms";
+import { oauthRouter } from "./oauth/router";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString(), uptime: process.uptime() });
   });
 
+  // Must precede legacy integration middleware; disabled auth never needs its config.
+  app.use("/api", oauthRouter);
   app.use("/api", aiRouter);
   app.use("/api", archidocRouter);
   app.use("/api", syncRouter);
@@ -29,7 +31,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", voiceRouter);
   app.use("/api", notesRouter);
   app.use("/api", projectFilesRouter);
-  app.use("/api", projectRoomsRouter);
 
   const httpServer = createServer(app);
   return httpServer;

@@ -1,4 +1,6 @@
 import React, { useMemo, useState, useEffect, useCallback } from "react";
+import { ArchidocConnection } from "@/components/ArchidocConnection";
+import { onRoomAccessLoss } from "@/lib/archidoc-auth";
 import {
   View,
   StyleSheet,
@@ -86,6 +88,7 @@ export default function SnagDetailsScreen() {
 
   const {
     data: roomsResult,
+    dataUpdatedAt: roomsUpdatedAt,
     isLoading: roomsLoading,
     isError: roomsError,
     error: roomsFailure,
@@ -97,9 +100,15 @@ export default function SnagDetailsScreen() {
     gcTime: 0,
     retry: false,
   });
-  const rooms = roomsResult?.rooms ?? [];
+  const [roomsAccessLost, setRoomsAccessLost] = useState(false);
+  useEffect(() => {
+    if (roomsResult && !roomsError) setRoomsAccessLost(false);
+  }, [roomsUpdatedAt, roomsResult, roomsError]);
+  const rooms = roomsError || roomsAccessLost ? [] : roomsResult?.rooms ?? [];
   const roomErrorLabel = roomsFailure instanceof ProjectRoomsApiError
-    ? roomsFailure.code === "ROOM_AUTH_UNAVAILABLE" || roomsFailure.status === 401
+    ? roomsFailure.code === "INVALID_INTEGRATION_CREDENTIAL"
+      ? "Configuration ARCHIDOC indisponible — contactez l’administrateur (connexion conservée)"
+      : roomsFailure.code === "ROOM_AUTH_UNAVAILABLE" || roomsFailure.status === 401
       ? "Authentification des pièces indisponible"
       : roomsFailure.status === 403
         ? "Accès aux pièces de ce projet refusé"
@@ -120,6 +129,11 @@ export default function SnagDetailsScreen() {
   const [contractorId, setContractorId] = useState<string | undefined>(undefined);
   const [contractorName, setContractorName] = useState("");
   const [roomSelection, setRoomSelection] = useState<RoomSelection | undefined>();
+  useEffect(() => onRoomAccessLoss(p => {
+    if (!p || p === projectId) { setRoomSelection(undefined); setShowRoomPicker(false); setRoomsAccessLost(true); }
+  }), [projectId]);
+  useEffect(() => { if (roomsError) setRoomSelection(undefined); }, [roomsError]);
+  const connectedRooms = useCallback(() => { void refetchRooms(); }, [refetchRooms]);
   const [location, setLocation] = useState("");
   const [showRoomPicker, setShowRoomPicker] = useState(false);
   const [showContractorPicker, setShowContractorPicker] = useState(false);
@@ -400,6 +414,8 @@ export default function SnagDetailsScreen() {
           value={location}
           onChangeText={setLocation}
         />
+        <ArchidocConnection projectId={projectId} onConnected={connectedRooms} />
+        {roomsResult?.fromCache && !roomsError ? <ThemedText>Pièces hors ligne — copie précédemment autorisée, non actualisée.</ThemedText> : null}
         {roomsError ? (
           <Pressable onPress={() => refetchRooms()} style={styles.staleHintRow}>
             <Feather name="alert-circle" size={13} color={theme.textTertiary} />

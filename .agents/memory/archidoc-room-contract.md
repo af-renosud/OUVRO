@@ -9,8 +9,18 @@ Room selection is a text convenience, not a structured room relationship. Preser
 
 **How to apply:** Enforce the upstream 500 UTF-16-code-unit location limit without truncation. Renaming rooms does not rewrite saved text, and duplicate snag retries do not update the original location.
 
-Room reads require both the server Bearer credential and the requesting user's authenticated ARCHIDOC session, or a separately agreed trusted delegation mechanism. Never substitute a shared staff session or blindly forward an OUVRO cookie.
+The agreed 2026-09-29 delegated contract supersedes the earlier session-cookie proposal: room reads use per-user opaque OAuth Bearer tokens plus the backend-only integration key in X-OUVRO-API-Key. Never substitute a shared staff session or blindly forward an OUVRO cookie.
 
 **Why:** The global integration key does not establish individual project access. The maintainer explicitly requires active-user/project checks and user/project-scoped offline snapshots.
 
-**How to apply:** Keep reads disabled until cross-app identity establishment, expiry and logout are coordinated. Clear snapshots on logout or known access loss; do not fall back to cached rooms after authorization rejection. Source implementation is not proof of publication: verify an authorized deployed read before activation.
+**How to apply:** Web uses Authorization Code + PKCE; Expo Go uses device authorization with manual browser return, not claimed HTTPS callbacks. Each grant covers one project. Strict refresh rotation forbids retry after uncertain success; require reauthentication instead. Clear snapshots on logout or known access loss; do not fall back to cached rooms after authorization rejection. Source implementation is not proof of publication: verify an authorized deployed read before activation.
+
+Do not activate external OAuth connections until ARCHIDOC's implementation handoff, and do not publish without separate authorization.
+
+**Why:** The user authorized OUVRO implementation against the agreed interface while ARCHIDOC endpoints and registrations were not live. Fixture-based preparation must not be confused with end-to-end availability.
+
+OAuth cancellation must be durable, not just an in-memory generation check.
+
+**Why:** Rotation can commit upstream before a client crash, and cancellation can occur during a secure-store write. Likewise, offline web logout cannot delete a server-owned HttpOnly cookie.
+
+**How to apply:** Consume persisted refresh credentials before exchange; compensate a cancelled credential write before releasing its serialized storage lock. Persist a nonsecret web logout barrier and destroy any surviving old server session before reconnect can clear it. Never trust a callback outcome query string as proof of authorization.

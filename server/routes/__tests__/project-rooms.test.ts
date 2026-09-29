@@ -55,9 +55,9 @@ describe("GET /api/project-rooms", () => {
       const response = await fetch(
         `http://localhost:${port}/api/project-rooms?projectId=project-a`,
       );
-      const body = (await response.json()) as { code?: string };
+      const body = (await response.json()) as { error?: string };
        assert.equal(response.status, 503);
-       assert.equal(body.code, "ROOM_AUTH_UNAVAILABLE");
+       assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
       assert.equal(receivedPath, "");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -72,9 +72,9 @@ describe("GET /api/project-rooms", () => {
        const response = await fetch(`http://localhost:${port}/api/project-rooms?projectId=project%20a`, {
          headers: { Cookie: "connect.sid=untrusted" },
        });
-       const body = (await response.json()) as { code?: string };
+       const body = (await response.json()) as { error?: string };
        assert.equal(response.status, 503);
-       assert.equal(body.code, "ROOM_AUTH_UNAVAILABLE");
+       assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
        assert.equal(receivedPath, "");
        assert.equal(receivedAuthorization, undefined);
        assert.equal(receivedCookie, undefined);

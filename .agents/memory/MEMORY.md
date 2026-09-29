@@ -1,7 +1,6 @@
 - [ARCHIDOC WAF blocks "assettype"](archidoc-waf-assettype.md) — edge firewall 403s any request containing "assettype"; asset-register field renamed to mediaCategory.
 - [ARCHIDOC Bearer auth enforced everywhere](archidoc-auth-enforcement.md) — since 2026-07-16 all intake endpoints 401 without Bearer OUVRO_API_KEY; check the header is sent before suspecting key rotation.
 - [Expo Go uploads need FOREGROUND session](expo-upload-foreground-session.md) — legacy createUploadTask/uploadAsync default to BACKGROUND URLSession that gets "Upload cancelled" in Expo Go.
-- [tsc too slow — validate via Metro bundle](tsc-too-slow-validate-via-metro.md) — full/scoped tsc never finishes; curl the client/index.bundle for import+syntax validation instead.
 - [Offline optimistic-write concurrency](offline-optimistic-write-concurrency.md) — offline-* services need per-op opSeq versioning + refresh-token sequencing or they lose latest intent / regress to stale GETs.
 - [Queue items need projectId](queue-items-need-projectid.md) — all offline queue adds must validate projectId pre-persist; task repairs must restore "accepted", not "pending".
 - [Voice agent & notes intake](voice-agent-notes-intake.md) — project-notes ARCHIDOC endpoint not live; waiting_endpoint state must never exhaust retries; offline voice cmds keep their original project.

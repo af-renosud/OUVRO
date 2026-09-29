@@ -21,6 +21,7 @@ import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { useProjectLock } from "@/hooks/useProjectLock";
 import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
 import { AUDIT_PROMPTS, type AuditType } from "@/lib/audit-prompts";
+import { logoutArchidoc } from "@/lib/archidoc-auth";
 
 type SettingsItem = {
   icon: keyof typeof Feather.glyphMap;
@@ -62,11 +63,17 @@ export default function SettingsScreen() {
     }
   }, []);
 
-  const handleLogout = () => {
-    Alert.alert("Log Out", "Are you sure you want to log out?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log Out", style: "destructive", onPress: () => {} },
-    ]);
+  const [logoutMessage, setLogoutMessage] = useState("");
+  const handleLogout = async () => {
+    setLogoutMessage("Déconnexion ARCHIDOC…");
+    try {
+      const confirmed = await logoutArchidoc();
+      setLogoutMessage(confirmed
+        ? "ARCHIDOC déconnecté. Vos captures en attente sont conservées."
+        : "Pièces locales effacées. Révocation serveur non confirmée : vérifiez les connexions dans ARCHIDOC. Captures conservées.");
+    } catch {
+      setLogoutMessage("Stockage sécurisé indisponible : effacement des identifiants non confirmé. Accès local bloqué ; réessayez la déconnexion. Captures conservées.");
+    }
   };
 
   const handleDeleteAccount = () => {
@@ -97,7 +104,7 @@ export default function SettingsScreen() {
         {
           icon: "user",
           label: "Account",
-          value: "architect@example.com",
+          value: "ARCHIDOC — connexion par projet",
           onPress: () => {},
         },
       ],
@@ -147,7 +154,7 @@ export default function SettingsScreen() {
     {
       title: "Account",
       items: [
-        { icon: "log-out", label: "Log Out", onPress: handleLogout },
+        { icon: "log-out", label: "Déconnecter ARCHIDOC", value: logoutMessage || undefined, onPress: handleLogout },
         {
           icon: "trash-2",
           label: "Delete Account",
