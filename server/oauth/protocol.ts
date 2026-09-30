@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
-import { ARCHIDOC_ISSUER, ARCHIDOC_AUDIENCE, ARCHIDOC_PRODUCTION_CALLBACK, oauthOrigin, oauthProfile, validateDiscovery, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
+import { discover, type DiscoveryLogger } from "./discovery";
+import { ARCHIDOC_ISSUER, ARCHIDOC_AUDIENCE, ARCHIDOC_PRODUCTION_CALLBACK, oauthOrigin, oauthProfile, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 export const ISSUER = ARCHIDOC_ISSUER;
 export const AUDIENCE = ARCHIDOC_AUDIENCE;
 export const SCOPE = "ouvro:rooms:read";
@@ -27,19 +28,14 @@ const tokenSchema = z.object({
   expires_in: z.number().int().positive().max(600), scope: z.literal(SCOPE),
 });
 export class Protocol {
-  constructor(private config: Config, private transport: Transport = fetch) {}
+  constructor(private config: Config, private transport: Transport = fetch,
+    private discoveryLogger: DiscoveryLogger = diagnostic => { console.warn("oauth_discovery_failure", diagnostic); }) {}
   get origin() { return oauthOrigin(this.config.profile || "production"); }
   private discovery?: Promise<void>;
   ensureDiscovery(): Promise<void> {
     return this.discovery ??= (async () => {
       try {
-        const res = await this.transport(`${this.origin}/.well-known/oauth-authorization-server`, {
-          method: "GET", redirect: "error", signal: AbortSignal.timeout(12000),
-        });
-        if (!res.ok || Number(res.headers.get("content-length")) > 65536) throw Error();
-        const text = await res.text();
-        if (text.length > 65536) throw Error();
-        validateDiscovery(JSON.parse(text), this.config.profile || "production");
+        await discover(this.origin, this.config.profile || "production", this.transport, this.discoveryLogger);
       } catch { throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID"); }
     })();
   }

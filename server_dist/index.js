@@ -1919,6 +1919,105 @@ function validateDiscovery(metadata, profile) {
   }
 }
 
+// server/oauth/discovery.ts
+var MAX_BYTES = 65536;
+var PATH = "/.well-known/oauth-authorization-server";
+var safeCodes = /* @__PURE__ */ new Set([
+  "ABORT_ERR",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "AbortError",
+  "TimeoutError"
+]);
+var contentTypes = /* @__PURE__ */ new Set(["application/json", "application/problem+json", "text/html", "text/plain", "application/octet-stream"]);
+function safeCode(error) {
+  let current = error;
+  for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
+    const candidate = current;
+    if (typeof candidate.code === "string" && safeCodes.has(candidate.code)) return candidate.code;
+    if (typeof candidate.name === "string" && safeCodes.has(candidate.name)) return candidate.name;
+    current = candidate.cause;
+  }
+  return "unknown";
+}
+function safeUrl(value, pinned) {
+  if (!value) return "[redacted]";
+  try {
+    const url = new URL(value, pinned);
+    return !url.username && !url.password && url.origin + url.pathname === pinned ? pinned : "[redacted]";
+  } catch {
+    return "[redacted]";
+  }
+}
+async function discover(origin, profile, transport, logger) {
+  const url = `${origin}${PATH}`;
+  const started = performance.now();
+  let stage = "network";
+  let response;
+  let code;
+  const signal = AbortSignal.timeout(12e3);
+  try {
+    response = await transport(url, { method: "GET", redirect: "manual", signal });
+    stage = "redirect";
+    if (response.redirected || response.status >= 300 && response.status < 400) throw new Error();
+    stage = "http";
+    if (!response.ok) throw new Error();
+    stage = "body";
+    if (Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error();
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    let bytes = 0;
+    if (reader) {
+      while (true) {
+        let part;
+        try {
+          part = await reader.read();
+        } catch (error) {
+          code = safeCode(error);
+          throw error;
+        }
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > MAX_BYTES) {
+          void reader.cancel().catch(() => {
+          });
+          throw new Error();
+        }
+        text += decoder.decode(part.value, { stream: true });
+      }
+      text += decoder.decode();
+    }
+    if (text.length > MAX_BYTES) throw new Error();
+    stage = "json";
+    const data = JSON.parse(text);
+    stage = "contract";
+    validateDiscovery(data, profile);
+  } catch (error) {
+    if (stage === "network") code = safeCode(error);
+    const rawType = response?.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+    const diagnostic = {
+      stage,
+      elapsedMs: Math.min(12e4, Math.max(0, Math.round(performance.now() - started))),
+      ...response && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? { status: response.status } : {},
+      ...rawType ? { contentType: contentTypes.has(rawType) ? rawType : "[other]" } : {},
+      ...response ? { finalUrl: safeUrl(response.url || url, url) } : {},
+      ...stage === "redirect" ? { redirectTarget: safeUrl(response?.headers.get("location"), url) } : {},
+      ...code ? { errorCode: code } : {}
+    };
+    try {
+      logger(diagnostic);
+    } catch {
+    }
+    throw error;
+  }
+}
+
 // server/oauth/protocol.ts
 var ISSUER = ARCHIDOC_ISSUER;
 var AUDIENCE = ARCHIDOC_AUDIENCE;
@@ -1952,9 +2051,12 @@ var tokenSchema = z.object({
   scope: z.literal(SCOPE)
 });
 var Protocol = class {
-  constructor(config, transport = fetch) {
+  constructor(config, transport = fetch, discoveryLogger = (diagnostic) => {
+    console.warn("oauth_discovery_failure", diagnostic);
+  }) {
     this.config = config;
     this.transport = transport;
+    this.discoveryLogger = discoveryLogger;
   }
   get origin() {
     return oauthOrigin(this.config.profile || "production");
@@ -1963,15 +2065,7 @@ var Protocol = class {
   ensureDiscovery() {
     return this.discovery ??= (async () => {
       try {
-        const res = await this.transport(`${this.origin}/.well-known/oauth-authorization-server`, {
-          method: "GET",
-          redirect: "error",
-          signal: AbortSignal.timeout(12e3)
-        });
-        if (!res.ok || Number(res.headers.get("content-length")) > 65536) throw Error();
-        const text = await res.text();
-        if (text.length > 65536) throw Error();
-        validateDiscovery(JSON.parse(text), this.config.profile || "production");
+        await discover(this.origin, this.config.profile || "production", this.transport, this.discoveryLogger);
       } catch {
         throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID");
       }

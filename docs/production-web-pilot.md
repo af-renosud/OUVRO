@@ -75,6 +75,14 @@ Production web OAuth requires `ARCHIDOC_OAUTH_ENABLED=true`, a dedicated
 from the integration key. Verify production callback registration and pinned
 discovery/issuer/audience against the trusted handoff, not browser-supplied
 values. Never paste values or identifiers into tickets or this document.
+Discovery failures emit one bounded `oauth_discovery_failure` diagnostic per
+protocol instance, with stage (`network`, `http`, `redirect`, `body`, `json` or
+`contract`), elapsed time and, when available, sanitized status/content type,
+URL marker and allowlisted transport code. A stage narrows where validation
+stopped; it does **not** establish the upstream root cause. Redirects are
+rejected without following them; the public failure remains
+`OAUTH_DISCOVERY_INVALID`. Do not add response bodies, raw exception messages
+or credential-bearing URLs to incident notes.
 Retain and protect the encryption key: replacement makes existing sessions
 unreadable. Plan controlled key rotation only with prior session invalidation,
 logout/revocation handling and a re-login window; do not casually rotate it.
