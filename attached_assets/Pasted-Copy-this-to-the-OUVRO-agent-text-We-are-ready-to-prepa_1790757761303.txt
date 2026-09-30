@@ -1,0 +1,65 @@
+Copy this to the OUVRO agent:
+
+```text
+We are ready to prepare a controlled production end-to-end test of OUVRO’s connection to ARCHIDOC.
+
+Context
+- ARCHIDOC has now been published successfully at https://archiouvro.com.
+- Its production startup passed source/executable integrity, database identity, migration-history, and schema checks.
+- OAuth discovery has been verified:
+  https://archiouvro.com/.well-known/oauth-authorization-server
+- Discovery returns:
+  issuer: https://archiouvro.com
+  authorization_endpoint: https://archiouvro.com/oauth/authorize
+  token_endpoint: https://archiouvro.com/oauth/token
+  code_challenge_methods_supported: ["S256"]
+- Development integration tests previously passed, including project/room reads and synthetic Défaut/Réserve captures. Production end-to-end behavior is NOT yet verified.
+- The required ARCHIDOC OAuth database tables already exist. Do not request or rerun ARCHIDOC migrations.
+
+Goal
+Verify the production connection from OUVRO through ARCHIDOC authentication and back, then confirm project/room access and one controlled capture, without enabling the integration broadly.
+
+Phase 1 — Inspect and report before activation
+1. Inspect the existing OUVRO integration and agreed ARCHIDOC contract. Reuse the implementation; do not introduce a parallel authentication flow or guess API routes.
+2. Obtain OUVRO’s actual published production URL from deployment information.
+3. Confirm the production redirect/callback URL, client ID, requested scopes, issuer, and resource/audience settings match the agreed ARCHIDOC configuration.
+4. Confirm required secrets are configured through the approved secrets mechanism. Never print credentials, authorization codes, tokens, cookies, or secrets, and never put them in chat or source code.
+5. Confirm the existing OAuth flow validates state, uses PKCE S256, handles callback errors, and keeps credentials/tokens out of browser-visible URLs and logs.
+6. Report any configuration mismatch and give me the exact non-secret values ARCHIDOC needs to confirm.
+7. Identify how to restrict testing to one designated account and test project. If no restricted activation mechanism exists, stop and explain the options rather than enabling production access globally.
+
+Phase 2 — Controlled connection test
+After I confirm the account, project, and restricted activation:
+1. Initiate “Connect to ARCHIDOC” from OUVRO.
+2. Let me perform any interactive login and consent.
+3. Confirm the callback returns to OUVRO and the server-side token exchange succeeds.
+4. Read only the authorized test project and its rooms.
+5. Verify disconnect/revocation behavior and reconnection using the existing contract.
+6. Use sanitized logs and correlation IDs for diagnostics. Do not expose token payloads or personal data unnecessarily.
+
+Phase 3 — Capture test, only with explicit approval
+Before creating anything, show me the intended test project, room, and clearly labelled synthetic capture, and ask for approval for that production write.
+Then:
+- Send one capture through the normal OUVRO flow.
+- Check the chosen room/location, Défaut or Réserve classification, description, and any explicitly approved test attachment.
+- Record the non-secret sourceId and returned ARCHIDOC record ID so the ARCHIDOC agent can verify the received result.
+- Retry using the SAME sourceId to verify idempotency: exactly one ARCHIDOC record must exist.
+- Do not send emails, request signatures, notify contractors, or alter real project records as part of the test.
+- Do not delete the test record automatically; agree its cleanup separately.
+
+Safety boundaries
+- Do not activate the integration for all users.
+- Do not publish automatically; if an OUVRO code/configuration change needs publishing, validate it and ask me to publish.
+- Do not bypass authentication, disable security checks, or substitute the shared API key for user OAuth to make the test pass.
+- Do not modify ARCHIDOC production schema or data outside the explicitly approved capture.
+- Do not claim success based only on discovery or a successful redirect.
+
+Start with Phase 1. Report:
+- What is already ready.
+- Any non-secret configuration mismatches.
+- Any changes or publishing required on OUVRO.
+- What the ARCHIDOC agent needs to confirm.
+- The proposed restricted test procedure.
+
+Stop before production activation or capture creation until I approve the test scope.
+```
