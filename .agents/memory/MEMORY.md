@@ -10,3 +10,4 @@
 - [Capture language policy](capture-language-policy.md) — English capture is separate from optional French contractor translation.
 - [Metro transient files](metro-transient-files.md) — workflow log rotation can crash Metro's initial file crawl; exclude transient state.
 - [Preview diagnostics](preview-diagnostics.md) — browser checks see the inner app, not Replit’s surrounding panel; distinguish these before claiming a loading issue is fixed.
+- [Production pilot scope](production-pilot-scope.md) — ARCHIDOC identity/project only; no separate OUVRO login prerequisite or implicit production approval.

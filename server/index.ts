@@ -73,7 +73,10 @@ function setupRequestLogging(app: express.Application) {
   app.use((req, res, next) => {
     const start = Date.now();
     const path = req.path;
-    const sensitive = path.startsWith("/api/auth/archidoc") || path === "/api/project-rooms";
+    // Pilot denies legacy requests regardless of path or query. Neither their
+    // path (which may contain credentials) nor their response is logged.
+    const sensitive = (process.env.NODE_ENV === "production" && process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && path.startsWith("/api")) ||
+      path.startsWith("/api/auth/archidoc") || path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
     const originalResJson = res.json;

@@ -26,9 +26,12 @@ var directAi = new GoogleGenAI({
   apiKey: process.env.GEMINI_DIRECT_API_KEY
 });
 
+// server/routes/capture-language.ts
+var ENGLISH_CAPTURE_PROMPT = "Transcribe the English speech in this recording accurately and verbatim in English. Do not translate, paraphrase, summarize, or invent speech. Preserve construction terms, lot numbers, company names, and references as spoken. Only output the transcription, nothing else.";
+var ENGLISH_DQE_PROMPT = ENGLISH_CAPTURE_PROMPT + " This is an architect's construction-site video narration. Transcribe the spoken observations, including defects; do not add observations inferred from the video images.";
+
 // server/routes/ai-helpers.ts
-async function transcribeAudio(audioBase64, mimeType = "audio/mp4", language) {
-  const instruction = language ? `Please transcribe the following audio accurately, verbatim, in ${language} (the language being spoken). Do not translate. Only output the transcription, nothing else.` : "Please transcribe the following audio accurately into English text. Only output the transcription, nothing else.";
+async function transcribeAudio(audioBase64, mimeType = "audio/mp4") {
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
     contents: [
@@ -36,7 +39,7 @@ async function transcribeAudio(audioBase64, mimeType = "audio/mp4", language) {
         role: "user",
         parts: [
           {
-            text: instruction
+            text: ENGLISH_CAPTURE_PROMPT
           },
           {
             inlineData: {
@@ -154,11 +157,11 @@ function buildArchidocObservationPayload(fields) {
 var aiRouter = Router();
 aiRouter.post("/transcribe", async (req, res) => {
   try {
-    const { audioBase64, mimeType = "audio/mp4", language } = req.body;
+    const { audioBase64, mimeType = "audio/mp4" } = req.body;
     if (!audioBase64) {
       return res.status(400).json({ error: "Audio data is required" });
     }
-    const transcription = await transcribeAudio(audioBase64, mimeType, language);
+    const transcription = await transcribeAudio(audioBase64, mimeType);
     return res.json({ transcription });
   } catch (error) {
     console.error("Error transcribing audio:", error);
@@ -299,7 +302,7 @@ var VALID_CLASSIFICATIONS = ["defect", "action", "followup", "general"];
 syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
   const localId = req.body.localId || "unknown";
   try {
-    const { projectId, projectName, transcription, priority, classification, audioDuration, recordedAt, recordedBy } = req.body;
+    const { projectId, projectName: projectName2, transcription, priority, classification, audioDuration, recordedAt, recordedBy } = req.body;
     console.log(`[Task Sync] localId=${localId} \u2014 received sync request`);
     if (!localId || localId === "unknown") {
       return res.status(400).json({ success: false, error: "Missing required field: localId", localId });
@@ -456,7 +459,7 @@ function makeRealTranscribeVideoDeps() {
             role: "user",
             parts: [
               {
-                text: "Transcris la narration de cet architecte sur le chantier. Concentre-toi sur les observations de construction, d\xE9fauts, num\xE9ros de lot, r\xE9f\xE9rences aux entreprises. Reproduis le texte tel quel, sans reformulation ni r\xE9sum\xE9."
+                text: ENGLISH_DQE_PROMPT
               },
               { fileData: { mimeType: fileMimeType, fileUri } }
             ]
@@ -518,7 +521,7 @@ async function defaultTranscribeVideo(videoDownloadUrl, rawMimeType, deps = make
         );
       }
       await new Promise(
-        (resolve2) => setTimeout(resolve2, deps.pollIntervalMs)
+        (resolve4) => setTimeout(resolve4, deps.pollIntervalMs)
       );
       fileInfo = await deps.filesGet(uploadedFileName);
       pollAttempts++;
@@ -610,7 +613,7 @@ function createDQERouter(deps = {}) {
       try {
         const {
           projectId,
-          projectName,
+          projectName: projectName2,
           videoObjectPath,
           videoUrl: clientVideoUrl,
           videoMimeType,
@@ -699,7 +702,7 @@ function createDQERouter(deps = {}) {
         const archidocPayload = {
           localId,
           projectId,
-          projectName: projectName || "Unknown Project",
+          projectName: projectName2 || "Unknown Project",
           videoObjectPath,
           videoUrl,
           videoMimeType: mimeType,
@@ -744,6 +747,32 @@ var dqeRouter = createDQERouter();
 import {
   Router as Router5
 } from "express";
+
+// shared/snag-location.ts
+function composeSnagLocation(location, roomSelection, projectId) {
+  if (location !== void 0 && typeof location !== "string") {
+    throw new Error("location must be a string");
+  }
+  let result = location;
+  if (roomSelection) {
+    if (roomSelection.projectId !== projectId) {
+      throw new Error("roomSelection belongs to a different project");
+    }
+    if (typeof roomSelection.reference !== "string" || !roomSelection.reference.trim()) {
+      throw new Error("ROOM_REFERENCE_UNAVAILABLE");
+    }
+    const reference = roomSelection.reference;
+    if (result !== reference && !result?.startsWith(`${reference} \u2014 `)) {
+      result = result ? `${reference} \u2014 ${result}` : reference;
+    }
+  }
+  if (result && result.length > 500) {
+    throw new Error("location must not exceed 500 UTF-16 code units");
+  }
+  return result;
+}
+
+// server/routes/snags.ts
 if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
   console.warn(
     "[Snags] WARNING: OUVRO_API_KEY is not set \u2014 requests to Archidoc snag intake will be unauthenticated (development mode)"
@@ -907,40 +936,20 @@ function createSnagsRouter(deps = {}) {
             localId
           });
         }
-        if (body.roomSelection) {
-          const room = body.roomSelection;
-          if (room.projectId !== body.projectId || typeof room.id !== "string" || !room.id.trim() || typeof room.reference !== "string" || typeof room.name !== "string") {
-            return res.status(400).json({
-              success: false,
-              error: "Invalid roomSelection",
-              code: "VALIDATION_FAILED",
-              localId
-            });
-          }
-          const roomField = process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim();
-          const reservedFields = /* @__PURE__ */ new Set([
-            "localId",
-            "projectId",
-            "projectName",
-            "type",
-            "title",
-            "capturedAt",
-            "capturedBy",
-            "media",
-            "description",
-            "severity",
-            "contractorId",
-            "contractorName",
-            "location"
-          ]);
-          if (!roomField || reservedFields.has(roomField)) {
-            return res.status(503).json({
-              success: false,
-              error: "ARCHIDOC room submission contract is not configured yet",
-              code: "ROOM_CONTRACT_UNCONFIRMED",
-              localId
-            });
-          }
+        if (body.roomSelection && (typeof body.roomSelection !== "object" || Array.isArray(body.roomSelection))) {
+          return res.status(400).json({ success: false, error: "Invalid roomSelection", code: "VALIDATION_FAILED", localId });
+        }
+        let composedLocation;
+        try {
+          composedLocation = composeSnagLocation(body.location, body.roomSelection, body.projectId);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Invalid location";
+          return res.status(message === "ROOM_REFERENCE_UNAVAILABLE" ? 503 : 400).json({
+            success: false,
+            error: message === "ROOM_REFERENCE_UNAVAILABLE" ? "Queued room selection has no reference; keep capture pending until manually resolved" : message,
+            code: message === "ROOM_REFERENCE_UNAVAILABLE" ? message : "VALIDATION_FAILED",
+            localId
+          });
         }
         const archidocApiUrl = res.locals.archidocApiUrl;
         const clientVersion = req.header(CLIENT_VERSION_HEADER) || "unknown";
@@ -957,8 +966,7 @@ function createSnagsRouter(deps = {}) {
           ...body.severity ? { severity: body.severity } : {},
           ...body.contractorId ? { contractorId: body.contractorId } : {},
           ...body.contractorName ? { contractorName: body.contractorName } : {},
-          ...body.location ? { location: body.location } : {},
-          ...body.roomSelection && process.env.ARCHIDOC_SNAG_ROOM_FIELD?.trim() ? { [process.env.ARCHIDOC_SNAG_ROOM_FIELD.trim()]: body.roomSelection.id } : {}
+          ...composedLocation ? { location: composedLocation } : {}
         };
         const result = await effectiveForward(
           archidocApiUrl,
@@ -1420,10 +1428,10 @@ function isNonEmptyString(v) {
 function createUploadsRouter(deps = {}) {
   const router = Router8();
   const effectiveForward = deps.forwardUploadUrl ?? defaultForwardUploadUrl;
-  const validate = deps.validateArchidocUrl ?? requireArchidocUrl;
+  const validate2 = deps.validateArchidocUrl ?? requireArchidocUrl;
   router.post(
     "/uploads/request-url",
-    validate,
+    validate2,
     async (req, res) => {
       try {
         const body = req.body ?? {};
@@ -1530,7 +1538,7 @@ If the command does not map to any supported action, output exactly: {"action":"
 Do not invent details that were not spoken.`;
 voiceRouter.post("/voice/interpret", async (req, res) => {
   try {
-    const { transcript, projectName } = req.body;
+    const { transcript, projectName: projectName2 } = req.body;
     if (typeof transcript !== "string" || !transcript.trim()) {
       return res.status(400).json({ error: "transcript is required" });
     }
@@ -1539,8 +1547,8 @@ voiceRouter.post("/voice/interpret", async (req, res) => {
         error: `transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`
       });
     }
-    const contextLine = typeof projectName === "string" && projectName.trim() ? `
-Current project: ${projectName.trim().slice(0, 200)}` : "";
+    const contextLine = typeof projectName2 === "string" && projectName2.trim() ? `
+Current project: ${projectName2.trim().slice(0, 200)}` : "";
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: [
@@ -1595,7 +1603,7 @@ function looksLikeRouteNotDeployed(status, bodyText) {
 notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
   const localId = typeof req.body?.localId === "string" ? req.body.localId : "unknown";
   try {
-    const { projectId, projectName, content, createdAt, createdBy } = req.body;
+    const { projectId, projectName: projectName2, content, createdAt, createdBy } = req.body;
     if (!localId || localId === "unknown") {
       return res.status(400).json({ success: false, error: "Missing required field: localId", localId });
     }
@@ -1619,7 +1627,7 @@ notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
       body: JSON.stringify({
         localId,
         projectId,
-        projectName: projectName || void 0,
+        projectName: projectName2 || void 0,
         content: content.trim(),
         createdAt: createdAt || (/* @__PURE__ */ new Date()).toISOString(),
         createdBy: createdBy || "OUVRO Field User"
@@ -1748,60 +1756,914 @@ function createProjectFilesRouter(deps = {}) {
 }
 var projectFilesRouter = createProjectFilesRouter();
 
-// server/routes/project-rooms.ts
-import { Router as Router12 } from "express";
-function configuredPath(projectId) {
-  const template = process.env.ARCHIDOC_ROOMS_PATH_TEMPLATE;
-  if (!template || !template.includes("{projectId}")) return null;
-  return template.replace("{projectId}", encodeURIComponent(projectId));
-}
-var projectRoomsRouter = Router12();
-projectRoomsRouter.get(
-  "/project-rooms",
-  requireArchidocUrl,
-  async (req, res) => {
-    const projectId = typeof req.query.projectId === "string" ? req.query.projectId.trim() : "";
-    if (!projectId) return res.status(400).json({ error: "projectId is required" });
-    const path2 = configuredPath(projectId);
-    if (!path2) {
-      return res.status(501).json({
-        error: "Le contrat des pi\xE8ces ARCHIDOC n'est pas encore configur\xE9. La liste sera disponible d\xE8s confirmation de l'endpoint.",
-        code: "ROOM_CONTRACT_UNCONFIRMED"
-      });
+// server/oauth/router.ts
+import { Router as Router13 } from "express";
+import { randomBytes as randomBytes2, createHash as createHash3, timingSafeEqual } from "node:crypto";
+import { z as z2 } from "zod";
+
+// shared/project-rooms.ts
+function parseProjectRooms(value, requestedProjectId) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Invalid ARCHIDOC room response");
+  }
+  const body = value;
+  if (body.projectId !== requestedProjectId || !Array.isArray(body.rooms)) {
+    throw new Error("Invalid ARCHIDOC room project");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const rooms = [];
+  for (const room of body.rooms) {
+    if (!room || typeof room !== "object" || typeof room.reference !== "string" || !room.reference.trim() || typeof room.name !== "string" || typeof room.floor !== "string" || typeof room.roomNumber !== "string") {
+      throw new Error("Invalid ARCHIDOC room item");
     }
-    const headers = archidocAuthHeaders("Project Rooms");
-    if (!headers) return res.status(500).json({ error: "Missing ARCHIDOC credentials" });
-    try {
-      const response = await archidocFetch(`${res.locals.archidocApiUrl}${path2}`, {
-        method: "GET",
-        headers
+    if (!seen.has(room.reference)) {
+      seen.add(room.reference);
+      rooms.push({
+        reference: room.reference,
+        name: room.name,
+        floor: room.floor,
+        roomNumber: room.roomNumber
       });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        return res.status(response.status).json({ error: "error" in body && body.error || "Failed to load project rooms" });
-      }
-      const rooms = Array.isArray(body) ? body : "rooms" in body ? body.rooms : void 0;
-      if (!Array.isArray(rooms)) {
-        return res.status(502).json({ error: "Invalid ARCHIDOC room response" });
-      }
-      for (const room of rooms) {
-        if (!room || typeof room.id !== "string" || typeof room.reference !== "string" || typeof room.name !== "string") {
-          return res.status(502).json({ error: "Invalid ARCHIDOC room item" });
-        }
-      }
-      return res.json({ rooms });
-    } catch (error) {
-      const formatted = formatServerError(error, "Project Rooms");
-      return res.status(formatted.status).json({ error: formatted.message });
     }
   }
-);
+  return rooms;
+}
+
+// server/oauth/store.ts
+import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
+import pg from "pg";
+var digest = (value) => createHash("sha256").update(value).digest("hex");
+function seal(value, id, key) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(id));
+  return Buffer.concat([
+    iv,
+    cipher.update(JSON.stringify(value)),
+    cipher.final(),
+    cipher.getAuthTag()
+  ]).toString("base64");
+}
+function unseal(value, id, key) {
+  const data = Buffer.from(value, "base64");
+  const cipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+  cipher.setAAD(Buffer.from(id));
+  cipher.setAuthTag(data.subarray(-16));
+  return JSON.parse(Buffer.concat([cipher.update(data.subarray(12, -16)), cipher.final()]).toString());
+}
+var PostgresSessionStore = class {
+  constructor(url, key, profile = "production") {
+    this.url = url;
+    this.key = key;
+    this.profile = profile;
+  }
+  pool;
+  async lock(rawId, fn) {
+    this.pool ??= new pg.Pool({ connectionString: this.url, max: 10, connectionTimeoutMillis: 5e3 });
+    const client = await this.pool.connect();
+    const id = digest(`${this.profile}:${rawId}`);
+    let locked = false;
+    let discard = false;
+    try {
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [id]);
+      locked = true;
+      const save = async (target, session) => {
+        await client.query(
+          "INSERT INTO ouvro_oauth_sessions(id, payload, expires_at) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET payload=$2, expires_at=$3",
+          [target, seal(session, target, this.key), new Date(session.expires)]
+        );
+      };
+      const remove = async () => {
+        await client.query("DELETE FROM ouvro_oauth_sessions WHERE id=$1", [id]);
+      };
+      return await fn({
+        load: async () => {
+          const result = await client.query("SELECT payload FROM ouvro_oauth_sessions WHERE id=$1 AND expires_at > now()", [id]);
+          return result.rows[0] ? unseal(result.rows[0].payload, id, this.key) : void 0;
+        },
+        save: (session) => save(id, session),
+        remove,
+        rotate: async (newId, session) => {
+          await remove();
+          await save(digest(`${this.profile}:${newId}`), session);
+        }
+      });
+    } finally {
+      if (locked) {
+        try {
+          await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [id]);
+        } catch {
+          discard = true;
+        }
+      }
+      client.release(discard || !locked);
+    }
+  }
+};
+
+// server/oauth/protocol.ts
+import { z } from "zod";
+
+// server/oauth/pilot-policy.ts
+import { createHash as createHash2 } from "node:crypto";
+function readPilotPolicy(env = process.env) {
+  const subject2 = env.ARCHIDOC_OAUTH_PILOT_SUBJECT;
+  const projectId = env.ARCHIDOC_OAUTH_PILOT_PROJECT_ID;
+  const valid = (value) => !!value && value.length <= 200 && value.trim() === value && !/[\x00-\x1f\x7f]/.test(value);
+  if (env.ARCHIDOC_OAUTH_PILOT_ENABLED !== "true" || !valid(subject2) || !valid(projectId)) return { enabled: false };
+  return {
+    enabled: true,
+    subject: subject2,
+    projectId,
+    fingerprint: createHash2("sha256").update(JSON.stringify(["ouvro-production-pilot-v1", subject2, projectId])).digest("hex")
+  };
+}
+function requirePilotProject(policy, projectId) {
+  if (!policy?.enabled) throw new OAuthError(503, "PILOT_NOT_AVAILABLE");
+  if (policy.projectId !== projectId) throw new OAuthError(403, "PILOT_PROJECT_FORBIDDEN");
+}
+
+// shared/archidoc-oauth-profile.ts
+var ARCHIDOC_ISSUER = "https://archiouvro.com";
+var ARCHIDOC_AUDIENCE = `${ARCHIDOC_ISSUER}/api/ouvro`;
+var ARCHIDOC_PRODUCTION_CALLBACK = "https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback";
+var ARCHIDOC_DEV_ORIGIN = "https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev";
+var OUVRO_DEV_ORIGIN = "https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev";
+var ARCHIDOC_DEV_CALLBACK = `${OUVRO_DEV_ORIGIN}/api/auth/archidoc/callback`;
+var OUVRO_DEV_INTEGRATION_PROJECT = "ouvro-dev-integration-project";
+var OUVRO_DEV_ROOMS_PATH = "/archidoc-dev-rooms";
+function oauthProfile(environment, enabled) {
+  return environment === "development" && enabled === "true" ? "development" : "production";
+}
+function oauthOrigin(profile) {
+  return profile === "development" ? ARCHIDOC_DEV_ORIGIN : ARCHIDOC_ISSUER;
+}
+function oauthCallback(profile) {
+  return profile === "development" ? ARCHIDOC_DEV_CALLBACK : ARCHIDOC_PRODUCTION_CALLBACK;
+}
+var discoveryPaths = {
+  authorization_endpoint: "/oauth/authorize",
+  device_authorization_endpoint: "/oauth/device_authorization",
+  token_endpoint: "/oauth/token",
+  introspection_endpoint: "/oauth/introspect",
+  revocation_endpoint: "/oauth/revoke"
+};
+function validateDiscovery(metadata, profile) {
+  const origin = oauthOrigin(profile);
+  if (!metadata || typeof metadata !== "object" || metadata.issuer !== ARCHIDOC_ISSUER)
+    throw new Error("OAUTH_DISCOVERY_INVALID");
+  for (const [field, path2] of Object.entries(discoveryPaths)) {
+    const value = metadata[field];
+    if (typeof value !== "string" || value !== `${origin}${path2}`)
+      throw new Error("OAUTH_DISCOVERY_INVALID");
+  }
+}
+
+// server/oauth/protocol.ts
+var ISSUER = ARCHIDOC_ISSUER;
+var AUDIENCE = ARCHIDOC_AUDIENCE;
+var SCOPE = "ouvro:rooms:read";
+var CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
+var ORIGIN = new URL(CALLBACK).origin;
+var opaque = z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
+var project = z.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
+var OAuthError = class extends Error {
+  constructor(status, code, retryAfter) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+};
+function configuration(env = process.env) {
+  if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
+  const { ARCHIDOC_OAUTH_CLIENT_SECRET: secret, ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded, DATABASE_URL: databaseUrl, OUVRO_API_KEY: integrationKey } = env;
+  if (!secret || !encoded || !databaseUrl || !integrationKey || secret === integrationKey) return;
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
+  const key = Buffer.from(encoded, "base64");
+  if (key.length !== 32) return;
+  return { secret, key, databaseUrl, integrationKey, profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED), pilot: readPilotPolicy(env) };
+}
+var tokenSchema = z.object({
+  access_token: opaque,
+  refresh_token: opaque,
+  token_type: z.literal("Bearer"),
+  expires_in: z.number().int().positive().max(600),
+  scope: z.literal(SCOPE)
+});
+var Protocol = class {
+  constructor(config, transport = fetch) {
+    this.config = config;
+    this.transport = transport;
+  }
+  get origin() {
+    return oauthOrigin(this.config.profile || "production");
+  }
+  discovery;
+  ensureDiscovery() {
+    return this.discovery ??= (async () => {
+      try {
+        const res = await this.transport(`${this.origin}/.well-known/oauth-authorization-server`, {
+          method: "GET",
+          redirect: "error",
+          signal: AbortSignal.timeout(12e3)
+        });
+        if (!res.ok || Number(res.headers.get("content-length")) > 65536) throw Error();
+        const text = await res.text();
+        if (text.length > 65536) throw Error();
+        validateDiscovery(JSON.parse(text), this.config.profile || "production");
+      } catch {
+        throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID");
+      }
+    })();
+  }
+  async request(path2, form, token) {
+    try {
+      await this.ensureDiscovery();
+      const response = await this.transport(`${this.origin}${path2}`, {
+        method: form ? "POST" : "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(12e3),
+        headers: form ? {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
+        } : { Authorization: `Bearer ${token}`, "X-OUVRO-API-Key": this.config.integrationKey },
+        body: form ? new URLSearchParams(form).toString() : void 0
+      });
+      let text = "";
+      const reader = response.body?.getReader();
+      if (reader) {
+        let size = 0;
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 2e6) {
+            await reader.cancel();
+            throw new Error("oversize");
+          }
+          text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+      }
+      const data = text ? JSON.parse(text) : {};
+      if (!response.ok) {
+        const allowed = /* @__PURE__ */ new Set(["invalid_grant", "invalid_token", "insufficient_scope", "PROJECT_FORBIDDEN", "PROJECT_NOT_FOUND", "INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED", "INVALID_ROOM_REFERENCES", "ROOMS_READ_FAILED", "rate_limited", "temporarily_unavailable"]);
+        const code = allowed.has(data.error) ? data.error : "AUTH_UPSTREAM_FAILURE";
+        const retry = response.headers.get("retry-after");
+        throw new OAuthError(response.status >= 400 && response.status <= 599 ? response.status : 503, code, retry && /^\d{1,6}$/.test(retry) ? retry : void 0);
+      }
+      return data;
+    } catch (error) {
+      if (error instanceof OAuthError) throw error;
+      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    }
+  }
+  async tokens(form) {
+    const result = tokenSchema.safeParse(await this.request("/oauth/token", form));
+    if (!result.success) throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    return result.data;
+  }
+  async identity(token, projectId, client, subject2) {
+    const data = await this.request("/oauth/introspect", { token, token_type_hint: "access_token" });
+    if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
+      throw new OAuthError(401, "invalid_token");
+    }
+    if (data.scope !== SCOPE) throw new OAuthError(403, "insufficient_scope");
+    return { subject: data.sub, expiresAt: data.exp * 1e3 };
+  }
+  revoke(token, hint = "refresh_token") {
+    return this.request("/oauth/revoke", { token, token_type_hint: hint });
+  }
+  /** A revocation ACK is not evidence that the previously usable access died. */
+  async accessTokenInactive(token) {
+    const result = await this.request("/oauth/introspect", { token, token_type_hint: "access_token" });
+    return result.active === false;
+  }
+};
+
+// server/oauth/dev-room-page.ts
+import { Router as Router12 } from "express";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+function devRoomPageEnabled(env) {
+  return oauthProfile(env.NODE_ENV, env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED) === "development" && oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED) === "development";
+}
+function oauthReturnPath(profile, projectId, env) {
+  return profile === "development" && devRoomPageEnabled(env) && projectId === OUVRO_DEV_INTEGRATION_PROJECT ? OUVRO_DEV_ROOMS_PATH : "/";
+}
+function createDevRoomPageRouter(env = process.env) {
+  const router = Router12();
+  router.get(OUVRO_DEV_ROOMS_PATH, (_req, res) => {
+    if (!devRoomPageEnabled(env)) return res.sendStatus(404);
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    });
+    res.type("html").send(readFileSync(resolve(process.cwd(), "server/templates/archidoc-dev-rooms.html"), "utf8"));
+  });
+  return router;
+}
+
+// server/oauth/router.ts
+var COOKIE = "__Host-ouvro";
+var random = () => randomBytes2(32).toString("base64url");
+var equal = (a, b) => Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+var cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 30 * 864e5 };
+var querySchema = z2.object({ projectId: project }).strict();
+function parse(schema, value) {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new OAuthError(400, "invalid_request");
+  return parsed.data;
+}
+function browserId(req) {
+  const cookies = (req.headers.cookie || "").split(";").map((v) => v.trim()).filter((v) => v.startsWith(`${COOKIE}=`));
+  if (cookies.length > 1) throw new OAuthError(400, "invalid_request");
+  const id = cookies[0]?.slice(COOKIE.length + 1);
+  if (id && !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(id)) throw new OAuthError(400, "invalid_request");
+  return id;
+}
+function bearer(req) {
+  if (req.rawHeaders.filter((v, i) => i % 2 === 0 && v.toLowerCase() === "authorization").length > 1) throw new OAuthError(400, "invalid_request");
+  const auth = req.headers.authorization;
+  if (auth === void 0) return;
+  if (!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth) || auth.length > 8200) throw new OAuthError(401, "invalid_token");
+  return auth.slice(7);
+}
+function csrf(req, session, origin, logout = false) {
+  if (req.headers.origin !== origin || typeof req.headers["x-csrf-token"] !== "string" || ![session.csrf, ...logout ? session.logoutCsrf || [] : []].some((token) => equal(req.headers["x-csrf-token"], token))) throw new OAuthError(403, "CSRF_INVALID");
+}
+function createOAuthRouter(options = {}) {
+  const router = Router13();
+  const starts = /* @__PURE__ */ new Map();
+  const persistent = /* @__PURE__ */ new Map();
+  const run = (kind) => async (req, res) => {
+    res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
+    let validatedCallback = false;
+    let safeOrigin = new URL(oauthCallback("production")).origin;
+    let safeReturnPath = "/";
+    try {
+      const config = (options.config || configuration)();
+      if (!config) {
+        if (kind === "status" || kind === "pilot") return res.json({ enabled: false, connected: false });
+        throw new OAuthError(503, kind === "rooms" ? "ROOM_AUTH_UNAVAILABLE" : "AUTH_NOT_AVAILABLE");
+      }
+      const protocol = new Protocol(config, options.transport);
+      const profile = config.profile || "production";
+      const production = profile === "production";
+      const pilot = config.pilot;
+      const enabled = !production || pilot?.enabled === true;
+      if (kind === "pilot" && !production) throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
+      const origin = new URL(oauthCallback(profile)).origin;
+      safeOrigin = origin;
+      const callbackUrl = oauthCallback(profile);
+      if (kind === "callback" && req.path !== "/auth/archidoc/callback") throw new OAuthError(400, "invalid_request");
+      if (Buffer.byteLength(req.originalUrl) > 12e3 || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 4096) throw new OAuthError(400, "invalid_request");
+      const allowed = kind === "callback" ? ["code", "state", "error", "iss"] : kind === "status" || kind === "rooms" ? ["projectId"] : [];
+      const params = new URL(req.originalUrl, origin).searchParams;
+      for (const key of params.keys()) if (!allowed.includes(key) || params.getAll(key).length !== 1) throw new OAuthError(400, "invalid_request");
+      const native = bearer(req);
+      if (native && production) throw new OAuthError(403, "PILOT_WEB_ONLY");
+      if (native && (kind === "start" || kind === "logout" || kind === "callback")) throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
+      const invalidatePolicy = async (session, locked) => {
+        if (production && (!pilot?.enabled || session.policyFingerprint !== pilot.fingerprint)) {
+          const obsolete = pilot?.enabled ? Object.values(session.grants) : [];
+          if (pilot?.enabled) session.grants = {};
+          delete session.pending;
+          delete session.policyFingerprint;
+          await locked.save(session);
+          for (const grant of obsolete) {
+            try {
+              await protocol.revoke(grant.refresh);
+            } catch {
+            }
+            try {
+              await protocol.revoke(grant.access, "access_token");
+            } catch {
+            }
+          }
+          return true;
+        }
+        return false;
+      };
+      const verifiedIdentity = async (token, projectId, client, subject2) => {
+        if (production) requirePilotProject(pilot, projectId);
+        return protocol.identity(token, projectId, client, production && pilot?.enabled ? pilot.subject : subject2);
+      };
+      const verifyIssued = async (tokens, projectId, subject2) => {
+        try {
+          return await verifiedIdentity(tokens.access_token, projectId, "ouvro-web", subject2);
+        } catch (error) {
+          for (const [token, hint] of [[tokens.refresh_token, "refresh_token"], [tokens.access_token, "access_token"]]) {
+            try {
+              await protocol.revoke(token, hint);
+            } catch {
+            }
+          }
+          throw error;
+        }
+      };
+      if (kind === "status" || kind === "rooms" || kind === "pilot") {
+        const bootstrap = kind === "status" && !native && req.query.projectId === void 0;
+        const projectId = kind === "pilot" ? pilot?.enabled ? pilot.projectId : "" : bootstrap ? "" : parse(querySchema, req.query).projectId;
+        if (production && !bootstrap && kind !== "pilot") requirePilotProject(pilot, projectId);
+        const respond = async (token, client, subject2, session) => {
+          const identity = await verifiedIdentity(token, projectId, client, subject2);
+          if (kind === "status" || kind === "pilot") return res.json({ enabled: true, connected: true, projectId, ...kind === "pilot" ? {} : identity, ...session ? { csrfToken: session.csrf } : {} });
+          const body = await protocol.request(`/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`, void 0, token);
+          let rooms;
+          try {
+            rooms = parseProjectRooms(body, projectId);
+          } catch {
+            throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
+          }
+          return res.json({ projectId, rooms });
+        };
+        if (native) return await respond(native, "ouvro-expo-go");
+        const cookie2 = browserId(req);
+        if (!cookie2 && !enabled) return res.json({ enabled: false, connected: false });
+        const id2 = cookie2?.split(".")[0] || random();
+        const store3 = options.store || persistent.get(profile) || new PostgresSessionStore(config.databaseUrl, config.key, profile);
+        if (!options.store) persistent.set(profile, store3);
+        return await store3.lock(id2, async (locked) => {
+          let session = await locked.load();
+          if (session && session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
+          if (session && !equal(cookie2?.split(".")[1] || "", session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
+          if (!session) {
+            if (kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
+            if (!enabled) return res.json({ enabled: false, connected: false });
+            session = { profile, ...production && pilot?.enabled ? { policyFingerprint: pilot.fingerprint } : {}, credential: random(), csrf: random(), expires: Date.now() + 30 * 864e5, grants: {} };
+            const fresh = random();
+            await locked.rotate(fresh, session);
+            res.cookie(COOKIE, `${fresh}.${session.credential}`, cookieOptions);
+          }
+          const invalidated = await invalidatePolicy(session, locked);
+          if (bootstrap || !enabled) return res.json({ enabled, connected: false, csrfToken: session.csrf });
+          if (invalidated && kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
+          const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
+          if (!grant) {
+            if (kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
+            return res.json({ enabled: true, connected: false, ...kind === "pilot" ? {} : { projectId }, csrfToken: session.csrf });
+          }
+          const refresh = async () => {
+            delete session.grants[projectId];
+            await locked.save(session);
+            const tokens = await protocol.tokens({ grant_type: "refresh_token", refresh_token: grant.refresh });
+            const identity = await verifyIssued(tokens, projectId, grant.subject);
+            Object.assign(grant, { access: tokens.access_token, refresh: tokens.refresh_token, expires: Math.min(identity.expiresAt, Date.now() + tokens.expires_in * 1e3) });
+            Object.defineProperty(session.grants, projectId, { value: grant, enumerable: true, configurable: true, writable: true });
+            await locked.save(session);
+          };
+          let refreshed = false;
+          try {
+            if (grant.expires <= Date.now() + 5e3) {
+              await refresh();
+              refreshed = true;
+            }
+            try {
+              return await respond(grant.access, "ouvro-web", grant.subject, session);
+            } catch (error) {
+              if (!(error instanceof OAuthError) || error.code !== "invalid_token" || refreshed) throw error;
+              await refresh();
+              return await respond(grant.access, "ouvro-web", grant.subject, session);
+            }
+          } catch (error) {
+            if (error instanceof OAuthError && [401, 403, 404].includes(error.status) && !["INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED"].includes(error.code)) {
+              delete session.grants[projectId];
+              await locked.save(session);
+            }
+            throw error;
+          }
+        });
+      }
+      const cookie = browserId(req);
+      if (!cookie) throw new OAuthError(401, "SESSION_REQUIRED");
+      const [id, credential] = cookie.split(".");
+      const store2 = options.store || persistent.get(profile) || new PostgresSessionStore(config.databaseUrl, config.key, profile);
+      if (!options.store) persistent.set(profile, store2);
+      return await store2.lock(id, async (locked) => {
+        const session = await locked.load();
+        if (!session || session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
+        if (kind !== "logout" && !equal(credential, session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
+        if (kind !== "callback") {
+          csrf(req, session, origin, kind === "logout");
+          if (!req.is("application/json")) throw new OAuthError(400, "invalid_request");
+          if (Buffer.isBuffer(req.rawBody)) {
+            const names = [...req.rawBody.toString().matchAll(/("(?:\\.|[^"\\])*")\s*:/g)].map((m) => JSON.parse(m[1]));
+            if (new Set(names).size !== names.length) throw new OAuthError(400, "invalid_request");
+          }
+        }
+        if (kind === "start") {
+          const input = production ? parse(z2.object({ projectId: project.optional() }).strict(), req.body) : parse(querySchema, req.body);
+          const projectId = input.projectId ?? (pilot?.enabled ? pilot.projectId : "");
+          if (production) requirePilotProject(pilot, projectId);
+          await invalidatePolicy(session, locked);
+          if (production && pilot?.enabled) {
+            const now = Date.now();
+            for (const [key2, value] of starts) if (value.until <= now) starts.delete(key2);
+            const key = req.ip || req.socket.remoteAddress || "unknown";
+            const entry = starts.get(key) || { count: 0, until: now + 6e4 };
+            if (entry.count >= 5 || !starts.has(key) && starts.size >= 1e4) throw new OAuthError(429, "rate_limited", "60");
+            entry.count++;
+            starts.set(key, entry);
+            session.policyFingerprint = pilot.fingerprint;
+          }
+          await protocol.ensureDiscovery();
+          if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId)) throw new OAuthError(429, "rate_limited", "60");
+          const state = random(), verifier = random();
+          session.pending = { state, verifier, project: projectId, expires: Date.now() + 6e5 };
+          await locked.save(session);
+          const url = new URL("/oauth/authorize", protocol.origin);
+          url.search = new URLSearchParams({ response_type: "code", client_id: "ouvro-web", redirect_uri: callbackUrl, scope: SCOPE, resource: AUDIENCE, project_id: projectId, state, code_challenge: createHash3("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }).toString();
+          return res.json({ authorizationUrl: url.toString() });
+        }
+        if (kind === "logout") {
+          parse(z2.object({}).strict(), req.body);
+          const grants = Object.values(session.grants);
+          await locked.remove();
+          res.clearCookie(COOKIE, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+          let confirmed = true;
+          for (const grant of grants) {
+            let acknowledged = true;
+            try {
+              await protocol.revoke(grant.refresh);
+            } catch {
+              acknowledged = false;
+            }
+            if (production) {
+              try {
+                await protocol.revoke(grant.access, "access_token");
+              } catch {
+                acknowledged = false;
+              }
+              try {
+                if (!await protocol.accessTokenInactive(grant.access)) confirmed = false;
+              } catch {
+                confirmed = false;
+              }
+            }
+            if (!acknowledged) confirmed = false;
+          }
+          return res.json({ revocationConfirmed: confirmed });
+        }
+        if (await invalidatePolicy(session, locked)) throw new OAuthError(403, "PILOT_SESSION_INVALID");
+        const callback = parse(z2.object({ iss: z2.literal(ISSUER).optional(), state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z2.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
+        const pending = session.pending;
+        if (!pending || pending.expires <= Date.now() || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) throw new OAuthError(400, "INVALID_STATE");
+        validatedCallback = true;
+        const returnPath = production ? "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
+        safeReturnPath = returnPath;
+        delete session.pending;
+        await locked.save(session);
+        if (production) requirePilotProject(pilot, pending.project);
+        if (callback.error) return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+        const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code, redirect_uri: callbackUrl, code_verifier: pending.verifier });
+        const identity = await verifyIssued(tokens, pending.project);
+        const replaced = Object.entries(session.grants).filter(([p, g]) => p === pending.project || g.subject !== identity.subject);
+        for (const [p, grant] of replaced) {
+          delete session.grants[p];
+          try {
+            await protocol.revoke(grant.refresh);
+          } catch {
+          }
+        }
+        Object.defineProperty(session.grants, pending.project, {
+          value: { access: tokens.access_token, refresh: tokens.refresh_token, subject: identity.subject, expires: Math.min(identity.expiresAt, Date.now() + tokens.expires_in * 1e3) },
+          writable: true,
+          configurable: true,
+          enumerable: true
+        });
+        session.logoutCsrf = [...session.logoutCsrf || [], session.csrf].slice(-50);
+        session.csrf = random();
+        session.credential = random();
+        await locked.save(session);
+        res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
+        return res.redirect(303, `${origin}${returnPath}?archidocAuth=connected`);
+      });
+    } catch (error) {
+      if (validatedCallback) return res.redirect(303, `${safeOrigin}${safeReturnPath}?archidocAuth=failed`);
+      const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
+      if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
+      if (safe.code === "invalid_token") res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
+      if (safe.code === "insufficient_scope") res.set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="${SCOPE}"`);
+      return res.status(safe.status).json({ error: safe.code });
+    }
+  };
+  router.get("/auth/archidoc/status", run("status"));
+  router.get("/auth/archidoc/pilot", run("pilot"));
+  router.post("/auth/archidoc/start", run("start"));
+  router.get("/auth/archidoc/callback", run("callback"));
+  router.post("/auth/archidoc/logout", run("logout"));
+  router.get("/project-rooms", run("rooms"));
+  return router;
+}
+var oauthRouter = createOAuthRouter();
+
+// server/oauth/pilot-boundary.ts
+function pilotBoundaryEnabled(env = process.env) {
+  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true";
+}
+var pilotLegacyBoundary = (_req, res, next) => {
+  if (!pilotBoundaryEnabled()) return next();
+  res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
+  return res.status(403).json({ error: "ACCESS_DENIED" });
+};
+
+// server/oauth/dev-capture.ts
+import { Router as Router14 } from "express";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { z as z3 } from "zod";
+var subject = "ouvro-dev-integration-user";
+var projectName = "[TEST DEVELOPMENT ONLY] OUVRO OAuth integration";
+var directory = join(process.cwd(), ".local", "dev-capture-harness");
+var destination = `${ARCHIDOC_DEV_ORIGIN}/api/ouvro/snags`;
+var types = ["reserve", "defaut"];
+var references = { reserve: "RDC.01.Test room", defaut: "ETG.02.Test office" };
+var titles = {
+  reserve: "[TEST DEVELOPMENT ONLY] R\xE9serve \u2014 room localisation",
+  defaut: "[TEST DEVELOPMENT ONLY] D\xE9faut \u2014 room localisation"
+};
+var payloadSchema = z3.object({
+  localId: z3.string().uuid(),
+  projectId: z3.literal(OUVRO_DEV_INTEGRATION_PROJECT),
+  projectName: z3.literal(projectName),
+  type: z3.enum(types),
+  title: z3.string(),
+  description: z3.literal("Synthetic OUVRO development test. Verify exact room-reference persistence."),
+  severity: z3.literal("minor"),
+  location: z3.string(),
+  media: z3.tuple([]),
+  capturedAt: z3.string().datetime({ offset: false }),
+  capturedBy: z3.literal(subject)
+}).strict();
+var entrySchema = z3.object({
+  payload: payloadSchema,
+  destination: z3.literal(destination),
+  phase: z3.enum(["pending", "uncertain", "failed", "success"]),
+  httpStatus: z3.number().int().nullable(),
+  archidocSnagId: z3.string().nullable(),
+  error: z3.string().nullable(),
+  replay: z3.enum(["not_requested", "uncertain", "failed", "verified"]).default("not_requested"),
+  replayHttpStatus: z3.number().int().nullable().default(null)
+}).strict();
+var stateSchema = z3.object({ version: z3.literal(1), reserve: entrySchema, defaut: entrySchema }).strict();
+function validate(value) {
+  const result = stateSchema.parse(value);
+  if (result.reserve.payload.localId === result.defaut.payload.localId) throw Error("DUPLICATE_IDS");
+  for (const kind of types) {
+    const entry = result[kind], payload = entry.payload;
+    if (payload.type !== kind || payload.title !== titles[kind] || payload.location !== references[kind] || entry.phase === "success" !== (entry.archidocSnagId !== null) || entry.replay !== "not_requested" && entry.phase !== "success") throw Error("CORRUPT_FIXTURE");
+  }
+  return result;
+}
+function createState() {
+  const create = (type) => ({
+    payload: {
+      localId: randomUUID(),
+      projectId: OUVRO_DEV_INTEGRATION_PROJECT,
+      projectName,
+      type,
+      title: titles[type],
+      description: "Synthetic OUVRO development test. Verify exact room-reference persistence.",
+      severity: "minor",
+      location: composeSnagLocation(void 0, {
+        projectId: OUVRO_DEV_INTEGRATION_PROJECT,
+        reference: references[type]
+      }, OUVRO_DEV_INTEGRATION_PROJECT),
+      media: [],
+      capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      capturedBy: subject
+    },
+    destination,
+    phase: "pending",
+    httpStatus: null,
+    archidocSnagId: null,
+    error: null,
+    replay: "not_requested",
+    replayHttpStatus: null
+  });
+  return validate({ version: 1, reserve: create("reserve"), defaut: create("defaut") });
+}
+var DevCaptureStore = class {
+  constructor(path2 = directory) {
+    this.path = path2;
+  }
+  queue = Promise.resolve();
+  initialized = false;
+  serial(fn) {
+    const result = this.queue.then(fn, fn);
+    this.queue = result.catch(() => {
+    });
+    return result;
+  }
+  async load() {
+    const file = join(this.path, "state.json");
+    let raw;
+    try {
+      raw = await readFile(file, "utf8");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      try {
+        await stat(this.path);
+        throw Error("INCOMPLETE_FIXTURE");
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (this.initialized) throw Error("MISSING_FIXTURE");
+      return void 0;
+    }
+    this.initialized = true;
+    return validate(JSON.parse(raw));
+  }
+  async save(state) {
+    validate(state);
+    try {
+      await mkdir(this.path);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    const tmp = join(this.path, `.${randomUUID()}.tmp`);
+    const handle = await open(tmp, "wx", 384);
+    try {
+      await handle.writeFile(JSON.stringify(state));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, join(this.path, "state.json"));
+    const dir = await open(this.path, "r");
+    try {
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+    this.initialized = true;
+  }
+};
+var store = new DevCaptureStore();
+var safeError = (error) => error instanceof OAuthError ? error : new OAuthError(503, "DEV_CAPTURE_UNAVAILABLE");
+function publicState(state) {
+  return {
+    destination,
+    readback: "pending",
+    captures: state ? types.map((kind) => {
+      const e = state[kind];
+      return {
+        localId: e.payload.localId,
+        type: kind,
+        location: e.payload.location,
+        capturedAt: e.payload.capturedAt,
+        httpStatus: e.httpStatus,
+        archidocSnagId: e.archidocSnagId,
+        phase: e.phase,
+        error: e.error,
+        replay: e.replay,
+        replayHttpStatus: e.replayHttpStatus
+      };
+    }) : []
+  };
+}
+function createDevCaptureRouter(options = {}) {
+  const router = Router14(), persistence = options.store || store;
+  const transport = options.transport || fetch;
+  const handler = (action) => async (req, res) => {
+    res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
+    try {
+      const env = (options.environment || (() => process.env))();
+      const config = (options.config || configuration)();
+      if (env.NODE_ENV !== "development" || env.ARCHIDOC_OAUTH_DEV_ENABLED !== "true" || config?.profile !== "development" || !config.integrationKey || config.secret === config.integrationKey)
+        throw new OAuthError(503, "DEV_CAPTURE_DISABLED");
+      if (req.query && Object.keys(req.query).length) throw new OAuthError(400, "INVALID_REQUEST");
+      if (req.headers.cookie || !req.headers.authorization || req.rawHeaders.filter((v, i) => i % 2 === 0 && v.toLowerCase() === "authorization").length !== 1 || !/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(req.headers.authorization) || req.headers.authorization.length > 8200) throw new OAuthError(401, "NATIVE_AUTH_REQUIRED");
+      const protocol = new Protocol(config, options.transport);
+      const identity = await protocol.identity(req.headers.authorization.slice(7), OUVRO_DEV_INTEGRATION_PROJECT, "ouvro-expo-go");
+      if (identity.subject !== subject) throw new OAuthError(403, "FIXTURE_SUBJECT_REQUIRED");
+      if (action !== "status") {
+        let rooms;
+        try {
+          rooms = parseProjectRooms(await protocol.request(
+            `/api/ouvro/projects/${encodeURIComponent(OUVRO_DEV_INTEGRATION_PROJECT)}/rooms`,
+            void 0,
+            req.headers.authorization.slice(7)
+          ), OUVRO_DEV_INTEGRATION_PROJECT);
+        } catch {
+          throw new OAuthError(503, "FIXTURE_ROOMS_UNAVAILABLE");
+        }
+        if (types.some((type) => !rooms.some((room) => room.reference === references[type])))
+          throw new OAuthError(409, "FIXTURE_ROOMS_MISMATCH");
+      }
+      if (action !== "status" && (!req.is("application/json") || JSON.stringify(req.body) !== "{}"))
+        throw new OAuthError(400, "INVALID_REQUEST");
+      const kind = req.params.kind;
+      if (action !== "status" && !types.includes(kind)) throw new OAuthError(400, "INVALID_FIXTURE_TYPE");
+      return await persistence.serial(async () => {
+        let state = await persistence.load();
+        if (action === "status") return res.json(publicState(state));
+        if (!state) {
+          if (action !== "submit") throw new OAuthError(409, "FIXTURE_NOT_INITIALIZED");
+          state = createState();
+          await persistence.save(state);
+        }
+        const entry = state[kind];
+        if (action === "submit" && entry.phase !== "pending" || action === "retry" && entry.phase !== "uncertain" || action === "replay" && (entry.phase !== "success" || entry.replay !== "not_requested"))
+          throw new OAuthError(409, "ACTION_NOT_ALLOWED");
+        const replay = action === "replay";
+        if (replay) entry.replay = "uncertain";
+        else entry.phase = "uncertain";
+        entry.error = null;
+        await persistence.save(state);
+        let response;
+        try {
+          response = await transport(entry.destination, {
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(12e3),
+            headers: { Authorization: `Bearer ${config.integrationKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify(entry.payload)
+          });
+        } catch {
+          entry.error = "NETWORK_UNCERTAIN";
+          await persistence.save(state);
+          return res.json(publicState(state));
+        }
+        if (replay) entry.replayHttpStatus = response.status;
+        else entry.httpStatus = response.status;
+        let data;
+        try {
+          if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) throw Error();
+          const text = await response.text();
+          if (text.length > 65536) throw Error();
+          data = JSON.parse(text);
+        } catch {
+          entry.error = "INVALID_UPSTREAM_JSON";
+          if (replay) entry.replay = "uncertain";
+          else entry.phase = "uncertain";
+          await persistence.save(state);
+          return res.json(publicState(state));
+        }
+        const body = data;
+        if ((replay ? response.status === 200 : response.status === 201 || action === "retry" && response.status === 200) && body && typeof body === "object" && !Array.isArray(body) && (typeof body.archidocSnagId === "string" || typeof body.archidocSnagId === "number" && Number.isSafeInteger(body.archidocSnagId) && body.archidocSnagId > 0) && /^[A-Za-z0-9_-]{1,120}$/.test(String(body.archidocSnagId)) && (!replay || body.duplicate === true && String(body.archidocSnagId) === entry.archidocSnagId) && (response.status !== 200 || body.duplicate === true)) {
+          if (replay) entry.replay = "verified";
+          else {
+            entry.phase = "success";
+            entry.archidocSnagId = String(body.archidocSnagId);
+          }
+        } else {
+          entry.error = !response.ok && typeof body?.error === "string" && /^[A-Z_]{1,60}$/.test(body.error) ? body.error : "UPSTREAM_RESPONSE_UNEXPECTED";
+          const uncertain = (response.ok || response.status >= 500) && entry.error !== "FEATURE_DISABLED";
+          if (replay) entry.replay = uncertain ? "uncertain" : "failed";
+          else entry.phase = uncertain ? "uncertain" : "failed";
+        }
+        await persistence.save(state);
+        return res.json(publicState(state));
+      });
+    } catch (error) {
+      const safe = safeError(error);
+      return res.status(safe.status).json({ error: safe.code });
+    }
+  };
+  router.get("/dev-captures", handler("status"));
+  router.post("/dev-captures/:kind/submit", handler("submit"));
+  router.post("/dev-captures/:kind/retry", handler("retry"));
+  router.post("/dev-captures/:kind/replay", handler("replay"));
+  return router;
+}
+var devCaptureRouter = createDevCaptureRouter();
+
+// server/oauth/pilot-page.ts
+import { Router as Router15 } from "express";
+import { readFileSync as readFileSync2 } from "node:fs";
+import { resolve as resolve2 } from "node:path";
+function createPilotPageRouter() {
+  const router = Router15();
+  router.get("/archidoc-pilot", (_req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    });
+    res.type("html").send(readFileSync2(resolve2(process.cwd(), "server/templates/archidoc-pilot.html"), "utf8"));
+  });
+  return router;
+}
 
 // server/routes.ts
 async function registerRoutes(app2) {
+  app2.use(createDevRoomPageRouter());
+  app2.use(createPilotPageRouter());
   app2.get("/api/health", (_req, res) => {
+    res.set({ "X-Ouvro-Pilot-Boundary": pilotBoundaryEnabled() ? "true" : "false", "Cache-Control": "no-store" });
     res.json({ status: "ok", timestamp: (/* @__PURE__ */ new Date()).toISOString(), uptime: process.uptime() });
   });
+  app2.use("/api", oauthRouter);
+  app2.use("/api", pilotLegacyBoundary);
+  app2.use("/api", devCaptureRouter);
   app2.use("/api", aiRouter);
   app2.use("/api", archidocRouter);
   app2.use("/api", syncRouter);
@@ -1813,7 +2675,6 @@ async function registerRoutes(app2) {
   app2.use("/api", voiceRouter);
   app2.use("/api", notesRouter);
   app2.use("/api", projectFilesRouter);
-  app2.use("/api", projectRoomsRouter);
   const httpServer = createServer(app2);
   return httpServer;
 }
@@ -1872,7 +2733,7 @@ function setupCors(app2) {
         "Access-Control-Allow-Methods",
         "GET, POST, PUT, DELETE, OPTIONS"
       );
-      res.header("Access-Control-Allow-Headers", "Content-Type");
+      res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token");
       res.header("Access-Control-Allow-Credentials", "true");
     }
     if (req.method === "OPTIONS") {
@@ -1882,6 +2743,12 @@ function setupCors(app2) {
   });
 }
 function setupBodyParsing(app2) {
+  app2.use("/api/auth/archidoc", express.json({
+    limit: "4kb",
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    }
+  }));
   app2.use(
     express.json({
       limit: "100mb",
@@ -1896,16 +2763,17 @@ function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
     const path2 = req.path;
+    const sensitive = process.env.NODE_ENV === "production" && process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2 === "/api/project-rooms";
     let capturedJsonResponse = void 0;
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {
-      capturedJsonResponse = bodyJson;
+      if (!sensitive) capturedJsonResponse = bodyJson;
       return originalResJson.apply(res, [bodyJson, ...args]);
     };
     res.on("finish", () => {
       if (!path2.startsWith("/api")) return;
       const duration = Date.now() - start;
-      let logLine = `${req.method} ${path2} ${res.statusCode} in ${duration}ms`;
+      let logLine = `${req.method} ${sensitive ? "[delegated-auth]" : path2} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
@@ -2030,6 +2898,12 @@ function configureExpoAndLanding(app2) {
 }
 function setupErrorHandler(app2) {
   app2.use((err, _req, res, _next) => {
+    if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
+      const status2 = err.status === 413 ? 413 : 400;
+      res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
+      if (!res.headersSent) res.status(status2).json({ error: "invalid_request" });
+      return;
+    }
     const error = err;
     const status = error.status || error.statusCode || 500;
     const message = error.message || "Internal Server Error";

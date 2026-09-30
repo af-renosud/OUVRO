@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
 import { ARCHIDOC_ISSUER, ARCHIDOC_AUDIENCE, ARCHIDOC_PRODUCTION_CALLBACK, oauthOrigin, oauthProfile, validateDiscovery, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 export const ISSUER = ARCHIDOC_ISSUER;
 export const AUDIENCE = ARCHIDOC_AUDIENCE;
@@ -10,7 +11,7 @@ export const project = z.string().min(1).max(200).refine(v => v.trim() === v && 
 export class OAuthError extends Error {
   constructor(public status: number, public code: string, public retryAfter?: string) { super(code); }
 }
-export interface Config { secret: string; key: Buffer; databaseUrl: string; integrationKey: string; profile?: OAuthProfile }
+export interface Config { secret: string; key: Buffer; databaseUrl: string; integrationKey: string; profile?: OAuthProfile; pilot?: PilotPolicy }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
   const { ARCHIDOC_OAUTH_CLIENT_SECRET: secret, ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded, DATABASE_URL: databaseUrl, OUVRO_API_KEY: integrationKey } = env;
@@ -18,7 +19,7 @@ export function configuration(env = process.env): Config | undefined {
   if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
   const key = Buffer.from(encoded, "base64");
   if (key.length !== 32) return;
-  return { secret, key, databaseUrl, integrationKey, profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED) };
+  return { secret, key, databaseUrl, integrationKey, profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED), pilot: readPilotPolicy(env) };
 }
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
 const tokenSchema = z.object({
@@ -100,5 +101,10 @@ export class Protocol {
     if (data.scope !== SCOPE) throw new OAuthError(403, "insufficient_scope");
     return { subject: data.sub as string, expiresAt: data.exp * 1000 };
   }
-  revoke(token: string) { return this.request("/oauth/revoke", { token, token_type_hint: "refresh_token" }); }
+  revoke(token: string, hint: "refresh_token" | "access_token" = "refresh_token") { return this.request("/oauth/revoke", { token, token_type_hint: hint }); }
+  /** A revocation ACK is not evidence that the previously usable access died. */
+  async accessTokenInactive(token: string): Promise<boolean> {
+    const result = await this.request("/oauth/introspect", { token, token_type_hint: "access_token" });
+    return result.active === false;
+  }
 }

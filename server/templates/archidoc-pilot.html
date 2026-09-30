@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OUVRO ARCHIDOC pilot</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem; color: #152d43; }
+    button { padding: .7rem 1rem; margin: .4rem .5rem .4rem 0; cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .6; }
+    #message { white-space: pre-wrap; padding: 1rem; background: #edf3f6; }
+    li { margin: .5rem 0; }
+  </style>
+</head>
+<body>
+  <h1>ARCHIDOC production pilot</h1>
+  <p>Limited browser-only connection for one server-approved pilot account and project. No capture or project selection is available here. Connection requires your explicit click.</p>
+  <div>
+    <button id="connect" type="button" disabled>Connect to ARCHIDOC</button>
+    <button id="refresh" type="button">Check connection and read rooms</button>
+    <button id="logout" type="button" disabled>Disconnect</button>
+  </div>
+  <p id="message" role="status" aria-live="polite">Checking pilot availability… Connection is unavailable until the server confirms eligibility.</p>
+  <h2>Rooms returned by ARCHIDOC</h2>
+  <ul id="rooms"></ul>
+  <script>
+    (() => {
+      "use strict";
+      const $ = id => document.getElementById(id);
+      const message = $("message");
+      const rooms = $("rooms");
+      const connect = $("connect");
+      const refresh = $("refresh");
+      const logout = $("logout");
+      let csrf;
+      let projectId;
+      let enabled = false;
+      let connected = false;
+      let busy = false;
+      let generation = 0;
+      const show = value => { message.textContent = value; };
+      const clear = () => { rooms.replaceChildren(); };
+      const controls = () => {
+        connect.disabled = busy || !enabled || connected || !csrf;
+        refresh.disabled = busy;
+        // A disabled policy or failed room read must not prevent owned-session cleanup.
+        logout.disabled = busy || !csrf;
+      };
+      const current = version => version === generation;
+      const reset = () => {
+        csrf = undefined;
+        projectId = undefined;
+        connected = false;
+        enabled = false;
+        clear();
+        controls();
+      };
+      async function request(path, options) {
+        const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
+        const data = await response.json();
+        if (!response.ok) {
+          const code = typeof data.error === "string" && /^[A-Za-z_]{1,64}$/.test(data.error) ? data.error : "REQUEST_FAILED";
+          throw new Error(code + " (HTTP " + response.status + ")");
+        }
+        return data;
+      }
+      async function check(version) {
+        // The pilot bootstrap does not disclose the allowed project until connected.
+        const data = await request("/api/auth/archidoc/pilot");
+        if (!current(version)) return;
+        reset();
+        if (data.enabled !== true) {
+          if (typeof data.csrfToken === "string" && data.csrfToken) csrf = data.csrfToken;
+          controls();
+          show(csrf ?
+            "Production pilot unavailable on this server. No connection can be started. Disconnect to clear this browser session." :
+            "Production pilot unavailable on this server. No connection can be started.");
+          return;
+        }
+        if (typeof data.csrfToken !== "string" || !data.csrfToken) throw new Error("AUTH_NOT_AVAILABLE");
+        enabled = true;
+        csrf = data.csrfToken;
+        if (data.connected !== true) {
+          controls();
+          show("Pilot available. Not connected. Select Connect to request access.");
+          return;
+        }
+        if (typeof data.projectId !== "string" || !data.projectId || data.projectId.length > 200) throw new Error("INVALID_PROJECT");
+        projectId = data.projectId;
+        connected = true;
+        controls();
+        show("Connected. Reading current rooms from ARCHIDOC…");
+        const result = await request("/api/project-rooms?projectId=" + encodeURIComponent(projectId));
+        if (!current(version)) return;
+        if (result.projectId !== projectId || !Array.isArray(result.rooms)) throw new Error("INVALID_ROOM_REFERENCES");
+        const items = result.rooms.map(room => {
+          if (!room || typeof room.name !== "string" || typeof room.reference !== "string" ||
+              typeof room.floor !== "string" || typeof room.roomNumber !== "string") throw new Error("INVALID_ROOM_REFERENCES");
+          const item = document.createElement("li");
+          item.textContent = room.name + " — " + room.reference + " (floor: " + room.floor + ", room number: " + room.roomNumber + ")";
+          return item;
+        });
+        if (!current(version)) return;
+        rooms.replaceChildren(...items);
+        show("Connected. ARCHIDOC returned " + items.length + " room(s).");
+      }
+      async function action(fn) {
+        if (busy) return;
+        const version = ++generation;
+        busy = true;
+        clear();
+        controls();
+        try { await fn(version); }
+        catch (error) {
+          if (!current(version)) return;
+          const cleanupCsrf = csrf;
+          reset();
+          // Failed room reads and even failed logout attempts do not prove the
+          // browser session was removed. Retain its CSRF for explicit cleanup.
+          csrf = cleanupCsrf;
+          controls();
+          const code = error instanceof Error && /^[A-Za-z_]{2,64}( \(HTTP [0-9]{3}\))?$/.test(error.message) ? error.message : "REQUEST_FAILED";
+          show(code === "PILOT_NOT_AVAILABLE (HTTP 404)" ?
+            "Production pilot unavailable on this server. No connection can be started." :
+            "Request failed: " + code + ". Check connection to retry.");
+        }
+        finally {
+          if (current(version)) { busy = false; controls(); }
+        }
+      }
+      refresh.onclick = () => action(check);
+      connect.onclick = () => {
+        if (!enabled || connected || !csrf) return;
+        void action(async version => {
+          // Always get a fresh server-approved session before starting a new flow.
+          const bootstrap = await request("/api/auth/archidoc/pilot");
+          if (!current(version)) return;
+          if (bootstrap.enabled !== true || bootstrap.connected === true || typeof bootstrap.csrfToken !== "string" || !bootstrap.csrfToken) throw new Error("AUTH_NOT_AVAILABLE");
+          csrf = bootstrap.csrfToken;
+          const data = await request("/api/auth/archidoc/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+            body: "{}",
+          });
+          if (!current(version)) return;
+          const url = new URL(data.authorizationUrl);
+          // Never display the authorization URL, state or code; reject arbitrary redirects.
+          if (url.origin !== "https://archiouvro.com" || url.pathname !== "/oauth/authorize" ||
+              url.username || url.password || url.hash ||
+              new Set(url.searchParams.keys()).size !== [...url.searchParams.keys()].length) throw new Error("UNTRUSTED_AUTHORIZATION_URL");
+          window.location.assign(url.href);
+        });
+      };
+      logout.onclick = () => {
+        if (!csrf) return;
+        void action(async version => {
+          const result = await request("/api/auth/archidoc/logout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+            body: "{}",
+          });
+          if (!current(version)) return;
+          if (typeof result.revocationConfirmed !== "boolean") throw new Error("INVALID_LOGOUT_RESPONSE");
+          reset();
+          try { localStorage.setItem("ouvro-archidoc-pilot-logout", String(Date.now())); } catch (_) { /* storage unavailable */ }
+          show(result.revocationConfirmed ?
+            "Disconnected locally; remote revocation confirmed. Check connection to reconnect." :
+            "Disconnected locally; remote revocation was not confirmed. Check connection to reconnect.");
+        });
+      };
+      window.addEventListener("storage", event => {
+        if (event.key !== "ouvro-archidoc-pilot-logout") return;
+        ++generation; // Discard in-flight room reads and session responses from before logout.
+        busy = false;
+        reset();
+        show("Disconnected in another tab. Check connection to reconnect.");
+      });
+      const outcome = new URL(location.href).searchParams.get("archidocAuth");
+      if (outcome === "denied") show("Access denied by ARCHIDOC. Checking pilot availability…");
+      else if (outcome === "failed") show("ARCHIDOC connection failed. Checking pilot availability…");
+      else if (outcome === "connected") show("Authorization completed. Checking current access…");
+      history.replaceState(null, "", location.pathname);
+      void action(check);
+    })();
+  </script>
+</body>
+</html>

@@ -12,17 +12,24 @@ import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
+import { pilotBoundaryEnabled, pilotLegacyBoundary } from "./oauth/pilot-boundary";
 import { devCaptureRouter } from "./oauth/dev-capture";
 import { createDevRoomPageRouter } from "./oauth/dev-room-page";
+import { createPilotPageRouter } from "./oauth/pilot-page";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.use(createDevRoomPageRouter());
+  app.use(createPilotPageRouter());
   app.get("/api/health", (_req, res) => {
+    // The production web bundle uses this signal to avoid independently
+    // contacting ARCHIDOC's project endpoints during the pilot.
+    res.set({ "X-Ouvro-Pilot-Boundary": pilotBoundaryEnabled() ? "true" : "false", "Cache-Control": "no-store" });
     res.json({ status: "ok", timestamp: new Date().toISOString(), uptime: process.uptime() });
   });
 
   // Must precede legacy integration middleware; disabled auth never needs its config.
   app.use("/api", oauthRouter);
+  app.use("/api", pilotLegacyBoundary);
   app.use("/api", devCaptureRouter);
   app.use("/api", aiRouter);
   app.use("/api", archidocRouter);

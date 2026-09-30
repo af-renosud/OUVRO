@@ -1,4 +1,5 @@
 import type { FeatherIconName } from "@/lib/types";
+import { Platform } from "react-native";
 import { withRequestTimeout } from "./request-timeout";
 import { parseProjectRooms } from "../../shared/project-rooms";
 
@@ -84,6 +85,19 @@ import {
 const ARCHIDOC_API_URL = process.env.EXPO_PUBLIC_ARCHIDOC_API_URL;
 
 if (__DEV__) console.log("[ARCHIDOC] API URL configured:", ARCHIDOC_API_URL || "NOT SET");
+
+async function requireWebProjectBoundary(): Promise<void> {
+  if (Platform.OS !== "web" || process.env.NODE_ENV !== "production") return;
+  const { getApiUrl } = await import("./query-client");
+  const response = await fetch(new URL("/api/health", getApiUrl()).toString(), {
+    credentials: "include",
+    cache: "no-store",
+  });
+  // Only a definitive response from our BFF can authorize a direct upstream
+  // read. An absent signal or failed health check cannot bypass the pilot.
+  if (!response.ok || response.headers.get("X-Ouvro-Pilot-Boundary") !== "false")
+    throw new Error("Direct ARCHIDOC project access is unavailable.");
+}
 
 async function archidocApiFetch(
   path: string,
@@ -309,6 +323,7 @@ export async function devCaptureRequest(
 }
 
 export async function fetchArchidocProjects(): Promise<MappedProject[]> {
+  await requireWebProjectBoundary();
   const data = await withRequestTimeout(async (signal) => {
     const response = await archidocApiFetch("/api/ouvro/projects", { signal });
     return await response.json();
@@ -329,6 +344,7 @@ export async function fetchArchidocProjects(): Promise<MappedProject[]> {
 }
 
 export async function fetchProjectById(projectId: string): Promise<MappedProject | null> {
+  await requireWebProjectBoundary();
   const response = await archidocApiFetch(`/api/ouvro/projects/${projectId}`, { allowNotFound: true });
 
   if (response.status === 404) return null;

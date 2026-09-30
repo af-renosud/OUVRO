@@ -10,6 +10,7 @@ export interface Grant {
 }
 export interface Session {
   profile: OAuthProfile;
+  policyFingerprint?: string;
   credential: string;
   csrf: string;
   logoutCsrf?: string[];
