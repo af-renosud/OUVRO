@@ -89,6 +89,18 @@ export class Protocol {
     }
   }
   async tokens(form: Record<string, string>, diagnostic?: CallbackLifecycle) {
+    if (form.grant_type === "authorization_code") {
+      diagnostic?.at("token_preparation");
+      const verifier = form.code_verifier;
+      const unavailable = verifier === undefined || verifier === null || verifier === "";
+      diagnostic?.verifier(unavailable);
+      // Stored values can be malformed at runtime. Block before discovery or
+      // request serialization; never synthesize, coerce, or normalize PKCE.
+      if (typeof verifier !== "string" || verifier.length === 0) {
+        diagnostic?.result(unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid");
+        throw new OAuthError(400, unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID");
+      }
+    }
     const result = tokenSchema.safeParse(await this.request("/oauth/token", form, undefined, diagnostic));
     if (!result.success) {
       diagnostic?.invalidTokenResponse();

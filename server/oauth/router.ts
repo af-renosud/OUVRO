@@ -275,8 +275,6 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
             return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
           }
         diagnostic?.at("token_preparation");
-        // Observation only: missing verifier handling is intentionally unchanged.
-        diagnostic?.verifier(typeof pending.verifier !== "string" || pending.verifier.length === 0);
          const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: callbackUrl, code_verifier: pending.verifier }, diagnostic);
         diagnostic?.at("identity_validation");
         const identity = await verifyIssued(tokens, pending.project);

@@ -2248,6 +2248,16 @@ var Protocol = class {
     }
   }
   async tokens(form, diagnostic) {
+    if (form.grant_type === "authorization_code") {
+      diagnostic?.at("token_preparation");
+      const verifier = form.code_verifier;
+      const unavailable = verifier === void 0 || verifier === null || verifier === "";
+      diagnostic?.verifier(unavailable);
+      if (typeof verifier !== "string" || verifier.length === 0) {
+        diagnostic?.result(unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid");
+        throw new OAuthError(400, unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID");
+      }
+    }
     const result = tokenSchema.safeParse(await this.request("/oauth/token", form, void 0, diagnostic));
     if (!result.success) {
       diagnostic?.invalidTokenResponse();
@@ -2565,7 +2575,6 @@ function createOAuthRouter(options = {}) {
           return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
         }
         diagnostic?.at("token_preparation");
-        diagnostic?.verifier(typeof pending.verifier !== "string" || pending.verifier.length === 0);
         const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code, redirect_uri: callbackUrl, code_verifier: pending.verifier }, diagnostic);
         diagnostic?.at("identity_validation");
         const identity = await verifyIssued(tokens, pending.project);

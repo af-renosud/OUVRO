@@ -10,7 +10,7 @@ export function ArchidocAuthOutcome() {
     window.history.replaceState(window.history.state, "", cleanUrl);
     return outcome === "connected" ? "ARCHIDOC : autorisation reçue. L’accès au projet sera vérifié avant de charger les pièces."
       : outcome === "denied" ? "ARCHIDOC : autorisation refusée. Vos captures sont conservées."
-        : outcome === "failed" ? "ARCHIDOC : connexion échouée. Réessayez depuis le projet. Vos captures sont conservées." : "";
+        : outcome === "failed" ? "La connexion ARCHIDOC n’a pas pu être terminée. Démarrez manuellement une nouvelle connexion depuis le projet. Vos captures sont conservées." : "";
   });
   if (!message) return null;
   return <View accessibilityRole="alert" style={{ position: "absolute", top: 48, left: 12, right: 12, padding: 16, backgroundColor: "#e6f2f4", zIndex: 100 }}>

@@ -13,6 +13,7 @@ export type CallbackCategory =
   | "authorization_error" | "discovery_failure" | "token_http_rejection"
   | "token_network_failure" | "token_timeout" | "token_response_invalid"
   | "identity_validation_failure" | "token_persistence_failure"
+  | "pkce_verifier_unavailable" | "pkce_verifier_invalid"
   | "internal_failure" | "response_closed" | "callback_incomplete";
 export type CallbackOutcome = "success" | "rejected" | "failure" | "interrupted";
 export type LifecycleDiagnostic = {

@@ -102,7 +102,7 @@
       });
       const outcome = new URL(location.href).searchParams.get("archidocAuth");
       if (outcome === "denied") show("Access denied by ARCHIDOC. Check status or try connecting again.");
-      else if (outcome === "failed") show("ARCHIDOC connection failed. Check status or try again.");
+      else if (outcome === "failed") show("ARCHIDOC sign-in could not be completed. Start a new connection attempt manually with Connect to ARCHIDOC.");
       else if (outcome === "connected") show("Authorization completed. Checking current access and rooms…");
       // Remove callback outcome, leaving no OAuth parameters in browser history.
       history.replaceState(null, "", location.pathname);

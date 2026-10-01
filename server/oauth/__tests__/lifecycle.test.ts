@@ -253,22 +253,148 @@ test("discovery failure never claims token dispatch, and consumes state in exist
   } finally { await f.close(); }
 });
 
-test("missing verifier is diagnostic only; existing token transport and success are unchanged", async () => {
-  const f = await fixture({ token: async (_url, init) => {
-    assert.equal(new URLSearchParams(String(init.body)).get("code_verifier"), "undefined");
+const invalidVerifiers = [
+  { label: "missing", value: undefined, unavailable: true },
+  { label: "null", value: null, unavailable: true },
+  { label: "empty", value: "", unavailable: true },
+  { label: "false", value: false, unavailable: false },
+  { label: "zero", value: 0, unavailable: false },
+  { label: "number", value: 42, unavailable: false },
+  { label: "array", value: ["SENTINEL-array-verifier"], unavailable: false },
+  { label: "object", value: { secret: "SENTINEL-object-verifier" }, unavailable: false },
+];
+for (const sample of invalidVerifiers) for (const logging of ["normal", "throw", "reject"] as const) {
+  test(`PKCE ${sample.label}, logger ${logging}: block before discovery, consume once, safe failure`, async () => {
+    const f = await fixture({ logger: () => {
+      if (logging === "throw") throw new Error(rawError);
+      if (logging === "reject") return Promise.reject(new Error(rawError));
+    } });
+    try {
+      const seed = f.seed();
+      if (sample.label === "missing") delete (seed.session.pending as Partial<NonNullable<Session["pending"]>>).verifier;
+      else (seed.session.pending as { verifier: unknown }).verifier = sample.value;
+      const response = await f.request(path, seed.cookie);
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.location, `${ORIGIN}/archidoc-pilot?archidocAuth=failed`);
+      assert.equal(response.headers["set-cookie"], undefined);
+      const result = terminal(f.entries);
+      assert.equal(result.stage, "token_preparation");
+      assert.equal(result.category, sample.unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid");
+      assert.equal(result.pkceVerifierUnavailable, sample.unavailable);
+      assert.equal(result.outcome, "failure");
+      assert.equal(result.httpStatus, 303);
+      assert.equal(result.responseCompletion, "finished");
+      assert.equal(result.tokenRequestAttempted, false);
+      assert.equal(result.tokenHttpStatus, undefined);
+      assert.deepEqual(f.entries.map(entry => entry.event), ["callback_received", "callback_outcome"]);
+      assert.deepEqual(f.calls, [], "neither discovery nor token transport may run");
+      assert.deepEqual(f.trace, ["lock", "load", "consume"]);
+      assert.equal(f.rows.get(seed.id)?.pending, undefined);
+      assert.deepEqual(f.rows.get(seed.id)?.grants, {});
+
+      const firstCount = f.entries.length;
+      const repeated = await f.request(path, seed.cookie);
+      assert.equal(repeated.status, 400);
+      assert.equal(terminal(f.entries.slice(firstCount)).category, "pending_state_unavailable");
+      assert.deepEqual(f.calls, []);
+      assert.deepEqual(f.trace, ["lock", "load", "consume", "lock", "load"]);
+      assert.equal(f.rows.get(seed.id)?.pending, undefined, "never restore state to make the code retryable");
+      assert.equal(new Set(f.entries.map(entry => entry.requestId)).size, 2);
+      const logged = JSON.stringify(f.entries);
+      for (const sensitive of ["SENTINEL", seed.id, seed.cookie, seed.session.credential]) {
+        assert.equal(logged.includes(sensitive), false);
+        assert.equal(response.body.includes(sensitive), false);
+      }
+      await new Promise<void>(resolve => setImmediate(resolve));
+    } finally { await f.close(); }
+  });
+}
+
+for (const sample of invalidVerifiers) {
+  test(`shared Protocol.tokens boundary blocks ${sample.label} even without diagnostics`, async () => {
+    let calls = 0;
+    const protocol = new Protocol(config, async () => { calls++; throw new Error("Transport must not be invoked"); });
+    await assert.rejects(protocol.tokens({
+      grant_type: "authorization_code", code, code_verifier: sample.value,
+    } as unknown as Record<string, string>), {
+      status: 400, code: sample.unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID",
+    });
+    assert.equal(calls, 0);
+  });
+}
+
+for (const storedVerifier of [verifier, " \tSENTINEL-unchanged-verifier+%&\n ", " "]) {
+  test(`non-empty stored verifier passes unchanged (${storedVerifier === verifier ? "canonical" : storedVerifier === " " ? "whitespace" : "untrimmed"})`, async () => {
+    const f = await fixture({ token: async (_url, init) => {
+      assert.equal(new URLSearchParams(String(init.body)).get("code_verifier"), storedVerifier);
+      return json(tokens);
+    } });
+    try {
+      const seed = f.seed();
+      seed.session.pending!.verifier = storedVerifier;
+      const response = await f.request(path, seed.cookie);
+      assert.equal(response.headers.location, `${ORIGIN}/archidoc-pilot?archidocAuth=connected`);
+      assert.ok(response.headers["set-cookie"]);
+      const result = terminal(f.entries);
+      assert.equal(result.outcome, "success");
+      assert.equal(result.pkceVerifierUnavailable, false);
+      assert.equal(result.tokenRequestAttempted, true);
+      assert.equal(f.rows.get(seed.id)?.pending, undefined);
+      assert.equal(f.rows.get(seed.id)?.grants[project].access, tokens.access_token);
+      assert.deepEqual(f.trace, ["lock", "load", "consume", "discovery", "transport", "persist"]);
+    } finally { await f.close(); }
+  });
+}
+
+test("refresh token calls do not require or validate a PKCE verifier", async () => {
+  const requests: URLSearchParams[] = [];
+  const protocol = new Protocol(config, async (url, init) => {
+    if (url.endsWith("/.well-known/oauth-authorization-server")) return json(metadata);
+    assert.ok(url.endsWith("/oauth/token"));
+    requests.push(new URLSearchParams(String(init.body)));
     return json(tokens);
-  } });
-  try {
-    const seed = f.seed();
-    delete (seed.session.pending as Partial<NonNullable<Session["pending"]>>).verifier;
-    const response = await f.request(path, seed.cookie);
-    assert.equal(response.status, 303);
-    const result = terminal(f.entries);
-    assert.equal(result.pkceVerifierUnavailable, true);
-    assert.equal(result.outcome, "success");
-    assert.equal(f.entries[1].pkceVerifierUnavailable, true);
-  } finally { await f.close(); }
+  });
+  for (const sample of invalidVerifiers) {
+    const result = await protocol.tokens({
+      grant_type: "refresh_token", refresh_token: tokens.refresh_token, code_verifier: sample.value,
+    } as unknown as Record<string, string>);
+    assert.deepEqual(result, tokens);
+  }
+  assert.equal(requests.length, invalidVerifiers.length);
+  assert.ok(requests.every(form => form.get("grant_type") === "refresh_token" && form.get("refresh_token") === tokens.refresh_token));
 });
+
+test("invalid stored verifier is not coerced or substituted at the shared boundary", async () => {
+  let calls = 0;
+  const protocol = new Protocol(config, async () => { calls++; throw new Error("Transport must not be invoked"); });
+  const malformed = { toString() { throw new Error("SENTINEL-coercion-must-not-run"); } };
+  await assert.rejects(protocol.tokens({
+    grant_type: "authorization_code", code, code_verifier: malformed,
+  } as unknown as Record<string, string>), { status: 400, code: "PKCE_VERIFIER_INVALID" });
+  assert.equal(calls, 0);
+});
+
+for (const scenario of ["expiry", "state-rejection", "denial", "consumption-failure"] as const) {
+  test(`existing ${scenario} precedes missing-verifier guard`, async () => {
+    const f = await fixture({ fault: scenario === "consumption-failure" ? "consume" : undefined });
+    try {
+      const seed = f.seed();
+      delete (seed.session.pending as Partial<NonNullable<Session["pending"]>>).verifier;
+      if (scenario === "expiry") seed.session.pending!.expires = 1;
+      if (scenario === "state-rejection") seed.session.pending!.state = "x".repeat(43);
+      await f.request(scenario === "denial" ? path.replace(`code=${code}`, "error=access_denied") : path, seed.cookie);
+      const result = terminal(f.entries);
+      assert.equal(result.category, {
+        expiry: "state_expired", "state-rejection": "state_rejected",
+        denial: "authorization_denied", "consumption-failure": "state_persistence_failure",
+      }[scenario]);
+      assert.equal(result.pkceVerifierUnavailable, false, "absence was not examined before earlier checks");
+      assert.equal(result.tokenRequestAttempted, false);
+      assert.equal(f.rows.get(seed.id)?.pending === undefined, scenario === "denial");
+      assert.deepEqual(f.calls, []);
+    } finally { await f.close(); }
+  });
+}
 
 for (const [body, status] of [["{SENTINEL-parser-body", 400], [JSON.stringify({ data: "SENTINEL".repeat(1000) }), 413]] as const) {
   test(`early diagnostics precede JSON parser rejection ${status}`, async () => {
@@ -404,7 +530,7 @@ for (const loggerFailure of ["throw", "reject"] as const) for (const flow of ["s
 test("existing discovery logger rejected promises remain fail-safe", async () => {
   const protocol = new Protocol(config, async () => { throw new Error(rawError); },
     () => Promise.reject(new Error("SENTINEL-logger")));
-  await assert.rejects(protocol.tokens({ grant_type: "authorization_code", code }), { code: "OAUTH_DISCOVERY_INVALID" });
+  await assert.rejects(protocol.tokens({ grant_type: "authorization_code", code, code_verifier: verifier }), { code: "OAUTH_DISCOVERY_INVALID" });
   await new Promise<void>(resolve => setImmediate(resolve));
 });
 
@@ -416,7 +542,7 @@ test("default console sinks are also fail-safe for returned rejected promises", 
     const diagnostic = new CallbackLifecycle();
     diagnostic.complete({ statusCode: 400, headersSent: true }, true);
     const protocol = new Protocol(config, async () => { throw new Error(rawError); });
-    await assert.rejects(protocol.tokens({ grant_type: "authorization_code", code }), { code: "OAUTH_DISCOVERY_INVALID" });
+    await assert.rejects(protocol.tokens({ grant_type: "authorization_code", code, code_verifier: verifier }), { code: "OAUTH_DISCOVERY_INVALID" });
     await new Promise<void>(resolve => setImmediate(resolve));
   } finally {
     console.info = originalInfo;

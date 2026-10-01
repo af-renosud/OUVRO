@@ -8,7 +8,7 @@
     body { font: 16px system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem; color: #152d43; }
     button { padding: .7rem 1rem; margin: .4rem .5rem .4rem 0; cursor: pointer; }
     button:disabled { cursor: not-allowed; opacity: .6; }
-    #message { white-space: pre-wrap; padding: 1rem; background: #edf3f6; }
+    #message, #auth-outcome { white-space: pre-wrap; padding: 1rem; background: #edf3f6; }
     li { margin: .5rem 0; }
   </style>
 </head>
@@ -21,6 +21,7 @@
     <button id="logout" type="button" disabled>Disconnect</button>
   </div>
   <p id="message" role="status" aria-live="polite">Checking pilot availability… Connection is unavailable until the server confirms eligibility.</p>
+  <p id="auth-outcome" role="alert" hidden></p>
   <h2>Rooms returned by ARCHIDOC</h2>
   <ul id="rooms"></ul>
   <script>
@@ -177,7 +178,11 @@
       });
       const outcome = new URL(location.href).searchParams.get("archidocAuth");
       if (outcome === "denied") show("Access denied by ARCHIDOC. Checking pilot availability…");
-      else if (outcome === "failed") show("ARCHIDOC connection failed. Checking pilot availability…");
+      else if (outcome === "failed") {
+        // Keep the safe callback failure visible when bootstrap updates status.
+        $("auth-outcome").textContent = "ARCHIDOC sign-in could not be completed. Start a new connection attempt manually with Connect to ARCHIDOC when available.";
+        $("auth-outcome").hidden = false;
+      }
       else if (outcome === "connected") show("Authorization completed. Checking current access…");
       history.replaceState(null, "", location.pathname);
       void action(check);

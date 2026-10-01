@@ -31,19 +31,20 @@ test("pilot page is inspectable without a grant and is never cacheable", async (
 });
 
 type Reply = { status?: number; body: Record<string, unknown> };
-function page(respond: (path: string, options: Record<string, unknown>) => Promise<Reply>) {
+function page(respond: (path: string, options: Record<string, unknown>) => Promise<Reply>, query = "") {
   const nodes = new Map<string, {
-    disabled: boolean; textContent: string; children: { textContent: string }[];
+    disabled: boolean; hidden: boolean; textContent: string; children: { textContent: string }[];
     onclick?: () => void; replaceChildren: (...items: { textContent: string }[]) => void;
   }>();
-  for (const id of ["connect", "refresh", "logout", "message", "rooms"]) {
-    const node = { disabled: id !== "refresh", textContent: "", children: [] as { textContent: string }[],
+  for (const id of ["connect", "refresh", "logout", "message", "auth-outcome", "rooms"]) {
+    const node = { disabled: id !== "refresh", hidden: id === "auth-outcome", textContent: "", children: [] as { textContent: string }[],
       replaceChildren(...items: { textContent: string }[]) { this.children = items; } };
     nodes.set(id, node);
   }
   const events: Record<string, (event: { key: string }) => void> = {};
   const redirects: string[] = [];
   const stored: string[] = [];
+  const cleaned: string[] = [];
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script);
   runInNewContext(script, {
@@ -53,14 +54,54 @@ function page(respond: (path: string, options: Record<string, unknown>) => Promi
       return { ok: (reply.status || 200) < 400, status: reply.status || 200, json: async () => reply.body };
     },
     window: { location: { assign: (url: string) => redirects.push(url) }, addEventListener: (name: string, cb: (event: { key: string }) => void) => { events[name] = cb; } },
-    location: { href: "https://ouvro.example/archidoc-pilot", pathname: "/archidoc-pilot" },
-    history: { replaceState: () => undefined },
+    location: { href: "https://ouvro.example/archidoc-pilot" + query, pathname: "/archidoc-pilot" },
+    history: { replaceState: (_state: unknown, _title: string, url: string) => { cleaned.push(url); } },
     localStorage: { setItem: (key: string) => stored.push(key) },
     URL, Set, Date, Error, encodeURIComponent,
   });
-  return { nodes, events, redirects, stored, click: (id: string) => nodes.get(id)?.onclick?.() };
+  return { nodes, events, redirects, stored, cleaned, click: (id: string) => nodes.get(id)?.onclick?.() };
 }
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+
+for (const bootstrap of ["available", "disabled", "error", "existing-connection"] as const) {
+  test(`safe callback failure stays visible after ${bootstrap} bootstrap without restarting OAuth`, async () => {
+    const calls: string[] = [];
+    const p = page(async path => {
+      calls.push(path);
+      if (path.startsWith("/api/project-rooms")) return { body: { projectId: "approved", rooms: [] } };
+      assert.equal(path, "/api/auth/archidoc/pilot", "no start, exchange, or retry during page bootstrap");
+      if (bootstrap === "error") return { status: 503, body: { error: "AUTH_NOT_AVAILABLE" } };
+      return { body: { enabled: bootstrap !== "disabled", connected: bootstrap === "existing-connection", csrfToken: "csrf",
+        ...(bootstrap === "existing-connection" ? { projectId: "approved" } : {}) } };
+    }, "?archidocAuth=failed&code=SENTINEL-code&state=SENTINEL-state");
+    const initial = p.nodes.get("auth-outcome")?.textContent;
+    assert.match(initial || "", /sign-in could not be completed.*new connection attempt manually/);
+    await tick();
+    assert.equal(p.nodes.get("auth-outcome")?.textContent, initial);
+    assert.equal(p.nodes.get("auth-outcome")?.hidden, false);
+    assert.deepEqual(p.cleaned, ["/archidoc-pilot"]);
+    assert.deepEqual(p.redirects, []);
+    assert.ok(calls.length >= 1);
+    assert.equal([...p.nodes.values()].some(node => node.textContent.includes("SENTINEL")), false);
+  });
+}
+
+test("failed callback only starts a fresh connection after an explicit Connect click", async () => {
+  const calls: string[] = [];
+  const p = page(async path => {
+    calls.push(path);
+    if (path === "/api/auth/archidoc/pilot") return { body: { enabled: true, connected: false, csrfToken: "fresh-csrf" } };
+    assert.equal(path, "/api/auth/archidoc/start");
+    return { body: { authorizationUrl: "https://archiouvro.com/oauth/authorize?state=new-synthetic-state" } };
+  }, "?archidocAuth=failed");
+  await tick();
+  assert.deepEqual(calls, ["/api/auth/archidoc/pilot"]);
+  assert.deepEqual(p.redirects, []);
+  p.click("connect");
+  await tick();
+  assert.deepEqual(calls, ["/api/auth/archidoc/pilot", "/api/auth/archidoc/pilot", "/api/auth/archidoc/start"]);
+  assert.equal(p.redirects.length, 1);
+});
 
 test("disabled policy cannot start authorization; connected pilot reads only its server-returned project", async () => {
   const paths: string[] = [];
