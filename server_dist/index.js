@@ -165,8 +165,8 @@ aiRouter.post("/transcribe", async (req, res) => {
     return res.json({ transcription });
   } catch (error) {
     console.error("Error transcribing audio:", error);
-    const { status, message } = formatServerError(error, "Transcribe Audio");
-    return res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Transcribe Audio");
+    return res.status(status2).json({ error: message });
   }
 });
 aiRouter.post("/translate", async (req, res) => {
@@ -194,8 +194,8 @@ ${text}`
     return res.json({ translation });
   } catch (error) {
     console.error("Error translating text:", error);
-    const { status, message } = formatServerError(error, "Translate Text");
-    return res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Translate Text");
+    return res.status(status2).json({ error: message });
   }
 });
 
@@ -217,8 +217,8 @@ archidocRouter.post("/archidoc/upload-url", async (req, res) => {
     }
     res.json(result.data);
   } catch (error) {
-    const { status, message } = formatServerError(error, "Upload URL request");
-    res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Upload URL request");
+    res.status(status2).json({ error: message });
   }
 });
 archidocRouter.post("/archidoc/download-url", async (req, res) => {
@@ -238,8 +238,8 @@ archidocRouter.post("/archidoc/download-url", async (req, res) => {
     }
     res.json(result.data);
   } catch (error) {
-    const { status, message } = formatServerError(error, "Download URL request");
-    res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Download URL request");
+    res.status(status2).json({ error: message });
   }
 });
 archidocRouter.post("/archidoc/register-asset", async (req, res) => {
@@ -257,8 +257,8 @@ archidocRouter.post("/archidoc/register-asset", async (req, res) => {
     }
     res.json(result.data);
   } catch (error) {
-    const { status, message } = formatServerError(error, "Register asset");
-    res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Register asset");
+    res.status(status2).json({ error: message });
   }
 });
 archidocRouter.post("/archidoc/create-observation", async (req, res) => {
@@ -289,8 +289,8 @@ archidocRouter.post("/archidoc/create-observation", async (req, res) => {
     console.log("[CreateObs] Created in ARCHIDOC, ID:", obsData.id);
     res.json({ archidocObservationId: obsData.id });
   } catch (error) {
-    const { status, message } = formatServerError(error, "Create observation");
-    res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Create observation");
+    res.status(status2).json({ error: message });
   }
 });
 
@@ -366,8 +366,8 @@ syncRouter.post("/tasks/sync", requireArchidocUrl, async (req, res) => {
     return res.status(200).json({ success: true, localId, archidocTaskId });
   } catch (error) {
     console.error(`[Task Sync] localId=${localId} \u2014 unexpected error:`, error);
-    const { status, message } = formatServerError(error, "Task Sync");
-    const responseStatus = status === 503 || status === 504 ? status : 502;
+    const { status: status2, message } = formatServerError(error, "Task Sync");
+    const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
     return res.status(responseStatus).json({ success: false, error: message, localId });
   }
 });
@@ -733,8 +733,8 @@ function createDQERouter(deps = {}) {
           `[DQE Submit] localId=${localId} \u2014 unexpected error:`,
           error
         );
-        const { status, message } = formatServerError(error, "DQE Submit");
-        const responseStatus = status === 503 || status === 504 ? status : 502;
+        const { status: status2, message } = formatServerError(error, "DQE Submit");
+        const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
         return res.status(responseStatus).json({ success: false, error: message, localId });
       }
     }
@@ -986,8 +986,8 @@ function createSnagsRouter(deps = {}) {
         const duplicate = result.data?.duplicate === true;
         return res.status(200).json({ success: true, localId, archidocSnagId, deepLink, duplicate });
       } catch (error) {
-        const { status, message } = formatServerError(error, "Snag Submit");
-        const responseStatus = status === 503 || status === 504 ? status : 502;
+        const { status: status2, message } = formatServerError(error, "Snag Submit");
+        const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
         return res.status(responseStatus).json({ success: false, error: message, localId });
       }
     }
@@ -1180,8 +1180,8 @@ function createSiteRemindersRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(error, "Site Reminders List");
-        return res.status(status).json({ error: message });
+        const { status: status2, message } = formatServerError(error, "Site Reminders List");
+        return res.status(status2).json({ error: message });
       }
     }
   );
@@ -1220,11 +1220,11 @@ function createSiteRemindersRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(
+        const { status: status2, message } = formatServerError(
           error,
           "Site Reminders Toggle"
         );
-        return res.status(status).json({ error: message });
+        return res.status(status2).json({ error: message });
       }
     }
   );
@@ -1344,8 +1344,8 @@ function createContractorsRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(error, "Contractors List");
-        return res.status(status).json({ error: message });
+        const { status: status2, message } = formatServerError(error, "Contractors List");
+        return res.status(status2).json({ error: message });
       }
     }
   );
@@ -1469,11 +1469,11 @@ function createUploadsRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(
+        const { status: status2, message } = formatServerError(
           error,
           "Upload URL request"
         );
-        const responseStatus = status === 503 || status === 504 ? status : 502;
+        const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
         return res.status(responseStatus).json({ error: message });
       }
     }
@@ -1587,8 +1587,8 @@ Spoken command:
     }
     return res.json({ intent });
   } catch (error) {
-    const { status, message } = formatServerError(error, "Voice Interpret");
-    return res.status(status).json({ error: message });
+    const { status: status2, message } = formatServerError(error, "Voice Interpret");
+    return res.status(status2).json({ error: message });
   }
 });
 
@@ -1596,8 +1596,8 @@ Spoken command:
 import { Router as Router10 } from "express";
 var notesRouter = Router10();
 var MAX_CONTENT_LENGTH = 1e4;
-function looksLikeRouteNotDeployed(status, bodyText) {
-  if (status !== 404) return false;
+function looksLikeRouteNotDeployed(status2, bodyText) {
+  if (status2 !== 404) return false;
   return /cannot\s+(get|post)/i.test(bodyText) || /<\s*(?:!doctype|html)/i.test(bodyText);
 }
 notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
@@ -1652,8 +1652,8 @@ notesRouter.post("/notes/sync", requireArchidocUrl, async (req, res) => {
     console.log(`[Note Sync] localId=${localId} \u2014 synced, archidocNoteId=${archidocNoteId}`);
     return res.status(200).json({ success: true, localId, archidocNoteId });
   } catch (error) {
-    const { status, message } = formatServerError(error, "Note Sync");
-    const responseStatus = status === 503 || status === 504 ? status : 502;
+    const { status: status2, message } = formatServerError(error, "Note Sync");
+    const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
     return res.status(responseStatus).json({ success: false, error: message, localId });
   }
 });
@@ -1727,8 +1727,8 @@ function createProjectFilesRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(error, "Project Files List");
-        return res.status(status).json({ error: message });
+        const { status: status2, message } = formatServerError(error, "Project Files List");
+        return res.status(status2).json({ error: message });
       }
     }
   );
@@ -1747,8 +1747,8 @@ function createProjectFilesRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
-        const { status, message } = formatServerError(error, "Project Files DownloadUrl");
-        return res.status(status).json({ error: message });
+        const { status: status2, message } = formatServerError(error, "Project Files DownloadUrl");
+        return res.status(status2).json({ error: message });
       }
     }
   );
@@ -1919,6 +1919,131 @@ function validateDiscovery(metadata, profile) {
   }
 }
 
+// server/oauth/lifecycle.ts
+import { randomUUID } from "node:crypto";
+function safeDiagnosticLog(logger, entry) {
+  try {
+    void Promise.resolve(logger(entry)).catch(() => {
+    });
+  } catch {
+  }
+}
+var defaultLogger = (entry) => console.info("oauth_lifecycle", entry);
+var status = (value) => Number.isInteger(value) && value >= 100 && value <= 599 ? value : void 0;
+function isTimeout(error, signal) {
+  try {
+    if (signal?.aborted && signal.reason?.name === "TimeoutError") return true;
+    let current = error;
+    for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
+      const item = current;
+      if (item.name === "TimeoutError" || ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(item.code)) return true;
+      current = item.cause;
+    }
+  } catch {
+  }
+  return false;
+}
+var CallbackLifecycle = class {
+  constructor(logger = defaultLogger) {
+    this.logger = logger;
+    this.emit("callback_received");
+  }
+  requestId = randomUUID();
+  stage = "callback_entry";
+  category = "none";
+  outcome = "failure";
+  attempted = false;
+  missingVerifier = false;
+  tokenStatus;
+  terminal = false;
+  emit(event, terminal) {
+    safeDiagnosticLog(this.logger, {
+      diagnosticVersion: "oauth-lifecycle-v1",
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      requestId: this.requestId,
+      event,
+      stage: this.stage,
+      tokenRequestAttempted: this.attempted,
+      pkceVerifierUnavailable: this.missingVerifier,
+      ...this.tokenStatus === void 0 ? {} : { tokenHttpStatus: this.tokenStatus },
+      ...terminal
+    });
+  }
+  at(stage) {
+    this.stage = stage;
+  }
+  result(category, outcome = "failure") {
+    this.category = category;
+    this.outcome = outcome;
+  }
+  verifier(unavailable) {
+    this.missingVerifier = unavailable;
+  }
+  dispatched() {
+    if (this.attempted) return;
+    this.attempted = true;
+    this.stage = "token_transport";
+    this.emit("token_request_dispatched");
+  }
+  tokenResponse(httpStatus, ok) {
+    this.tokenStatus = status(httpStatus);
+    this.at("token_body");
+    if (!ok) this.result("token_http_rejection");
+  }
+  invalidTokenResponse() {
+    if (this.category === "none") this.result("token_response_invalid");
+  }
+  tokenFailure(error, signal) {
+    if (this.category !== "none") return;
+    this.result(!this.attempted ? "internal_failure" : isTimeout(error, signal) ? "token_timeout" : this.stage === "token_validation" ? "token_response_invalid" : "token_network_failure");
+  }
+  caught(code) {
+    if (this.category !== "none") return;
+    if (code === "AUTH_NOT_AVAILABLE") return this.result("auth_unavailable");
+    if (code === "SESSION_REQUIRED") return this.result("session_unavailable", "rejected");
+    if (code === "invalid_request") return this.result("request_rejected", "rejected");
+    if (code === "PILOT_SESSION_INVALID" || code === "PILOT_PROJECT_FORBIDDEN" || code === "PILOT_NOT_AVAILABLE" || code === "PILOT_WEB_ONLY") return this.result("policy_rejected", "rejected");
+    const categories = {
+      session_lookup: "session_unavailable",
+      state_validation: "state_rejected",
+      state_consumption: "state_persistence_failure",
+      identity_validation: "identity_validation_failure",
+      token_persistence: "token_persistence_failure"
+    };
+    this.result(categories[this.stage] || "internal_failure");
+  }
+  complete(res, finished) {
+    if (this.terminal) return;
+    this.terminal = true;
+    const httpStatus = finished || res.headersSent ? status(res.statusCode) : void 0;
+    const entryRejected = this.stage === "callback_entry" && httpStatus !== void 0 && httpStatus >= 400;
+    this.emit("callback_outcome", {
+      outcome: finished ? entryRejected ? "rejected" : this.outcome : "interrupted",
+      category: !finished ? "response_closed" : entryRejected ? "request_rejected" : this.category === "none" && this.stage !== "success" ? "callback_incomplete" : this.category,
+      ...httpStatus === void 0 ? {} : { httpStatus },
+      responseCompletion: finished ? "finished" : "premature_close"
+    });
+  }
+};
+var callbacks = /* @__PURE__ */ new WeakMap();
+function callbackLifecycle(req, res, logger) {
+  const existing = callbacks.get(req);
+  if (existing) return existing;
+  const diagnostic = new CallbackLifecycle(logger);
+  callbacks.set(req, diagnostic);
+  res.once("finish", () => diagnostic.complete(res, true));
+  res.once("close", () => diagnostic.complete(res, res.writableFinished));
+  return diagnostic;
+}
+function callbackDiagnostics(logger) {
+  return (req, res, next) => {
+    if (/^\/api\/auth\/archidoc\/callback\/?$/i.test(req.url.split("?", 1)[0])) {
+      callbackLifecycle(req, res, logger);
+    }
+    next();
+  };
+}
+
 // server/oauth/discovery.ts
 var MAX_BYTES = 65536;
 var PATH = "/.well-known/oauth-authorization-server";
@@ -2010,10 +2135,7 @@ async function discover(origin, profile, transport, logger) {
       ...stage === "redirect" ? { redirectTarget: safeUrl(response?.headers.get("location"), url) } : {},
       ...code ? { errorCode: code } : {}
     };
-    try {
-      logger(diagnostic);
-    } catch {
-    }
+    safeDiagnosticLog(logger, diagnostic);
     throw error;
   }
 }
@@ -2027,9 +2149,9 @@ var ORIGIN = new URL(CALLBACK).origin;
 var opaque = z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
 var project = z.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
 var OAuthError = class extends Error {
-  constructor(status, code, retryAfter) {
+  constructor(status2, code, retryAfter) {
     super(code);
-    this.status = status;
+    this.status = status2;
     this.code = code;
     this.retryAfter = retryAfter;
   }
@@ -2051,9 +2173,7 @@ var tokenSchema = z.object({
   scope: z.literal(SCOPE)
 });
 var Protocol = class {
-  constructor(config, transport = fetch, discoveryLogger = (diagnostic) => {
-    console.warn("oauth_discovery_failure", diagnostic);
-  }) {
+  constructor(config, transport = fetch, discoveryLogger = (diagnostic) => console.warn("oauth_discovery_failure", diagnostic)) {
     this.config = config;
     this.transport = transport;
     this.discoveryLogger = discoveryLogger;
@@ -2071,19 +2191,29 @@ var Protocol = class {
       }
     })();
   }
-  async request(path2, form, token) {
+  async request(path2, form, token, diagnostic) {
+    let signal;
     try {
-      await this.ensureDiscovery();
-      const response = await this.transport(`${this.origin}${path2}`, {
+      try {
+        await this.ensureDiscovery();
+      } catch (error) {
+        diagnostic?.result("discovery_failure");
+        throw error;
+      }
+      const url = `${this.origin}${path2}`;
+      const init = {
         method: form ? "POST" : "GET",
         redirect: "error",
-        signal: AbortSignal.timeout(12e3),
+        signal: signal = AbortSignal.timeout(12e3),
         headers: form ? {
           "Content-Type": "application/x-www-form-urlencoded",
           Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
         } : { Authorization: `Bearer ${token}`, "X-OUVRO-API-Key": this.config.integrationKey },
         body: form ? new URLSearchParams(form).toString() : void 0
-      });
+      };
+      diagnostic?.dispatched();
+      const response = await this.transport(url, init);
+      diagnostic?.tokenResponse(response.status, response.ok);
       let text = "";
       const reader = response.body?.getReader();
       if (reader) {
@@ -2094,6 +2224,7 @@ var Protocol = class {
           if (done) break;
           size += value.byteLength;
           if (size > 2e6) {
+            diagnostic?.invalidTokenResponse();
             await reader.cancel();
             throw new Error("oversize");
           }
@@ -2101,6 +2232,7 @@ var Protocol = class {
         }
         text += decoder.decode();
       }
+      diagnostic?.at("token_validation");
       const data = text ? JSON.parse(text) : {};
       if (!response.ok) {
         const allowed = /* @__PURE__ */ new Set(["invalid_grant", "invalid_token", "insufficient_scope", "PROJECT_FORBIDDEN", "PROJECT_NOT_FOUND", "INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED", "INVALID_ROOM_REFERENCES", "ROOMS_READ_FAILED", "rate_limited", "temporarily_unavailable"]);
@@ -2110,13 +2242,17 @@ var Protocol = class {
       }
       return data;
     } catch (error) {
+      diagnostic?.tokenFailure(error, signal);
       if (error instanceof OAuthError) throw error;
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
   }
-  async tokens(form) {
-    const result = tokenSchema.safeParse(await this.request("/oauth/token", form));
-    if (!result.success) throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+  async tokens(form, diagnostic) {
+    const result = tokenSchema.safeParse(await this.request("/oauth/token", form, void 0, diagnostic));
+    if (!result.success) {
+      diagnostic?.invalidTokenResponse();
+      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    }
     return result.data;
   }
   async identity(token, projectId, client, subject2) {
@@ -2195,6 +2331,8 @@ function createOAuthRouter(options = {}) {
   const starts = /* @__PURE__ */ new Map();
   const persistent = /* @__PURE__ */ new Map();
   const run = (kind) => async (req, res) => {
+    const diagnostic = kind === "callback" ? callbackLifecycle(req, res, options.lifecycleLogger) : void 0;
+    diagnostic?.at("request_validation");
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
     let validatedCallback = false;
     let safeOrigin = new URL(oauthCallback("production")).origin;
@@ -2333,6 +2471,7 @@ function createOAuthRouter(options = {}) {
           }
         });
       }
+      diagnostic?.at("session_lookup");
       const cookie = browserId(req);
       if (!cookie) throw new OAuthError(401, "SESSION_REQUIRED");
       const [id, credential] = cookie.split(".");
@@ -2403,19 +2542,34 @@ function createOAuthRouter(options = {}) {
           }
           return res.json({ revocationConfirmed: confirmed });
         }
+        diagnostic?.at("policy_validation");
         if (await invalidatePolicy(session, locked)) throw new OAuthError(403, "PILOT_SESSION_INVALID");
+        diagnostic?.at("state_validation");
         const callback = parse(z2.object({ iss: z2.literal(ISSUER).optional(), state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z2.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
         const pending = session.pending;
-        if (!pending || pending.expires <= Date.now() || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) throw new OAuthError(400, "INVALID_STATE");
+        let stateExpired = false;
+        if (!pending || (stateExpired = pending.expires <= Date.now()) || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) {
+          diagnostic?.result(!pending ? "pending_state_unavailable" : stateExpired ? "state_expired" : "state_rejected", "rejected");
+          throw new OAuthError(400, "INVALID_STATE");
+        }
         validatedCallback = true;
         const returnPath = production ? "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
         safeReturnPath = returnPath;
         delete session.pending;
+        diagnostic?.at("state_consumption");
         await locked.save(session);
+        diagnostic?.at("policy_validation");
         if (production) requirePilotProject(pilot, pending.project);
-        if (callback.error) return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
-        const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code, redirect_uri: callbackUrl, code_verifier: pending.verifier });
+        if (callback.error) {
+          diagnostic?.result(callback.error === "access_denied" ? "authorization_denied" : "authorization_error", "rejected");
+          return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+        }
+        diagnostic?.at("token_preparation");
+        diagnostic?.verifier(typeof pending.verifier !== "string" || pending.verifier.length === 0);
+        const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code, redirect_uri: callbackUrl, code_verifier: pending.verifier }, diagnostic);
+        diagnostic?.at("identity_validation");
         const identity = await verifyIssued(tokens, pending.project);
+        diagnostic?.at("grant_cleanup");
         const replaced = Object.entries(session.grants).filter(([p, g]) => p === pending.project || g.subject !== identity.subject);
         for (const [p, grant] of replaced) {
           delete session.grants[p];
@@ -2433,11 +2587,15 @@ function createOAuthRouter(options = {}) {
         session.logoutCsrf = [...session.logoutCsrf || [], session.csrf].slice(-50);
         session.csrf = random();
         session.credential = random();
+        diagnostic?.at("token_persistence");
         await locked.save(session);
         res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
+        diagnostic?.at("success");
+        diagnostic?.result("none", "success");
         return res.redirect(303, `${origin}${returnPath}?archidocAuth=connected`);
       });
     } catch (error) {
+      diagnostic?.caught(error instanceof OAuthError ? error.code : void 0);
       if (validatedCallback) return res.redirect(303, `${safeOrigin}${safeReturnPath}?archidocAuth=failed`);
       const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
       if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
@@ -2468,7 +2626,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 
 // server/oauth/dev-capture.ts
 import { Router as Router14 } from "express";
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z as z3 } from "zod";
@@ -2518,7 +2676,7 @@ function validate(value) {
 function createState() {
   const create = (type) => ({
     payload: {
-      localId: randomUUID(),
+      localId: randomUUID2(),
       projectId: OUVRO_DEV_INTEGRATION_PROJECT,
       projectName,
       type,
@@ -2581,7 +2739,7 @@ var DevCaptureStore = class {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
     }
-    const tmp = join(this.path, `.${randomUUID()}.tmp`);
+    const tmp = join(this.path, `.${randomUUID2()}.tmp`);
     const handle = await open(tmp, "wx", 384);
     try {
       await handle.writeFile(JSON.stringify(state));
@@ -2993,17 +3151,17 @@ function configureExpoAndLanding(app2) {
 function setupErrorHandler(app2) {
   app2.use((err, _req, res, _next) => {
     if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
-      const status2 = err.status === 413 ? 413 : 400;
+      const status3 = err.status === 413 ? 413 : 400;
       res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-      if (!res.headersSent) res.status(status2).json({ error: "invalid_request" });
+      if (!res.headersSent) res.status(status3).json({ error: "invalid_request" });
       return;
     }
     const error = err;
-    const status = error.status || error.statusCode || 500;
+    const status2 = error.status || error.statusCode || 500;
     const message = error.message || "Internal Server Error";
-    console.error(`[ErrorHandler] ${status}: ${message}`, err);
+    console.error(`[ErrorHandler] ${status2}: ${message}`, err);
     if (!res.headersSent) {
-      res.status(status).json({ message });
+      res.status(status2).json({ message });
     }
   });
 }
@@ -3016,6 +3174,7 @@ function validateRequiredEnv() {
 }
 (async () => {
   validateRequiredEnv();
+  app.use(callbackDiagnostics());
   setupCors(app);
   setupBodyParsing(app);
   setupRequestLogging(app);

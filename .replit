@@ -82,3 +82,12 @@ ARCHIDOC_OAUTH_PILOT_SUBJECT = "2269a3be-6ec7-4225-8421-d837eb5e944f"
 [postMerge]
 path = "post-merge.sh"
 timeoutMs = 180000
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+exposeLocalhost = true

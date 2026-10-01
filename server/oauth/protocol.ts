@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
+import type { CallbackLifecycle } from "./lifecycle";
 import { ARCHIDOC_ISSUER, ARCHIDOC_AUDIENCE, ARCHIDOC_PRODUCTION_CALLBACK, oauthOrigin, oauthProfile, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 export const ISSUER = ARCHIDOC_ISSUER;
 export const AUDIENCE = ARCHIDOC_AUDIENCE;
@@ -29,7 +30,7 @@ const tokenSchema = z.object({
 });
 export class Protocol {
   constructor(private config: Config, private transport: Transport = fetch,
-    private discoveryLogger: DiscoveryLogger = diagnostic => { console.warn("oauth_discovery_failure", diagnostic); }) {}
+    private discoveryLogger: DiscoveryLogger = diagnostic => console.warn("oauth_discovery_failure", diagnostic)) {}
   get origin() { return oauthOrigin(this.config.profile || "production"); }
   private discovery?: Promise<void>;
   ensureDiscovery(): Promise<void> {
@@ -39,18 +40,24 @@ export class Protocol {
       } catch { throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID"); }
     })();
   }
-  async request(path: string, form?: Record<string, string>, token?: string) {
+  async request(path: string, form?: Record<string, string>, token?: string, diagnostic?: CallbackLifecycle) {
+    let signal: AbortSignal | undefined;
     try {
-      await this.ensureDiscovery();
-      const response = await this.transport(`${this.origin}${path}`, {
+      try { await this.ensureDiscovery(); }
+      catch (error) { diagnostic?.result("discovery_failure"); throw error; }
+      const url = `${this.origin}${path}`;
+      const init: RequestInit = {
         method: form ? "POST" : "GET", redirect: "error",
-        signal: AbortSignal.timeout(12000),
+        signal: signal = AbortSignal.timeout(12000),
         headers: form ? {
           "Content-Type": "application/x-www-form-urlencoded",
           Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`,
         } : { Authorization: `Bearer ${token}`, "X-OUVRO-API-Key": this.config.integrationKey },
         body: form ? new URLSearchParams(form).toString() : undefined,
-      });
+      };
+      diagnostic?.dispatched();
+      const response = await this.transport(url, init);
+      diagnostic?.tokenResponse(response.status, response.ok);
       // Bounded streaming, including chunked replies.
       let text = "";
       const reader = response.body?.getReader();
@@ -61,11 +68,12 @@ export class Protocol {
           const { done, value } = await reader.read();
           if (done) break;
           size += value.byteLength;
-          if (size > 2_000_000) { await reader.cancel(); throw new Error("oversize"); }
+          if (size > 2_000_000) { diagnostic?.invalidTokenResponse(); await reader.cancel(); throw new Error("oversize"); }
           text += decoder.decode(value, { stream: true });
         }
         text += decoder.decode();
       }
+      diagnostic?.at("token_validation");
       const data = text ? JSON.parse(text) : {};
       if (!response.ok) {
         const allowed = new Set(["invalid_grant", "invalid_token", "insufficient_scope", "PROJECT_FORBIDDEN", "PROJECT_NOT_FOUND", "INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED", "INVALID_ROOM_REFERENCES", "ROOMS_READ_FAILED", "rate_limited", "temporarily_unavailable"]);
@@ -75,13 +83,17 @@ export class Protocol {
       }
       return data;
     } catch (error) {
+      diagnostic?.tokenFailure(error, signal);
       if (error instanceof OAuthError) throw error;
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
   }
-  async tokens(form: Record<string, string>) {
-    const result = tokenSchema.safeParse(await this.request("/oauth/token", form));
-    if (!result.success) throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+  async tokens(form: Record<string, string>, diagnostic?: CallbackLifecycle) {
+    const result = tokenSchema.safeParse(await this.request("/oauth/token", form, undefined, diagnostic));
+    if (!result.success) {
+      diagnostic?.invalidTokenResponse();
+      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    }
     return result.data;
   }
   async identity(token: string, projectId: string, client: "ouvro-web" | "ouvro-expo-go", subject?: string) {

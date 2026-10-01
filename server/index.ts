@@ -1,6 +1,7 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
+import { callbackDiagnostics } from "./oauth/lifecycle";
 import {
   applyExpoStaticCacheHeaders,
   MANIFEST_CACHE_CONTROL,
@@ -304,6 +305,7 @@ function validateRequiredEnv() {
 
 (async () => {
   validateRequiredEnv();
+  app.use(callbackDiagnostics());
   setupCors(app);
   setupBodyParsing(app);
   setupRequestLogging(app);

@@ -7,6 +7,7 @@ import { Protocol, configuration, ISSUER, AUDIENCE, SCOPE, OAuthError, opaque, p
 import { oauthCallback, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 import { oauthReturnPath } from "./dev-room-page";
 import { requirePilotProject } from "./pilot-policy";
+import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
@@ -36,13 +37,15 @@ function csrf(req: Request, session: Session, origin: string, logout = false) {
   if (req.headers.origin !== origin || typeof req.headers["x-csrf-token"] !== "string" ||
     ![session.csrf, ...(logout ? session.logoutCsrf || [] : [])].some(token => equal(req.headers["x-csrf-token"] as string, token))) throw new OAuthError(403, "CSRF_INVALID");
 }
-export function createOAuthRouter(options: { config?: () => Config | undefined; store?: SessionStore; transport?: Transport } = {}) {
+export function createOAuthRouter(options: { config?: () => Config | undefined; store?: SessionStore; transport?: Transport; lifecycleLogger?: LifecycleLogger } = {}) {
   const router = Router();
   // Best-effort per-process abuse bound, not identity authorization. No identity
   // is known until ARCHIDOC exchanges and introspects the authorization code.
   const starts = new Map<string, { count: number; until: number }>();
    const persistent = new Map<OAuthProfile, SessionStore>();
   const run = (kind: "status" | "start" | "callback" | "logout" | "rooms" | "pilot") => async (req: Request, res: Response) => {
+    const diagnostic = kind === "callback" ? callbackLifecycle(req, res, options.lifecycleLogger) : undefined;
+    diagnostic?.at("request_validation");
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
     let validatedCallback = false;
      let safeOrigin = new URL(oauthCallback("production")).origin;
@@ -177,6 +180,7 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
           }
         });
       }
+      diagnostic?.at("session_lookup");
       const cookie = browserId(req);
       if (!cookie) throw new OAuthError(401, "SESSION_REQUIRED");
       const [id, credential] = cookie.split(".");
@@ -245,22 +249,39 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
           }
           return res.json({ revocationConfirmed: confirmed });
         }
+        diagnostic?.at("policy_validation");
         if (await invalidatePolicy(session, locked)) throw new OAuthError(403, "PILOT_SESSION_INVALID");
         // RFC 9207 issuer identifies the authorization server, not its dev transport.
         // Optional for compatibility with the agreed original callback contract.
+        diagnostic?.at("state_validation");
         const callback = parse(z.object({ iss: z.literal(ISSUER).optional(), state: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
         const pending = session.pending;
-        if (!pending || pending.expires <= Date.now() || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) throw new OAuthError(400, "INVALID_STATE");
+        let stateExpired = false;
+        if (!pending || (stateExpired = pending.expires <= Date.now()) || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) {
+          // No tombstone exists to distinguish never-pending from already consumed.
+          diagnostic?.result(!pending ? "pending_state_unavailable" : stateExpired ? "state_expired" : "state_rejected", "rejected");
+          throw new OAuthError(400, "INVALID_STATE");
+        }
         validatedCallback = true;
          const returnPath = production ? "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
          safeReturnPath = returnPath;
         delete session.pending;
+        diagnostic?.at("state_consumption");
         await locked.save(session);
+        diagnostic?.at("policy_validation");
         if (production) requirePilotProject(pilot, pending.project);
-          if (callback.error) return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
-         const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: callbackUrl, code_verifier: pending.verifier });
+          if (callback.error) {
+            diagnostic?.result(callback.error === "access_denied" ? "authorization_denied" : "authorization_error", "rejected");
+            return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+          }
+        diagnostic?.at("token_preparation");
+        // Observation only: missing verifier handling is intentionally unchanged.
+        diagnostic?.verifier(typeof pending.verifier !== "string" || pending.verifier.length === 0);
+         const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code!, redirect_uri: callbackUrl, code_verifier: pending.verifier }, diagnostic);
+        diagnostic?.at("identity_validation");
         const identity = await verifyIssued(tokens, pending.project);
         // Avoid mixing different ARCHIDOC accounts within one browser session.
+        diagnostic?.at("grant_cleanup");
         const replaced = Object.entries(session.grants).filter(([p, g]) => p === pending.project || g.subject !== identity.subject);
         for (const [p, grant] of replaced) {
           delete session.grants[p];
@@ -276,11 +297,15 @@ export function createOAuthRouter(options: { config?: () => Config | undefined; 
         session.logoutCsrf = [...(session.logoutCsrf || []), session.csrf].slice(-50);
         session.csrf = random();
         session.credential = random();
+        diagnostic?.at("token_persistence");
         await locked.save(session);
         res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
+        diagnostic?.at("success");
+        diagnostic?.result("none", "success");
           return res.redirect(303, `${origin}${returnPath}?archidocAuth=connected`);
       });
     } catch (error) {
+      diagnostic?.caught(error instanceof OAuthError ? error.code : undefined);
       // Once binding is proven, never leave code/state in the displayed URL,
       // including token, introspection, and persistence failures.
         if (validatedCallback) return res.redirect(303, `${safeOrigin}${safeReturnPath}?archidocAuth=failed`);

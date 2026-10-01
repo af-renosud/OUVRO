@@ -1,5 +1,6 @@
 import { validateDiscovery, type OAuthProfile } from "../../shared/archidoc-oauth-profile";
 import type { Transport } from "./protocol";
+import { safeDiagnosticLog } from "./lifecycle";
 
 export type DiscoveryStage = "network" | "http" | "redirect" | "body" | "json" | "contract";
 export type DiscoveryDiagnostic = {
@@ -11,7 +12,7 @@ export type DiscoveryDiagnostic = {
   redirectTarget?: string;
   errorCode?: string;
 };
-export type DiscoveryLogger = (diagnostic: DiscoveryDiagnostic) => void;
+export type DiscoveryLogger = (diagnostic: DiscoveryDiagnostic) => void | Promise<void>;
 
 const MAX_BYTES = 65536;
 const PATH = "/.well-known/oauth-authorization-server";
@@ -94,7 +95,7 @@ export async function discover(origin: string, profile: OAuthProfile, transport:
       ...(stage === "redirect" ? { redirectTarget: safeUrl(response?.headers.get("location"), url) } : {}),
       ...(code ? { errorCode: code } : {}),
     };
-    try { logger(diagnostic); } catch { /* Diagnostics must not alter the public failure. */ }
+    safeDiagnosticLog(logger, diagnostic);
     throw error;
   }
 }
