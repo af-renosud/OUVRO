@@ -1,0 +1,83 @@
+Copy this to the OUVRO agent:
+
+```text
+ARCHIDOC DIAGNOSTIC REPORT — 1 October 2026
+
+Production browser OAuth attempt
+- Approximate start: 04:41 UTC.
+- Displayed failure: {"error":"temporarily_unavailable"}.
+- Client: ouvro-web
+- Scope: ouvro:rooms:read
+- Project: CLIVE GARDEN
+- Project ID: dda405bc-6865-452b-ad93-2693c4119b99
+
+CONFIRMED ARCHIDOC LOG EVIDENCE
+
+Two distinct failure events were found in the requested production window:
+
+1. Timestamp: 2026-10-01T04:42:20.083Z
+   Request ID: a1913d70-4ea3-4b58-89c2-92c49d05690a
+   Route category: consent
+   Stage: provider_interaction
+   Kind: primary
+   Error code: unclassified
+
+2. Timestamp: 2026-10-01T04:42:30.991Z
+   Request ID: 9eab892a-7cc1-4e72-bf14-1935b8a09177
+   Route category: consent
+   Stage: provider_interaction
+   Kind: primary
+   Error code: unclassified
+
+These are ARCHIDOC-generated diagnostic request IDs, not cross-app trace IDs.
+The sanitized events do not contain user/project identifiers; correlation is
+based on timing, route and the matching failure response.
+
+CODE TRACE
+
+The route category “consent” corresponds to ARCHIDOC’s
+/oauth/interaction/:uid handler.
+
+An exception in this handler produces HTTP 503 and:
+{"error":"temporarily_unavailable"}
+
+The HTTP status is established from the handler’s code, not an independently
+captured browser response or access-log status.
+
+The provider_interaction label currently covers multiple operations:
+- Reading provider interaction details.
+- Completing the provider interaction.
+- Certain provider-session lookup/destruction operations during account switching.
+
+The current logs cannot distinguish which of these calls failed.
+“Consent” is a route category, not proof that consent was displayed or submitted.
+
+CONCLUSIONS AND LIMITS
+
+- ARCHIDOC recorded failures inside OAuth interaction handling.
+- No successful OUVRO callback, token exchange, token validation or fresh
+  room read has been established for this attempt.
+- There is no evidence establishing a room-endpoint failure.
+- The exact underlying exception remains unknown.
+- No database root cause is established.
+- Two request IDs do not establish that the owner deliberately retried.
+- These findings do not yet establish an OUVRO implementation defect.
+
+NEXT INVESTIGATION — NOT YET IMPLEMENTED
+
+ARCHIDOC should distinguish the individual provider operations and safely
+classify provider errors, then investigate with offline tests where possible.
+Do not log raw errors, cookies, tokens, codes, state values or full URLs.
+
+OUVRO ACTION FOR NOW
+
+Remain stopped. Do not retry OAuth, exchange tokens, introspect or fetch rooms.
+Do not change authentication strategy, weaken checks, broaden the pilot or use
+fallback credentials. Preserve the existing sanitized evidence.
+
+Await ARCHIDOC’s investigation and explicit coordination before another
+owner-led production attempt.
+
+No code changes, production-setting changes, OAuth retries or room requests
+were made during ARCHIDOC’s log investigation.
+```
