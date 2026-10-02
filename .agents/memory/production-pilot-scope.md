@@ -20,3 +20,15 @@ Do not use a room-read grant, a successful introspection, or the backend integra
 **Why:** ARCHIDOC's 2026-10-02 inspection explicitly distinguished identity verification from write authorization. It reported no delegated project-details contract and no delegated write scopes; legacy intake and media routes did not enforce the required account/project ownership boundary. This was source inspection, not live verification.
 
 **How to apply:** Coordinate explicit project-read and capture-write authorization with ARCHIDOC before enabling the normal production app. Bind uploads and attachments to the authorized account/project server-side, and require fresh consent for newly added permissions rather than silently upgrading existing read grants.
+
+The subsequent restricted-photo handoff supplies the target replacement contract, but reports ARCHIDOC's implementation as local, unpublished, and not approved for live submissions.
+
+**Why:** The owner supplied ARCHIDOC's dedicated browser/BFF photo-pilot contract on 2026-10-02. It explicitly supersedes generic uploads and legacy snag intake for this release.
+
+**How to apply:** Require fresh explicit consent for rooms-read, projects-read and captures-write together; do not upgrade existing read grants. Restrict both backend dispatch and queues to one photo, défaut/réserve, manual text and optional exact room text for the approved account/project. Preserve excluded pending records paused, with no legacy fallback. Never persist upload tickets in browser storage. Review abandoned private-upload retention separately before publication.
+
+A capture-pilot réserve is an unlinked architect-side draft, not a formal reserve attached to an existing PV. Manual contractor text does not establish contractor-registry identity.
+
+**Why:** ARCHIDOC explicitly limits the business meaning of this create-only pilot; signed or terminated PVs must not be mutated.
+
+**How to apply:** Use accurate UI wording and acceptance criteria. Do not imply formal PV linkage or broaden this release to contractor-directory operations.
