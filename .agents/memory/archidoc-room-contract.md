@@ -13,6 +13,8 @@ Plain nonblank room labels without dots are valid alongside structured reference
 
 **Why:** The 2026-10-02 ARCHIDOC compatibility handoff clarified that its editor accepts plain labels such as `SALON`; its endpoint was being corrected to accept those too. The exact production entry behind the earlier rejection was not established.
 
+The owner subsequently confirmed on 2026-10-02, with a production pilot screenshot after a fresh incognito connection, that plain room labels with empty location metadata were retrieved and displayed. This confirms the browser room-read path, not capture writes, native production behavior, or whether token recovery was exercised.
+
 **How to apply:** Preserve the supplied reference verbatim, never reconstruct it from metadata or filter out empty metadata. Structured-reference syntax validation remains upstream; propagate upstream errors rather than converting them to empty room lists. Local compatibility does not establish upstream publication.
 
 The agreed 2026-09-29 delegated contract supersedes the earlier session-cookie proposal: room reads use per-user opaque OAuth Bearer tokens plus the backend-only integration key in X-OUVRO-API-Key. Never substitute a shared staff session or blindly forward an OUVRO cookie.
