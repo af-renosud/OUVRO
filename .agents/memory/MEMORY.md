@@ -11,6 +11,6 @@
 - [Metro transient files](metro-transient-files.md) — workflow log rotation can crash Metro's initial file crawl; exclude transient state.
 - [Preview diagnostics](preview-diagnostics.md) — browser checks see the inner app, not Replit’s surrounding panel; distinguish these before claiming a loading issue is fixed.
 - [Production pilot scope](production-pilot-scope.md) — ARCHIDOC identity/project only; no separate OUVRO login prerequisite or implicit production approval.
-- [OAuth evidence boundaries](oauth-evidence-boundaries.md) — distinguish issuance, delivery, exchange and display; diagnostic approval is not approval for fixes or live attempts.
+- [OAuth evidence boundaries](oauth-evidence-boundaries.md) — distinguish redirect completion from delivery; consent CSP can block navigation; diagnostics do not authorize fixes or live attempts.
 - [Release lint performance](release-lint-performance.md) — minified-bundle formatting diffs can stall lint; partial source results are not a completed full-target check.
 - [Isolated Expo builds](isolated-expo-builds.md) — copy dependencies into temporary builds; symlink-resolved asset URLs can produce false build failures.

@@ -1,0 +1,51 @@
+Result: reproduced—and the narrow policy resolved it
+In an isolated browser test, form-action 'self' blocked the final cross-origin redirect and left the consent page visible, despite both server-side 303 responses completing.
+
+Adding only the test callback’s exact origin allowed the destination document to load.
+
+Test conditions
+Browser: Chromium 138.0.7204.100, headless Linux.
+Two loopback-only HTTP servers on different ports, creating distinct origins.
+Fresh browser contexts, without an existing service worker.
+Native HTML form and synthetic CSRF field; no real OAuth data.
+Production Helmet options read directly from server.ts, with production mode enabled and Helmet’s effective defaults retained.
+Browser page requests restricted to the two local origins.
+Observed comparison
+Observation	form-action 'self'	'self' + exact callback origin
+Consent document	200	200
+Native form POST	303	303
+Same-origin continuation GET	303	303
+Callback request received	No	Yes — 200
+Destination document loaded	No	Yes
+Consent remained visible	Yes	No
+Enforced form-action violation	Yes	None
+Both form submissions and continuation requests carried:
+
+Sec-Fetch-Mode: navigate
+Sec-Fetch-Dest: document
+This failure occurred during genuine document navigation—not fetch/XHR submission.
+
+The browser’s violation message referred to the original form action, even though the local server had received the POST and completed both redirects. That message alone would not correctly identify where the sequence stopped.
+
+A comparison of the effective CSP headers confirmed form-action was the only changed directive.
+
+What this establishes
+Confirmed: the production-equivalent policy can produce the reported symptom, and the narrow allowlist resolves it in this Chromium reproduction.
+
+Not confirmed: that CSP caused the owner’s actual production failure. We have not inspected that browser’s console or tested its exact browser/version. This reproduction used loopback HTTP, not the production HTTPS environment.
+
+Proposed change—for approval, not implemented
+On OAuth consent-page responses only, set form-action to:
+'self'
+The exact trusted callback origin derived from the existing server-controlled OAuth transport configuration.
+Do not derive the allowed origin from request parameters.
+Leave all other CSP directives and unrelated pages unchanged.
+Preserve native form navigation, CSRF/session checks, grant validation and exact registered callback matching.
+Proposed regression coverage
+Native POST → internal 303 → trusted cross-origin 303 loads the destination.
+The old self-only policy reproduces the block.
+An unapproved third origin remains blocked.
+Unrelated pages retain form-action 'self'.
+No CSP directive other than the narrowly scoped form-action changes.
+Existing CSRF and callback-registration rejection tests remain passing.
+No project files changed; the working tree remains clean. Temporary servers and browser were closed. The synthetic report is retained at /tmp/archidoc-isolated-csp-report.json.

@@ -14,3 +14,9 @@ Production pilot recovery is intentionally more restrictive than development ses
 **Why:** A controlled connection test must not silently become a broader recovery exercise or conceal an initial room-read failure behind eventual success. Refreshing during a status check or introspection would exceed the intended room-only recovery scope.
 
 **How to apply:** Do not restore generic proactive refresh to the production pilot as a routine session fix. Preserve separate initial-failure and recovery evidence, and a durable recovery allowance that cannot reset across requests or process restarts. Changes to this policy require explicit scope review.
+
+Consent-page CSP can block cross-origin navigation after a native form submission even when both server-side redirects finish.
+
+**Why:** ARCHIDOC's isolated Chromium reproduction showed that `form-action 'self'` permits the initial same-origin POST and continuation but can block the final cross-origin redirect. Allowing the exact trusted callback origin resolved that reproduction. The violation message can name the original form action rather than the blocked redirect boundary.
+
+**How to apply:** Check the consent document's effective CSP when redirect completion has no observed callback arrival; do not assume fetch/XHR or a PKCE failure. This is a demonstrated browser behavior, not proof of the owner's production failure or a claim about the current ARCHIDOC policy. Keep any remedy consent-page-scoped, server-configured and narrowly allowlisted, with browser regression coverage.
