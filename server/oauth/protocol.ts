@@ -108,6 +108,7 @@ export class Protocol {
     form?: Record<string, string>,
     token?: string,
     diagnostic?: CallbackLifecycle,
+    onResponse?: (status: number) => void,
   ) {
     let signal: AbortSignal | undefined;
     try {
@@ -135,6 +136,7 @@ export class Protocol {
       };
       diagnostic?.dispatched();
       const response = await this.transport(url, init);
+      onResponse?.(response.status);
       diagnostic?.tokenResponse(response.status, response.ok);
       // Bounded streaming, including chunked replies.
       let text = "";
@@ -190,7 +192,11 @@ export class Protocol {
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
   }
-  async tokens(form: Record<string, string>, diagnostic?: CallbackLifecycle) {
+  async tokens(
+    form: Record<string, string>,
+    diagnostic?: CallbackLifecycle,
+    onResponse?: (status: number) => void,
+  ) {
     if (form.grant_type === "authorization_code") {
       diagnostic?.at("token_preparation");
       const verifier = form.code_verifier;
@@ -210,7 +216,13 @@ export class Protocol {
       }
     }
     const result = tokenSchema.safeParse(
-      await this.request("/oauth/token", form, undefined, diagnostic),
+      await this.request(
+        "/oauth/token",
+        form,
+        undefined,
+        diagnostic,
+        onResponse,
+      ),
     );
     if (!result.success) {
       diagnostic?.invalidTokenResponse();

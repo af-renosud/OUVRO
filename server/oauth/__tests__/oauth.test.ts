@@ -4,6 +4,7 @@ import express from "express";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import { createOAuthRouter } from "../router";
+import type { RoomEvent } from "../room-recovery";
 import {
   configuration,
   Protocol,
@@ -104,6 +105,7 @@ async function fixture(
   currentConfig = () => config,
 ) {
   const store = new MemoryStore();
+  const roomEvents: RoomEvent[] = [];
   const app = express();
   app.use(
     express.json({
@@ -116,6 +118,7 @@ async function fixture(
   app.use(
     "/api",
     createOAuthRouter({
+      roomLogger: (event) => roomEvents.push(event),
       config: () =>
         enabled
           ? {
@@ -173,7 +176,7 @@ async function fixture(
       },
     };
   };
-  return { store, request, close, seed };
+  return { store, request, close, seed, roomEvents };
 }
 test("explicit configuration gate, distinct secrets, 32-byte encryption key", () => {
   assert.equal(configuration({}), undefined);
@@ -444,7 +447,12 @@ test("pilot rejects callback and refresh identity mismatch, revokes both issued 
           return json(tokens);
         }
         if (url.endsWith("/introspect"))
-          return json({ ...identity(), ...patch });
+          return json({
+            ...identity(),
+            ...(flow === "refresh" && exchanges === 0 ? {} : patch),
+          });
+        if (url.endsWith("/rooms"))
+          return json({ error: "invalid_token" }, 401);
         assert.ok(url.endsWith("/revoke"));
         revoked.push(new URLSearchParams(init.body as string).get("token")!);
         throw new Error("revocation unavailable");
@@ -990,6 +998,7 @@ test("refresh is serialized and replacement durable before use; logout cannot re
     }
     if (url.endsWith("/introspect")) return json(identity());
     if (url.endsWith("/revoke")) return new Response(null, { status: 200 });
+    if (refreshes === 0) return json({ error: "invalid_token" }, 401);
     return json({ projectId: "p", rooms: [] });
   });
   try {
@@ -1023,6 +1032,8 @@ test("uncertain/invalid_grant refresh never retries old token", async () => {
   for (const uncertain of [true, false]) {
     let refreshes = 0;
     const f = await fixture(async (url) => {
+      if (url.endsWith("/introspect")) return json(identity());
+      if (url.endsWith("/rooms")) return json({ error: "invalid_token" }, 401);
       assert.ok(url.endsWith("/token"));
       refreshes++;
       if (uncertain) throw new Error("timeout sensitive credentials");
@@ -1040,6 +1051,192 @@ test("uncertain/invalid_grant refresh never retries old token", async () => {
         401,
       );
       assert.equal(refreshes, 1);
+    } finally {
+      await f.close();
+    }
+  }
+});
+test("pilot recovery is room-only, same-project, durable, and logged separately", async () => {
+  let reads = 0;
+  let refreshes = 0;
+  const f = await fixture(async (url, init) => {
+    if (url.endsWith("/introspect")) return json(identity());
+    if (url.endsWith("/token")) {
+      refreshes++;
+      assert.equal(
+        new URLSearchParams(init.body as string).get("grant_type"),
+        "refresh_token",
+      );
+      assert.equal([...f.store.rows.values()][0].grants.p, undefined);
+      return json({ ...tokens, access_token: "replacement-private-access" });
+    }
+    assert.equal(url, "https://archiouvro.com/api/ouvro/projects/p/rooms");
+    reads++;
+    assert.equal(
+      (init.headers as Record<string, string>).Authorization,
+      reads === 1 ? "Bearer access" : "Bearer replacement-private-access",
+    );
+    return reads === 2
+      ? json({ projectId: "p", rooms: [] })
+      : json({ error: "invalid_token" }, 401);
+  });
+  try {
+    const { id, session, headers } = f.seed();
+    session.grants.p.expires = 1;
+    // Expiry alone cannot spend recovery on the pilot's pre-read check.
+    assert.equal(
+      (await f.request("/auth/archidoc/pilot", { headers })).status,
+      200,
+    );
+    assert.equal(refreshes, 0);
+    assert.equal(
+      (await f.request("/project-rooms?projectId=p", { headers })).status,
+      200,
+    );
+    assert.equal(refreshes, 1);
+    assert.equal(reads, 2);
+    assert.equal(f.store.rows.get(id)!.grants.p.pilotRoomRecoveryUsed, true);
+    assert.deepEqual(
+      f.roomEvents.map(({ event, outcome, httpStatus }) => [
+        event,
+        outcome,
+        httpStatus,
+      ]),
+      [
+        ["room_initial_read", "started", undefined],
+        ["room_initial_read", "failed", 401],
+        ["room_token_refresh", "started", undefined],
+        ["room_token_refresh", "succeeded", 200],
+        ["room_repeat_read", "started", undefined],
+        ["room_repeat_read", "succeeded", 200],
+      ],
+    );
+    assert.equal(new Set(f.roomEvents.map((e) => e.requestId)).size, 1);
+    const log = JSON.stringify(f.roomEvents);
+    for (const secret of [
+      "replacement-private-access",
+      session.credential,
+      session.csrf,
+      "https://",
+    ])
+      assert.ok(!log.includes(secret));
+    for (const event of f.roomEvents) {
+      assert.ok(Number.isFinite(Date.parse(event.timestamp)));
+      assert.ok(
+        Object.keys(event).every((key) =>
+          [
+            "requestId",
+            "timestamp",
+            "event",
+            "outcome",
+            "httpStatus",
+            "category",
+          ].includes(key),
+        ),
+      );
+    }
+    // Simulate encrypted reload: recovery allowance must not reset with a new request.
+    f.store.rows.set(
+      id,
+      unseal(seal(f.store.rows.get(id)!, id, config.key), id, config.key),
+    );
+    assert.equal(
+      (await f.request("/project-rooms?projectId=p", { headers })).status,
+      401,
+    );
+    assert.equal(refreshes, 1);
+    assert.equal(reads, 3);
+  } finally {
+    await f.close();
+  }
+});
+
+test("pilot never refreshes for rejected introspection, including locally expired grants", async () => {
+  for (const path of [
+    "/auth/archidoc/pilot",
+    "/auth/archidoc/status?projectId=p",
+    "/project-rooms?projectId=p",
+  ]) {
+    let calls = 0;
+    const f = await fixture(async (url) => {
+      calls++;
+      assert.ok(url.endsWith("/introspect"));
+      return json({ active: false });
+    });
+    try {
+      const { session, headers } = f.seed();
+      session.grants.p.expires = 1;
+      assert.equal((await f.request(path, { headers })).status, 401);
+      assert.equal(calls, 1);
+      assert.deepEqual(f.roomEvents, []);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test("pilot does not recover non-invalid-token room errors or malformed room data", async () => {
+  for (const status of [200, 403, 429, 503]) {
+    let reads = 0;
+    const f = await fixture(async (url) => {
+      if (url.endsWith("/introspect")) return json(identity());
+      assert.ok(url.endsWith("/rooms"));
+      reads++;
+      return json(
+        status === 200 ? { rooms: "invalid" } : { error: "ROOMS_READ_FAILED" },
+        status,
+      );
+    });
+    try {
+      const { headers } = f.seed();
+      assert.equal(
+        (await f.request("/project-rooms?projectId=p", { headers })).status,
+        status === 200 ? 502 : status,
+      );
+      assert.equal(reads, 1);
+      assert.deepEqual(
+        f.roomEvents.map((e) => e.event),
+        ["room_initial_read", "room_initial_read"],
+      );
+      assert.equal(f.roomEvents[1].outcome, "failed");
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test("pilot stops after failed recovery or failed repeat with no third read", async () => {
+  for (const failure of ["refresh", "repeat", "network"] as const) {
+    let refreshes = 0;
+    let reads = 0;
+    const f = await fixture(async (url) => {
+      if (url.endsWith("/introspect")) return json(identity());
+      if (url.endsWith("/token")) {
+        refreshes++;
+        if (failure === "refresh") return json({ error: "invalid_grant" }, 400);
+        return json(tokens);
+      }
+      assert.ok(url.endsWith("/rooms"));
+      reads++;
+      if (failure === "network" && reads === 2)
+        throw new Error("private transport details");
+      return json({ error: "invalid_token" }, 401);
+    });
+    try {
+      const { headers } = f.seed();
+      const result = await f.request("/project-rooms?projectId=p", { headers });
+      assert.equal(
+        result.status,
+        failure === "refresh" ? 400 : failure === "network" ? 503 : 401,
+      );
+      assert.equal(refreshes, 1);
+      assert.equal(reads, failure === "refresh" ? 1 : 2);
+      assert.equal(f.roomEvents.at(-1)!.outcome, "failed");
+      assert.equal(
+        f.roomEvents.at(-1)!.event,
+        failure === "refresh" ? "room_token_refresh" : "room_repeat_read",
+      );
+      assert.ok(!JSON.stringify(f.roomEvents).includes("private"));
     } finally {
       await f.close();
     }
@@ -1288,6 +1485,7 @@ test("replacement persistence failure prevents using newly rotated access token"
     }
     if (url.endsWith("/introspect")) return json(identity());
     roomCalls++;
+    if (roomCalls === 1) return json({ error: "invalid_token" }, 401);
     throw new Error("must not use unpersisted token");
   });
   try {
@@ -1310,7 +1508,7 @@ test("replacement persistence failure prevents using newly rotated access token"
     );
     assert.equal(f.store.rows.get(id)!.grants.p, undefined);
     assert.equal(refreshes, 1);
-    assert.equal(roomCalls, 0);
+    assert.equal(roomCalls, 1);
   } finally {
     await f.close();
   }

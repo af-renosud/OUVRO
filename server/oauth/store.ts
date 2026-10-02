@@ -12,6 +12,7 @@ export interface Grant {
   refresh: string;
   subject: string;
   expires: number;
+  pilotRoomRecoveryUsed?: boolean;
 }
 export interface Session {
   profile: OAuthProfile;

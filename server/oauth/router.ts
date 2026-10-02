@@ -27,6 +27,7 @@ import {
 import { oauthReturnPath } from "./dev-room-page";
 import { requirePilotProject } from "./pilot-policy";
 import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
+import { readPilotRooms, type RoomLogger } from "./room-recovery";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
@@ -86,6 +87,7 @@ export function createOAuthRouter(
     store?: SessionStore;
     transport?: Transport;
     lifecycleLogger?: LifecycleLogger;
+    roomLogger?: RoomLogger;
   } = {},
 ) {
   const router = Router();
@@ -251,6 +253,7 @@ export function createOAuthRouter(
             client: "ouvro-web" | "ouvro-expo-go",
             subject?: string,
             session?: Session,
+            recover?: (onResponse: (status: number) => void) => Promise<string>,
           ) => {
             const identity = await verifiedIdentity(
               token,
@@ -266,17 +269,31 @@ export function createOAuthRouter(
                 ...(kind === "pilot" ? {} : identity),
                 ...(session ? { csrfToken: session.csrf } : {}),
               });
-            const body = await protocol.request(
-              `/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
-              undefined,
-              token,
-            );
-            let rooms;
-            try {
-              rooms = parseProjectRooms(body, projectId);
-            } catch {
-              throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
-            }
+            const read = async (onResponse?: (status: number) => void) => {
+              const body = await protocol.request(
+                `/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
+                undefined,
+                token,
+                undefined,
+                onResponse,
+              );
+              try {
+                return parseProjectRooms(body, projectId);
+              } catch {
+                throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
+              }
+            };
+            const rooms = production
+              ? await readPilotRooms({
+                  read,
+                  recover: recover
+                    ? async (onResponse) => {
+                        token = await recover(onResponse);
+                      }
+                    : undefined,
+                  logger: options.roomLogger,
+                })
+              : await read();
             return res.json({ projectId, rooms });
           };
           if (native) return await respond(native, "ouvro-expo-go");
@@ -344,15 +361,19 @@ export function createOAuthRouter(
                 csrfToken: session.csrf,
               });
             }
-            const refresh = async () => {
+            const refresh = async (onResponse?: (status: number) => void) => {
               // Persist a tombstone BEFORE sending a rotating refresh. Crashes and
               // uncertain replies cannot retry the spent credential.
               delete session!.grants[projectId];
               await locked.save(session!);
-              const tokens = await protocol.tokens({
-                grant_type: "refresh_token",
-                refresh_token: grant.refresh,
-              });
+              const tokens = await protocol.tokens(
+                {
+                  grant_type: "refresh_token",
+                  refresh_token: grant.refresh,
+                },
+                undefined,
+                onResponse,
+              );
               const identity = await verifyIssued(
                 tokens,
                 projectId,
@@ -376,6 +397,25 @@ export function createOAuthRouter(
             };
             let refreshed = false;
             try {
+              if (production) {
+                // Pilot status/introspection never refreshes. Only a room response
+                // can spend the single durable recovery allowance for this grant.
+                return await respond(
+                  grant.access,
+                  "ouvro-web",
+                  grant.subject,
+                  session,
+                  kind === "rooms" && !grant.pilotRoomRecoveryUsed
+                    ? async (onResponse) => {
+                        grant.pilotRoomRecoveryUsed = true;
+                        // refresh persists removal before transport, then saves
+                        // this same grant (including its spent allowance).
+                        await refresh(onResponse);
+                        return grant.access;
+                      }
+                    : undefined,
+                );
+              }
               if (grant.expires <= Date.now() + 5000) {
                 await refresh();
                 refreshed = true;

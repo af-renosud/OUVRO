@@ -2506,7 +2506,7 @@ var Protocol = class {
       }
     })();
   }
-  async request(path2, form, token, diagnostic) {
+  async request(path2, form, token, diagnostic, onResponse) {
     let signal;
     try {
       try {
@@ -2531,6 +2531,7 @@ var Protocol = class {
       };
       diagnostic?.dispatched();
       const response = await this.transport(url, init);
+      onResponse?.(response.status);
       diagnostic?.tokenResponse(response.status, response.ok);
       let text = "";
       const reader = response.body?.getReader();
@@ -2581,7 +2582,7 @@ var Protocol = class {
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
   }
-  async tokens(form, diagnostic) {
+  async tokens(form, diagnostic, onResponse) {
     if (form.grant_type === "authorization_code") {
       diagnostic?.at("token_preparation");
       const verifier = form.code_verifier;
@@ -2598,7 +2599,13 @@ var Protocol = class {
       }
     }
     const result = tokenSchema.safeParse(
-      await this.request("/oauth/token", form, void 0, diagnostic)
+      await this.request(
+        "/oauth/token",
+        form,
+        void 0,
+        diagnostic,
+        onResponse
+      )
     );
     if (!result.success) {
       diagnostic?.invalidTokenResponse();
@@ -2658,6 +2665,53 @@ function createDevRoomPageRouter(env = process.env) {
     );
   });
   return router;
+}
+
+// server/oauth/room-recovery.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+async function readPilotRooms({
+  read,
+  recover,
+  logger = (event) => console.info("oauth_room_read", event)
+}) {
+  const requestId = randomUUID2();
+  async function stage(event, action) {
+    let httpStatus;
+    const emit = (outcome, error) => {
+      try {
+        logger({
+          requestId,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          event,
+          outcome,
+          ...httpStatus === void 0 ? {} : { httpStatus },
+          ...outcome === "failed" ? {
+            category: error instanceof OAuthError && error.code === "invalid_token" ? "invalid_token" : "request_failed"
+          } : {}
+        });
+      } catch {
+      }
+    };
+    emit("started");
+    try {
+      const result = await action((status2) => {
+        httpStatus = status2;
+      });
+      emit("succeeded");
+      return result;
+    } catch (error) {
+      emit("failed", error);
+      throw error;
+    }
+  }
+  try {
+    return await stage("room_initial_read", read);
+  } catch (error) {
+    if (!recover || !(error instanceof OAuthError) || error.code !== "invalid_token")
+      throw error;
+    await stage("room_token_refresh", recover);
+    return await stage("room_repeat_read", read);
+  }
 }
 
 // server/oauth/router.ts
@@ -2806,7 +2860,7 @@ function createOAuthRouter(options = {}) {
         const projectId = kind === "pilot" ? pilot?.enabled ? pilot.projectId : "" : bootstrap ? "" : parse(querySchema, req.query).projectId;
         if (production && !bootstrap && kind !== "pilot")
           requirePilotProject(pilot, projectId);
-        const respond = async (token, client, subject2, session) => {
+        const respond = async (token, client, subject2, session, recover) => {
           const identity = await verifiedIdentity(
             token,
             projectId,
@@ -2821,17 +2875,27 @@ function createOAuthRouter(options = {}) {
               ...kind === "pilot" ? {} : identity,
               ...session ? { csrfToken: session.csrf } : {}
             });
-          const body = await protocol.request(
-            `/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
-            void 0,
-            token
-          );
-          let rooms;
-          try {
-            rooms = parseProjectRooms(body, projectId);
-          } catch {
-            throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
-          }
+          const read = async (onResponse) => {
+            const body = await protocol.request(
+              `/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
+              void 0,
+              token,
+              void 0,
+              onResponse
+            );
+            try {
+              return parseProjectRooms(body, projectId);
+            } catch {
+              throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
+            }
+          };
+          const rooms = production ? await readPilotRooms({
+            read,
+            recover: recover ? async (onResponse) => {
+              token = await recover(onResponse);
+            } : void 0,
+            logger: options.roomLogger
+          }) : await read();
           return res.json({ projectId, rooms });
         };
         if (native) return await respond(native, "ouvro-expo-go");
@@ -2888,13 +2952,17 @@ function createOAuthRouter(options = {}) {
               csrfToken: session.csrf
             });
           }
-          const refresh = async () => {
+          const refresh = async (onResponse) => {
             delete session.grants[projectId];
             await locked.save(session);
-            const tokens = await protocol.tokens({
-              grant_type: "refresh_token",
-              refresh_token: grant.refresh
-            });
+            const tokens = await protocol.tokens(
+              {
+                grant_type: "refresh_token",
+                refresh_token: grant.refresh
+              },
+              void 0,
+              onResponse
+            );
             const identity = await verifyIssued(
               tokens,
               projectId,
@@ -2918,6 +2986,19 @@ function createOAuthRouter(options = {}) {
           };
           let refreshed = false;
           try {
+            if (production) {
+              return await respond(
+                grant.access,
+                "ouvro-web",
+                grant.subject,
+                session,
+                kind === "rooms" && !grant.pilotRoomRecoveryUsed ? async (onResponse) => {
+                  grant.pilotRoomRecoveryUsed = true;
+                  await refresh(onResponse);
+                  return grant.access;
+                } : void 0
+              );
+            }
             if (grant.expires <= Date.now() + 5e3) {
               await refresh();
               refreshed = true;
@@ -3202,7 +3283,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 
 // server/oauth/dev-capture.ts
 import { Router as Router14 } from "express";
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z as z3 } from "zod";
@@ -3259,7 +3340,7 @@ function validate(value) {
 function createState() {
   const create = (type) => ({
     payload: {
-      localId: randomUUID2(),
+      localId: randomUUID3(),
       projectId: OUVRO_DEV_INTEGRATION_PROJECT,
       projectName,
       type,
@@ -3330,7 +3411,7 @@ var DevCaptureStore = class {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
     }
-    const tmp = join(this.path, `.${randomUUID2()}.tmp`);
+    const tmp = join(this.path, `.${randomUUID3()}.tmp`);
     const handle = await open(tmp, "wx", 384);
     try {
       await handle.writeFile(JSON.stringify(state));
