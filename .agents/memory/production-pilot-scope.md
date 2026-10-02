@@ -14,3 +14,9 @@ The owner-approved normal live-app scope now includes capture submissions, still
 **Why:** On 2026-10-02, after confirming production room labels, the owner explicitly selected “Include capture submissions” with the understanding that live testing creates real ARCHIDOC records.
 
 **How to apply:** Prepare scoped capture access rather than removing all production restrictions. This does not establish that room-read OAuth scope authorizes writes, approve unrestricted users/projects, or authorize agent-generated production test records. Publication remains a separate user action.
+
+Do not use a room-read grant, a successful introspection, or the backend integration key alone as delegated capture-write consent.
+
+**Why:** ARCHIDOC's 2026-10-02 inspection explicitly distinguished identity verification from write authorization. It reported no delegated project-details contract and no delegated write scopes; legacy intake and media routes did not enforce the required account/project ownership boundary. This was source inspection, not live verification.
+
+**How to apply:** Coordinate explicit project-read and capture-write authorization with ARCHIDOC before enabling the normal production app. Bind uploads and attachments to the authorized account/project server-side, and require fresh consent for newly added permissions rather than silently upgrading existing read grants.
