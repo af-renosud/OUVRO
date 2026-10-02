@@ -1,0 +1,40 @@
+ARCHIDOC received the consent submission and completed a redirect response to OUVRO’s expected callback. The logs do not show an ARCHIDOC-side failure or token-endpoint ingress during the supplied window.
+
+Inspected existing production logs only, from 06:47:04 to 06:55:20 UTC on 2 October. No requests, retries, exchanges, changes or publishing were performed.
+
+Confirmed timeline
+All events below recorded response_finish, with protocol category none.
+
+UTC time	Recorded event	Status	Sanitized local request ID
+06:52:55.813	Login POST response completed	303	0f71ff34-2909-4ac0-99b8-775d2c160692
+06:52:57.824	Consent-page GET response completed	200	87cb6242-dceb-4ec3-9d7e-005347e0ce84
+06:54:06.292	Consent POST response completed	303	5f352385-1a54-4f92-a9bb-4132d2537407
+06:54:08.566	Authorization GET response completed	303	159bd0fb-23e3-448c-852c-83fafd2c787c
+The final authorization response recorded:
+
+responseMode: "query"
+expectedCallbackMatch: true
+category: "none"
+Answers to the five questions
+Was consent received? — Yes.
+The consent POST reached ARCHIDOC and its response finished at 06:54:06.292 UTC.
+
+Did session/CSRF/consent validation succeed? — Not individually proven by these logs.
+There is no recorded validation rejection or oauth_failure. The subsequent authorization response is consistent with the consent flow progressing, but these events do not separately attest each validation check.
+
+Was an authorization code issued? — Not directly established by the available logs.
+The final response was a query-mode redirect matching the expected callback, with no recorded protocol error. That is consistent with successful authorization, but there is no explicit code-issuance event in the retrieved evidence.
+
+What status and redirect completion were recorded? — HTTP 303, response finished.
+At 06:54:08.566 UTC, ARCHIDOC completed the authorization redirect response. Server completion does not prove the browser followed it or OUVRO received it.
+
+Was token-endpoint ingress observed? — No matching event found.
+No token_ingress or other token-route lifecycle event appeared in this window. This is missing evidence—not proof that no request was attempted elsewhere.
+
+Diagnostic conclusion
+Last confirmed successful stage: ARCHIDOC finished a 303 authorization response targeting OUVRO’s expected callback.
+First confirmed failure: none identified in ARCHIDOC’s retrieved logs.
+Unresolved boundary: delivery/following of that redirect and arrival at OUVRO.
+OUVRO should now correlate its existing callback/access logs around 06:54:08.566 UTC through 06:55:20 UTC, rather than only the earlier delegated-auth requests.
+
+Although these lifecycle entries carry an ERROR log level, the instrumentation uses that level for normal lifecycle events too; their recorded statuses and categories do not indicate errors.
