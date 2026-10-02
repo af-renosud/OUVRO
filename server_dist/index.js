@@ -1936,7 +1936,13 @@ function isTimeout(error, signal) {
     let current = error;
     for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
       const item = current;
-      if (item.name === "TimeoutError" || ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(item.code)) return true;
+      if (item.name === "TimeoutError" || [
+        "ETIMEDOUT",
+        "UND_ERR_CONNECT_TIMEOUT",
+        "UND_ERR_HEADERS_TIMEOUT",
+        "UND_ERR_BODY_TIMEOUT"
+      ].includes(item.code))
+        return true;
       current = item.cause;
     }
   } catch {
@@ -1995,14 +2001,19 @@ var CallbackLifecycle = class {
   }
   tokenFailure(error, signal) {
     if (this.category !== "none") return;
-    this.result(!this.attempted ? "internal_failure" : isTimeout(error, signal) ? "token_timeout" : this.stage === "token_validation" ? "token_response_invalid" : "token_network_failure");
+    this.result(
+      !this.attempted ? "internal_failure" : isTimeout(error, signal) ? "token_timeout" : this.stage === "token_validation" ? "token_response_invalid" : "token_network_failure"
+    );
   }
   caught(code) {
     if (this.category !== "none") return;
     if (code === "AUTH_NOT_AVAILABLE") return this.result("auth_unavailable");
-    if (code === "SESSION_REQUIRED") return this.result("session_unavailable", "rejected");
-    if (code === "invalid_request") return this.result("request_rejected", "rejected");
-    if (code === "PILOT_SESSION_INVALID" || code === "PILOT_PROJECT_FORBIDDEN" || code === "PILOT_NOT_AVAILABLE" || code === "PILOT_WEB_ONLY") return this.result("policy_rejected", "rejected");
+    if (code === "SESSION_REQUIRED")
+      return this.result("session_unavailable", "rejected");
+    if (code === "invalid_request")
+      return this.result("request_rejected", "rejected");
+    if (code === "PILOT_SESSION_INVALID" || code === "PILOT_PROJECT_FORBIDDEN" || code === "PILOT_NOT_AVAILABLE" || code === "PILOT_WEB_ONLY")
+      return this.result("policy_rejected", "rejected");
     const categories = {
       session_lookup: "session_unavailable",
       state_validation: "state_rejected",
@@ -2059,13 +2070,21 @@ var safeCodes = /* @__PURE__ */ new Set([
   "AbortError",
   "TimeoutError"
 ]);
-var contentTypes = /* @__PURE__ */ new Set(["application/json", "application/problem+json", "text/html", "text/plain", "application/octet-stream"]);
+var contentTypes = /* @__PURE__ */ new Set([
+  "application/json",
+  "application/problem+json",
+  "text/html",
+  "text/plain",
+  "application/octet-stream"
+]);
 function safeCode(error) {
   let current = error;
   for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
     const candidate = current;
-    if (typeof candidate.code === "string" && safeCodes.has(candidate.code)) return candidate.code;
-    if (typeof candidate.name === "string" && safeCodes.has(candidate.name)) return candidate.name;
+    if (typeof candidate.code === "string" && safeCodes.has(candidate.code))
+      return candidate.code;
+    if (typeof candidate.name === "string" && safeCodes.has(candidate.name))
+      return candidate.name;
     current = candidate.cause;
   }
   return "unknown";
@@ -2087,13 +2106,19 @@ async function discover(origin, profile, transport, logger) {
   let code;
   const signal = AbortSignal.timeout(12e3);
   try {
-    response = await transport(url, { method: "GET", redirect: "manual", signal });
+    response = await transport(url, {
+      method: "GET",
+      redirect: "manual",
+      signal
+    });
     stage = "redirect";
-    if (response.redirected || response.status >= 300 && response.status < 400) throw new Error();
+    if (response.redirected || response.status >= 300 && response.status < 400)
+      throw new Error();
     stage = "http";
     if (!response.ok) throw new Error();
     stage = "body";
-    if (Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error();
+    if (Number(response.headers.get("content-length")) > MAX_BYTES)
+      throw new Error();
     const reader = response.body?.getReader();
     const decoder = new TextDecoder();
     let text = "";
@@ -2128,7 +2153,10 @@ async function discover(origin, profile, transport, logger) {
     const rawType = response?.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
     const diagnostic = {
       stage,
-      elapsedMs: Math.min(12e4, Math.max(0, Math.round(performance.now() - started))),
+      elapsedMs: Math.min(
+        12e4,
+        Math.max(0, Math.round(performance.now() - started))
+      ),
       ...response && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? { status: response.status } : {},
       ...rawType ? { contentType: contentTypes.has(rawType) ? rawType : "[other]" } : {},
       ...response ? { finalUrl: safeUrl(response.url || url, url) } : {},
@@ -2158,12 +2186,25 @@ var OAuthError = class extends Error {
 };
 function configuration(env = process.env) {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
-  const { ARCHIDOC_OAUTH_CLIENT_SECRET: secret, ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded, DATABASE_URL: databaseUrl, OUVRO_API_KEY: integrationKey } = env;
-  if (!secret || !encoded || !databaseUrl || !integrationKey || secret === integrationKey) return;
+  const {
+    ARCHIDOC_OAUTH_CLIENT_SECRET: secret,
+    ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded,
+    DATABASE_URL: databaseUrl,
+    OUVRO_API_KEY: integrationKey
+  } = env;
+  if (!secret || !encoded || !databaseUrl || !integrationKey || secret === integrationKey)
+    return;
   if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
   const key = Buffer.from(encoded, "base64");
   if (key.length !== 32) return;
-  return { secret, key, databaseUrl, integrationKey, profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED), pilot: readPilotPolicy(env) };
+  return {
+    secret,
+    key,
+    databaseUrl,
+    integrationKey,
+    profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
+    pilot: readPilotPolicy(env)
+  };
 }
 var tokenSchema = z.object({
   access_token: opaque,
@@ -2185,7 +2226,12 @@ var Protocol = class {
   ensureDiscovery() {
     return this.discovery ??= (async () => {
       try {
-        await discover(this.origin, this.config.profile || "production", this.transport, this.discoveryLogger);
+        await discover(
+          this.origin,
+          this.config.profile || "production",
+          this.transport,
+          this.discoveryLogger
+        );
       } catch {
         throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID");
       }
@@ -2208,7 +2254,10 @@ var Protocol = class {
         headers: form ? {
           "Content-Type": "application/x-www-form-urlencoded",
           Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
-        } : { Authorization: `Bearer ${token}`, "X-OUVRO-API-Key": this.config.integrationKey },
+        } : {
+          Authorization: `Bearer ${token}`,
+          "X-OUVRO-API-Key": this.config.integrationKey
+        },
         body: form ? new URLSearchParams(form).toString() : void 0
       };
       diagnostic?.dispatched();
@@ -2235,10 +2284,26 @@ var Protocol = class {
       diagnostic?.at("token_validation");
       const data = text ? JSON.parse(text) : {};
       if (!response.ok) {
-        const allowed = /* @__PURE__ */ new Set(["invalid_grant", "invalid_token", "insufficient_scope", "PROJECT_FORBIDDEN", "PROJECT_NOT_FOUND", "INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED", "INVALID_ROOM_REFERENCES", "ROOMS_READ_FAILED", "rate_limited", "temporarily_unavailable"]);
+        const allowed = /* @__PURE__ */ new Set([
+          "invalid_grant",
+          "invalid_token",
+          "insufficient_scope",
+          "PROJECT_FORBIDDEN",
+          "PROJECT_NOT_FOUND",
+          "INVALID_INTEGRATION_CREDENTIAL",
+          "INTEGRATION_NOT_CONFIGURED",
+          "INVALID_ROOM_REFERENCES",
+          "ROOMS_READ_FAILED",
+          "rate_limited",
+          "temporarily_unavailable"
+        ]);
         const code = allowed.has(data.error) ? data.error : "AUTH_UPSTREAM_FAILURE";
         const retry = response.headers.get("retry-after");
-        throw new OAuthError(response.status >= 400 && response.status <= 599 ? response.status : 503, code, retry && /^\d{1,6}$/.test(retry) ? retry : void 0);
+        throw new OAuthError(
+          response.status >= 400 && response.status <= 599 ? response.status : 503,
+          code,
+          retry && /^\d{1,6}$/.test(retry) ? retry : void 0
+        );
       }
       return data;
     } catch (error) {
@@ -2254,11 +2319,18 @@ var Protocol = class {
       const unavailable = verifier === void 0 || verifier === null || verifier === "";
       diagnostic?.verifier(unavailable);
       if (typeof verifier !== "string" || verifier.length === 0) {
-        diagnostic?.result(unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid");
-        throw new OAuthError(400, unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID");
+        diagnostic?.result(
+          unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid"
+        );
+        throw new OAuthError(
+          400,
+          unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID"
+        );
       }
     }
-    const result = tokenSchema.safeParse(await this.request("/oauth/token", form, void 0, diagnostic));
+    const result = tokenSchema.safeParse(
+      await this.request("/oauth/token", form, void 0, diagnostic)
+    );
     if (!result.success) {
       diagnostic?.invalidTokenResponse();
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
@@ -2266,7 +2338,10 @@ var Protocol = class {
     return result.data;
   }
   async identity(token, projectId, client, subject2) {
-    const data = await this.request("/oauth/introspect", { token, token_type_hint: "access_token" });
+    const data = await this.request("/oauth/introspect", {
+      token,
+      token_type_hint: "access_token"
+    });
     if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
       throw new OAuthError(401, "invalid_token");
     }
@@ -2278,7 +2353,10 @@ var Protocol = class {
   }
   /** A revocation ACK is not evidence that the previously usable access died. */
   async accessTokenInactive(token) {
-    const result = await this.request("/oauth/introspect", { token, token_type_hint: "access_token" });
+    const result = await this.request("/oauth/introspect", {
+      token,
+      token_type_hint: "access_token"
+    });
     return result.active === false;
   }
 };
@@ -2312,7 +2390,13 @@ function createDevRoomPageRouter(env = process.env) {
 var COOKIE = "__Host-ouvro";
 var random = () => randomBytes2(32).toString("base64url");
 var equal = (a, b) => Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-var cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 30 * 864e5 };
+var cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax",
+  path: "/",
+  maxAge: 30 * 864e5
+};
 var querySchema = z2.object({ projectId: project }).strict();
 function parse(schema, value) {
   const parsed = schema.safeParse(value);
@@ -2323,18 +2407,26 @@ function browserId(req) {
   const cookies = (req.headers.cookie || "").split(";").map((v) => v.trim()).filter((v) => v.startsWith(`${COOKIE}=`));
   if (cookies.length > 1) throw new OAuthError(400, "invalid_request");
   const id = cookies[0]?.slice(COOKIE.length + 1);
-  if (id && !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(id)) throw new OAuthError(400, "invalid_request");
+  if (id && !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(id))
+    throw new OAuthError(400, "invalid_request");
   return id;
 }
 function bearer(req) {
-  if (req.rawHeaders.filter((v, i) => i % 2 === 0 && v.toLowerCase() === "authorization").length > 1) throw new OAuthError(400, "invalid_request");
+  if (req.rawHeaders.filter(
+    (v, i) => i % 2 === 0 && v.toLowerCase() === "authorization"
+  ).length > 1)
+    throw new OAuthError(400, "invalid_request");
   const auth = req.headers.authorization;
   if (auth === void 0) return;
-  if (!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth) || auth.length > 8200) throw new OAuthError(401, "invalid_token");
+  if (!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth) || auth.length > 8200)
+    throw new OAuthError(401, "invalid_token");
   return auth.slice(7);
 }
 function csrf(req, session, origin, logout = false) {
-  if (req.headers.origin !== origin || typeof req.headers["x-csrf-token"] !== "string" || ![session.csrf, ...logout ? session.logoutCsrf || [] : []].some((token) => equal(req.headers["x-csrf-token"], token))) throw new OAuthError(403, "CSRF_INVALID");
+  if (req.headers.origin !== origin || typeof req.headers["x-csrf-token"] !== "string" || ![session.csrf, ...logout ? session.logoutCsrf || [] : []].some(
+    (token) => equal(req.headers["x-csrf-token"], token)
+  ))
+    throw new OAuthError(403, "CSRF_INVALID");
 }
 function createOAuthRouter(options = {}) {
   const router = Router13();
@@ -2343,33 +2435,47 @@ function createOAuthRouter(options = {}) {
   const run = (kind) => async (req, res) => {
     const diagnostic = kind === "callback" ? callbackLifecycle(req, res, options.lifecycleLogger) : void 0;
     diagnostic?.at("request_validation");
-    res.set({ "Cache-Control": "no-store", Pragma: "no-cache", "Referrer-Policy": "no-referrer" });
+    res.set({
+      "Cache-Control": "no-store",
+      Pragma: "no-cache",
+      "Referrer-Policy": "no-referrer"
+    });
     let validatedCallback = false;
     let safeOrigin = new URL(oauthCallback("production")).origin;
     let safeReturnPath = "/";
     try {
       const config = (options.config || configuration)();
       if (!config) {
-        if (kind === "status" || kind === "pilot") return res.json({ enabled: false, connected: false });
-        throw new OAuthError(503, kind === "rooms" ? "ROOM_AUTH_UNAVAILABLE" : "AUTH_NOT_AVAILABLE");
+        if (kind === "status" || kind === "pilot")
+          return res.json({ enabled: false, connected: false });
+        throw new OAuthError(
+          503,
+          kind === "rooms" ? "ROOM_AUTH_UNAVAILABLE" : "AUTH_NOT_AVAILABLE"
+        );
       }
       const protocol = new Protocol(config, options.transport);
       const profile = config.profile || "production";
       const production = profile === "production";
       const pilot = config.pilot;
       const enabled = !production || pilot?.enabled === true;
-      if (kind === "pilot" && !production) throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
+      if (kind === "pilot" && !production)
+        throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
       const origin = new URL(oauthCallback(profile)).origin;
       safeOrigin = origin;
       const callbackUrl = oauthCallback(profile);
-      if (kind === "callback" && req.path !== "/auth/archidoc/callback") throw new OAuthError(400, "invalid_request");
-      if (Buffer.byteLength(req.originalUrl) > 12e3 || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 4096) throw new OAuthError(400, "invalid_request");
+      if (kind === "callback" && req.path !== "/auth/archidoc/callback")
+        throw new OAuthError(400, "invalid_request");
+      if (Buffer.byteLength(req.originalUrl) > 12e3 || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 4096)
+        throw new OAuthError(400, "invalid_request");
       const allowed = kind === "callback" ? ["code", "state", "error", "iss"] : kind === "status" || kind === "rooms" ? ["projectId"] : [];
       const params = new URL(req.originalUrl, origin).searchParams;
-      for (const key of params.keys()) if (!allowed.includes(key) || params.getAll(key).length !== 1) throw new OAuthError(400, "invalid_request");
+      for (const key of params.keys())
+        if (!allowed.includes(key) || params.getAll(key).length !== 1)
+          throw new OAuthError(400, "invalid_request");
       const native = bearer(req);
       if (native && production) throw new OAuthError(403, "PILOT_WEB_ONLY");
-      if (native && (kind === "start" || kind === "logout" || kind === "callback")) throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
+      if (native && (kind === "start" || kind === "logout" || kind === "callback"))
+        throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
       const invalidatePolicy = async (session, locked) => {
         if (production && (!pilot?.enabled || session.policyFingerprint !== pilot.fingerprint)) {
           const obsolete = pilot?.enabled ? Object.values(session.grants) : [];
@@ -2393,13 +2499,26 @@ function createOAuthRouter(options = {}) {
       };
       const verifiedIdentity = async (token, projectId, client, subject2) => {
         if (production) requirePilotProject(pilot, projectId);
-        return protocol.identity(token, projectId, client, production && pilot?.enabled ? pilot.subject : subject2);
+        return protocol.identity(
+          token,
+          projectId,
+          client,
+          production && pilot?.enabled ? pilot.subject : subject2
+        );
       };
       const verifyIssued = async (tokens, projectId, subject2) => {
         try {
-          return await verifiedIdentity(tokens.access_token, projectId, "ouvro-web", subject2);
+          return await verifiedIdentity(
+            tokens.access_token,
+            projectId,
+            "ouvro-web",
+            subject2
+          );
         } catch (error) {
-          for (const [token, hint] of [[tokens.refresh_token, "refresh_token"], [tokens.access_token, "access_token"]]) {
+          for (const [token, hint] of [
+            [tokens.refresh_token, "refresh_token"],
+            [tokens.access_token, "access_token"]
+          ]) {
             try {
               await protocol.revoke(token, hint);
             } catch {
@@ -2411,11 +2530,28 @@ function createOAuthRouter(options = {}) {
       if (kind === "status" || kind === "rooms" || kind === "pilot") {
         const bootstrap = kind === "status" && !native && req.query.projectId === void 0;
         const projectId = kind === "pilot" ? pilot?.enabled ? pilot.projectId : "" : bootstrap ? "" : parse(querySchema, req.query).projectId;
-        if (production && !bootstrap && kind !== "pilot") requirePilotProject(pilot, projectId);
+        if (production && !bootstrap && kind !== "pilot")
+          requirePilotProject(pilot, projectId);
         const respond = async (token, client, subject2, session) => {
-          const identity = await verifiedIdentity(token, projectId, client, subject2);
-          if (kind === "status" || kind === "pilot") return res.json({ enabled: true, connected: true, projectId, ...kind === "pilot" ? {} : identity, ...session ? { csrfToken: session.csrf } : {} });
-          const body = await protocol.request(`/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`, void 0, token);
+          const identity = await verifiedIdentity(
+            token,
+            projectId,
+            client,
+            subject2
+          );
+          if (kind === "status" || kind === "pilot")
+            return res.json({
+              enabled: true,
+              connected: true,
+              projectId,
+              ...kind === "pilot" ? {} : identity,
+              ...session ? { csrfToken: session.csrf } : {}
+            });
+          const body = await protocol.request(
+            `/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
+            void 0,
+            token
+          );
           let rooms;
           try {
             rooms = parseProjectRooms(body, projectId);
@@ -2426,37 +2562,84 @@ function createOAuthRouter(options = {}) {
         };
         if (native) return await respond(native, "ouvro-expo-go");
         const cookie2 = browserId(req);
-        if (!cookie2 && !enabled) return res.json({ enabled: false, connected: false });
+        if (!cookie2 && !enabled)
+          return res.json({ enabled: false, connected: false });
         const id2 = cookie2?.split(".")[0] || random();
         const store3 = options.store || persistent.get(profile) || new PostgresSessionStore(config.databaseUrl, config.key, profile);
         if (!options.store) persistent.set(profile, store3);
         return await store3.lock(id2, async (locked) => {
           let session = await locked.load();
-          if (session && session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
-          if (session && !equal(cookie2?.split(".")[1] || "", session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
+          if (session && session.profile !== profile)
+            throw new OAuthError(401, "SESSION_REQUIRED");
+          if (session && !equal(cookie2?.split(".")[1] || "", session.credential))
+            throw new OAuthError(401, "SESSION_REQUIRED");
           if (!session) {
-            if (kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
-            if (!enabled) return res.json({ enabled: false, connected: false });
-            session = { profile, ...production && pilot?.enabled ? { policyFingerprint: pilot.fingerprint } : {}, credential: random(), csrf: random(), expires: Date.now() + 30 * 864e5, grants: {} };
+            if (kind === "rooms")
+              throw new OAuthError(401, "SESSION_REQUIRED");
+            if (!enabled)
+              return res.json({ enabled: false, connected: false });
+            session = {
+              profile,
+              ...production && pilot?.enabled ? { policyFingerprint: pilot.fingerprint } : {},
+              credential: random(),
+              csrf: random(),
+              expires: Date.now() + 30 * 864e5,
+              grants: {}
+            };
             const fresh = random();
             await locked.rotate(fresh, session);
-            res.cookie(COOKIE, `${fresh}.${session.credential}`, cookieOptions);
+            res.cookie(
+              COOKIE,
+              `${fresh}.${session.credential}`,
+              cookieOptions
+            );
           }
           const invalidated = await invalidatePolicy(session, locked);
-          if (bootstrap || !enabled) return res.json({ enabled, connected: false, csrfToken: session.csrf });
-          if (invalidated && kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
+          if (bootstrap || !enabled)
+            return res.json({
+              enabled,
+              connected: false,
+              csrfToken: session.csrf
+            });
+          if (invalidated && kind === "rooms")
+            throw new OAuthError(401, "SESSION_REQUIRED");
           const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
           if (!grant) {
-            if (kind === "rooms") throw new OAuthError(401, "SESSION_REQUIRED");
-            return res.json({ enabled: true, connected: false, ...kind === "pilot" ? {} : { projectId }, csrfToken: session.csrf });
+            if (kind === "rooms")
+              throw new OAuthError(401, "SESSION_REQUIRED");
+            return res.json({
+              enabled: true,
+              connected: false,
+              ...kind === "pilot" ? {} : { projectId },
+              csrfToken: session.csrf
+            });
           }
           const refresh = async () => {
             delete session.grants[projectId];
             await locked.save(session);
-            const tokens = await protocol.tokens({ grant_type: "refresh_token", refresh_token: grant.refresh });
-            const identity = await verifyIssued(tokens, projectId, grant.subject);
-            Object.assign(grant, { access: tokens.access_token, refresh: tokens.refresh_token, expires: Math.min(identity.expiresAt, Date.now() + tokens.expires_in * 1e3) });
-            Object.defineProperty(session.grants, projectId, { value: grant, enumerable: true, configurable: true, writable: true });
+            const tokens = await protocol.tokens({
+              grant_type: "refresh_token",
+              refresh_token: grant.refresh
+            });
+            const identity = await verifyIssued(
+              tokens,
+              projectId,
+              grant.subject
+            );
+            Object.assign(grant, {
+              access: tokens.access_token,
+              refresh: tokens.refresh_token,
+              expires: Math.min(
+                identity.expiresAt,
+                Date.now() + tokens.expires_in * 1e3
+              )
+            });
+            Object.defineProperty(session.grants, projectId, {
+              value: grant,
+              enumerable: true,
+              configurable: true,
+              writable: true
+            });
             await locked.save(session);
           };
           let refreshed = false;
@@ -2466,14 +2649,28 @@ function createOAuthRouter(options = {}) {
               refreshed = true;
             }
             try {
-              return await respond(grant.access, "ouvro-web", grant.subject, session);
+              return await respond(
+                grant.access,
+                "ouvro-web",
+                grant.subject,
+                session
+              );
             } catch (error) {
-              if (!(error instanceof OAuthError) || error.code !== "invalid_token" || refreshed) throw error;
+              if (!(error instanceof OAuthError) || error.code !== "invalid_token" || refreshed)
+                throw error;
               await refresh();
-              return await respond(grant.access, "ouvro-web", grant.subject, session);
+              return await respond(
+                grant.access,
+                "ouvro-web",
+                grant.subject,
+                session
+              );
             }
           } catch (error) {
-            if (error instanceof OAuthError && [401, 403, 404].includes(error.status) && !["INVALID_INTEGRATION_CREDENTIAL", "INTEGRATION_NOT_CONFIGURED"].includes(error.code)) {
+            if (error instanceof OAuthError && [401, 403, 404].includes(error.status) && ![
+              "INVALID_INTEGRATION_CREDENTIAL",
+              "INTEGRATION_NOT_CONFIGURED"
+            ].includes(error.code)) {
               delete session.grants[projectId];
               await locked.save(session);
             }
@@ -2489,45 +2686,80 @@ function createOAuthRouter(options = {}) {
       if (!options.store) persistent.set(profile, store2);
       return await store2.lock(id, async (locked) => {
         const session = await locked.load();
-        if (!session || session.profile !== profile) throw new OAuthError(401, "SESSION_REQUIRED");
-        if (kind !== "logout" && !equal(credential, session.credential)) throw new OAuthError(401, "SESSION_REQUIRED");
+        if (!session || session.profile !== profile)
+          throw new OAuthError(401, "SESSION_REQUIRED");
+        if (kind !== "logout" && !equal(credential, session.credential))
+          throw new OAuthError(401, "SESSION_REQUIRED");
         if (kind !== "callback") {
           csrf(req, session, origin, kind === "logout");
-          if (!req.is("application/json")) throw new OAuthError(400, "invalid_request");
+          if (!req.is("application/json"))
+            throw new OAuthError(400, "invalid_request");
           if (Buffer.isBuffer(req.rawBody)) {
-            const names = [...req.rawBody.toString().matchAll(/("(?:\\.|[^"\\])*")\s*:/g)].map((m) => JSON.parse(m[1]));
-            if (new Set(names).size !== names.length) throw new OAuthError(400, "invalid_request");
+            const names = [
+              ...req.rawBody.toString().matchAll(/("(?:\\.|[^"\\])*")\s*:/g)
+            ].map((m) => JSON.parse(m[1]));
+            if (new Set(names).size !== names.length)
+              throw new OAuthError(400, "invalid_request");
           }
         }
         if (kind === "start") {
-          const input = production ? parse(z2.object({ projectId: project.optional() }).strict(), req.body) : parse(querySchema, req.body);
+          const input = production ? parse(
+            z2.object({ projectId: project.optional() }).strict(),
+            req.body
+          ) : parse(querySchema, req.body);
           const projectId = input.projectId ?? (pilot?.enabled ? pilot.projectId : "");
           if (production) requirePilotProject(pilot, projectId);
           await invalidatePolicy(session, locked);
           if (production && pilot?.enabled) {
             const now = Date.now();
-            for (const [key2, value] of starts) if (value.until <= now) starts.delete(key2);
+            for (const [key2, value] of starts)
+              if (value.until <= now) starts.delete(key2);
             const key = req.ip || req.socket.remoteAddress || "unknown";
-            const entry = starts.get(key) || { count: 0, until: now + 6e4 };
-            if (entry.count >= 5 || !starts.has(key) && starts.size >= 1e4) throw new OAuthError(429, "rate_limited", "60");
+            const entry = starts.get(key) || {
+              count: 0,
+              until: now + 6e4
+            };
+            if (entry.count >= 5 || !starts.has(key) && starts.size >= 1e4)
+              throw new OAuthError(429, "rate_limited", "60");
             entry.count++;
             starts.set(key, entry);
             session.policyFingerprint = pilot.fingerprint;
           }
           await protocol.ensureDiscovery();
-          if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId)) throw new OAuthError(429, "rate_limited", "60");
+          if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId))
+            throw new OAuthError(429, "rate_limited", "60");
           const state = random(), verifier = random();
-          session.pending = { state, verifier, project: projectId, expires: Date.now() + 6e5 };
+          session.pending = {
+            state,
+            verifier,
+            project: projectId,
+            expires: Date.now() + 6e5
+          };
           await locked.save(session);
           const url = new URL("/oauth/authorize", protocol.origin);
-          url.search = new URLSearchParams({ response_type: "code", client_id: "ouvro-web", redirect_uri: callbackUrl, scope: SCOPE, resource: AUDIENCE, project_id: projectId, state, code_challenge: createHash3("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }).toString();
+          url.search = new URLSearchParams({
+            response_type: "code",
+            client_id: "ouvro-web",
+            redirect_uri: callbackUrl,
+            scope: SCOPE,
+            resource: AUDIENCE,
+            project_id: projectId,
+            state,
+            code_challenge: createHash3("sha256").update(verifier).digest("base64url"),
+            code_challenge_method: "S256"
+          }).toString();
           return res.json({ authorizationUrl: url.toString() });
         }
         if (kind === "logout") {
           parse(z2.object({}).strict(), req.body);
           const grants = Object.values(session.grants);
           await locked.remove();
-          res.clearCookie(COOKIE, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+          res.clearCookie(COOKIE, {
+            httpOnly: true,
+            secure: true,
+            sameSite: "lax",
+            path: "/"
+          });
           let confirmed = true;
           for (const grant of grants) {
             let acknowledged = true;
@@ -2543,7 +2775,8 @@ function createOAuthRouter(options = {}) {
                 acknowledged = false;
               }
               try {
-                if (!await protocol.accessTokenInactive(grant.access)) confirmed = false;
+                if (!await protocol.accessTokenInactive(grant.access))
+                  confirmed = false;
               } catch {
                 confirmed = false;
               }
@@ -2553,13 +2786,32 @@ function createOAuthRouter(options = {}) {
           return res.json({ revocationConfirmed: confirmed });
         }
         diagnostic?.at("policy_validation");
-        if (await invalidatePolicy(session, locked)) throw new OAuthError(403, "PILOT_SESSION_INVALID");
+        if (await invalidatePolicy(session, locked))
+          throw new OAuthError(403, "PILOT_SESSION_INVALID");
         diagnostic?.at("state_validation");
-        const callback = parse(z2.object({ iss: z2.literal(ISSUER).optional(), state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/), code: opaque.optional(), error: z2.enum(["access_denied", "invalid_request", "invalid_scope", "invalid_target", "unsupported_response_type", "temporarily_unavailable"]).optional() }).strict(), req.query);
+        const callback = parse(
+          z2.object({
+            iss: z2.literal(ISSUER).optional(),
+            state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/),
+            code: opaque.optional(),
+            error: z2.enum([
+              "access_denied",
+              "invalid_request",
+              "invalid_scope",
+              "invalid_target",
+              "unsupported_response_type",
+              "temporarily_unavailable"
+            ]).optional()
+          }).strict(),
+          req.query
+        );
         const pending = session.pending;
         let stateExpired = false;
         if (!pending || (stateExpired = pending.expires <= Date.now()) || !equal(pending.state, callback.state) || Boolean(callback.code) === Boolean(callback.error)) {
-          diagnostic?.result(!pending ? "pending_state_unavailable" : stateExpired ? "state_expired" : "state_rejected", "rejected");
+          diagnostic?.result(
+            !pending ? "pending_state_unavailable" : stateExpired ? "state_expired" : "state_rejected",
+            "rejected"
+          );
           throw new OAuthError(400, "INVALID_STATE");
         }
         validatedCallback = true;
@@ -2571,15 +2823,31 @@ function createOAuthRouter(options = {}) {
         diagnostic?.at("policy_validation");
         if (production) requirePilotProject(pilot, pending.project);
         if (callback.error) {
-          diagnostic?.result(callback.error === "access_denied" ? "authorization_denied" : "authorization_error", "rejected");
-          return res.redirect(303, `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`);
+          diagnostic?.result(
+            callback.error === "access_denied" ? "authorization_denied" : "authorization_error",
+            "rejected"
+          );
+          return res.redirect(
+            303,
+            `${origin}${returnPath}?archidocAuth=${callback.error === "access_denied" ? "denied" : "failed"}`
+          );
         }
         diagnostic?.at("token_preparation");
-        const tokens = await protocol.tokens({ grant_type: "authorization_code", code: callback.code, redirect_uri: callbackUrl, code_verifier: pending.verifier }, diagnostic);
+        const tokens = await protocol.tokens(
+          {
+            grant_type: "authorization_code",
+            code: callback.code,
+            redirect_uri: callbackUrl,
+            code_verifier: pending.verifier
+          },
+          diagnostic
+        );
         diagnostic?.at("identity_validation");
         const identity = await verifyIssued(tokens, pending.project);
         diagnostic?.at("grant_cleanup");
-        const replaced = Object.entries(session.grants).filter(([p, g]) => p === pending.project || g.subject !== identity.subject);
+        const replaced = Object.entries(session.grants).filter(
+          ([p, g]) => p === pending.project || g.subject !== identity.subject
+        );
         for (const [p, grant] of replaced) {
           delete session.grants[p];
           try {
@@ -2588,12 +2856,23 @@ function createOAuthRouter(options = {}) {
           }
         }
         Object.defineProperty(session.grants, pending.project, {
-          value: { access: tokens.access_token, refresh: tokens.refresh_token, subject: identity.subject, expires: Math.min(identity.expiresAt, Date.now() + tokens.expires_in * 1e3) },
+          value: {
+            access: tokens.access_token,
+            refresh: tokens.refresh_token,
+            subject: identity.subject,
+            expires: Math.min(
+              identity.expiresAt,
+              Date.now() + tokens.expires_in * 1e3
+            )
+          },
           writable: true,
           configurable: true,
           enumerable: true
         });
-        session.logoutCsrf = [...session.logoutCsrf || [], session.csrf].slice(-50);
+        session.logoutCsrf = [
+          ...session.logoutCsrf || [],
+          session.csrf
+        ].slice(-50);
         session.csrf = random();
         session.credential = random();
         diagnostic?.at("token_persistence");
@@ -2601,15 +2880,29 @@ function createOAuthRouter(options = {}) {
         res.cookie(COOKIE, `${id}.${session.credential}`, cookieOptions);
         diagnostic?.at("success");
         diagnostic?.result("none", "success");
-        return res.redirect(303, `${origin}${returnPath}?archidocAuth=connected`);
+        return res.redirect(
+          303,
+          `${origin}${returnPath}?archidocAuth=connected`
+        );
       });
     } catch (error) {
-      diagnostic?.caught(error instanceof OAuthError ? error.code : void 0);
-      if (validatedCallback) return res.redirect(303, `${safeOrigin}${safeReturnPath}?archidocAuth=failed`);
+      diagnostic?.caught(
+        error instanceof OAuthError ? error.code : void 0
+      );
+      if (validatedCallback)
+        return res.redirect(
+          303,
+          `${safeOrigin}${safeReturnPath}?archidocAuth=failed`
+        );
       const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
       if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
-      if (safe.code === "invalid_token") res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
-      if (safe.code === "insufficient_scope") res.set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="${SCOPE}"`);
+      if (safe.code === "invalid_token")
+        res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
+      if (safe.code === "insufficient_scope")
+        res.set(
+          "WWW-Authenticate",
+          `Bearer error="insufficient_scope", scope="${SCOPE}"`
+        );
       return res.status(safe.status).json({ error: safe.code });
     }
   };
@@ -2994,7 +3287,10 @@ function setupCors(app2) {
         "Access-Control-Allow-Methods",
         "GET, POST, PUT, DELETE, OPTIONS"
       );
-      res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token");
+      res.header(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, X-CSRF-Token"
+      );
       res.header("Access-Control-Allow-Credentials", "true");
     }
     if (req.method === "OPTIONS") {
@@ -3004,12 +3300,15 @@ function setupCors(app2) {
   });
 }
 function setupBodyParsing(app2) {
-  app2.use("/api/auth/archidoc", express.json({
-    limit: "4kb",
-    verify: (req, _res, buf) => {
-      req.rawBody = buf;
-    }
-  }));
+  app2.use(
+    "/api/auth/archidoc",
+    express.json({
+      limit: "4kb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      }
+    })
+  );
   app2.use(
     express.json({
       limit: "100mb",
@@ -3162,7 +3461,8 @@ function setupErrorHandler(app2) {
     if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
       const status3 = err.status === 413 ? 413 : 400;
       res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-      if (!res.headersSent) res.status(status3).json({ error: "invalid_request" });
+      if (!res.headersSent)
+        res.status(status3).json({ error: "invalid_request" });
       return;
     }
     const error = err;

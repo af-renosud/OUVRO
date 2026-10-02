@@ -7,6 +7,16 @@ module.exports = defineConfig([
   expoConfig,
   eslintPluginPrettierRecommended,
   {
-    ignores: ["dist/*"],
+    // Build outputs are verified by the build, not source lint rules.
+    // Diffing minified Metro bundles through prettier/prettier can stall lint.
+    ignores: [
+      "dist/**",
+      "static-build/**",
+      "server_dist/**",
+      ".cache/**",
+      ".local/**",
+      ".config/**",
+      ".upm/**",
+    ],
   },
 ]);

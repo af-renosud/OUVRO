@@ -41,7 +41,10 @@ function setupCors(app: express.Application) {
         "Access-Control-Allow-Methods",
         "GET, POST, PUT, DELETE, OPTIONS",
       );
-      res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token");
+      res.header(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, X-CSRF-Token",
+      );
       res.header("Access-Control-Allow-Credentials", "true");
     }
 
@@ -54,10 +57,15 @@ function setupCors(app: express.Application) {
 }
 
 function setupBodyParsing(app: express.Application) {
-  app.use("/api/auth/archidoc", express.json({
-    limit: "4kb",
-    verify: (req, _res, buf) => { req.rawBody = buf; },
-  }));
+  app.use(
+    "/api/auth/archidoc",
+    express.json({
+      limit: "4kb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
   app.use(
     express.json({
       limit: "100mb",
@@ -76,8 +84,12 @@ function setupRequestLogging(app: express.Application) {
     const path = req.path;
     // Pilot denies legacy requests regardless of path or query. Neither their
     // path (which may contain credentials) nor their response is logged.
-    const sensitive = (process.env.NODE_ENV === "production" && process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && path.startsWith("/api")) ||
-      path.startsWith("/api/auth/archidoc") || path === "/api/project-rooms";
+    const sensitive =
+      (process.env.NODE_ENV === "production" &&
+        process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" &&
+        path.startsWith("/api")) ||
+      path.startsWith("/api/auth/archidoc") ||
+      path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
     const originalResJson = res.json;
@@ -270,11 +282,15 @@ function configureExpoAndLanding(app: express.Application) {
 
 function setupErrorHandler(app: express.Application) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
+    if (
+      _req.path.startsWith("/api/auth/archidoc") ||
+      _req.path === "/api/project-rooms"
+    ) {
       // Parser errors can contain raw body excerpts. Never log or echo them.
       const status = (err as { status?: number }).status === 413 ? 413 : 400;
       res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-      if (!res.headersSent) res.status(status).json({ error: "invalid_request" });
+      if (!res.headersSent)
+        res.status(status).json({ error: "invalid_request" });
       return;
     }
     const error = err as {

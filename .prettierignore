@@ -1,0 +1,10 @@
+# Generated outputs; publishing regenerates these from checked source.
+dist/
+static-build/
+server_dist/
+
+# Workspace tooling and downloaded package caches are not application source.
+.cache/
+.local/
+.config/
+.upm/
