@@ -1,0 +1,69 @@
+**The ARCHIDOC compatibility change is implemented locally, and all 93 focused tests passed.**
+
+Plain labels such as `SALON` now return their original text with empty floor/room-number fields. Structured references remain unchanged. No stored room data or access checks were changed.
+
+**It is not live yet.** Release checks must be renewed before publishing. The development app restart also timed out, so I couldn’t complete the preview check; I haven’t expanded this into another troubleshooting cycle.
+
+### Paste this into the OUVRO Agent
+
+```text
+Prepare OUVRO for a narrowly scoped ARCHIDOC room-label compatibility fix. Do not start another live connection attempt yet.
+
+Confirmed progress:
+- OAuth connection and token exchange succeeded.
+- The subsequent room request failed with INVALID_ROOM_REFERENCES.
+- ARCHIDOC’s room editor accepts plain labels, but its integration endpoint previously rejected them.
+- ARCHIDOC now has a local compatibility change with 93 focused tests passing. It has NOT yet been published.
+- The exact offending production entry remains unconfirmed.
+
+Updated response contract:
+GET /api/ouvro/projects/:projectId/rooms
+
+Example:
+{
+  "projectId": "example-project",
+  "rooms": [
+    {
+      "reference": "SALON",
+      "name": "SALON",
+      "floor": "",
+      "roomNumber": ""
+    },
+    {
+      "reference": "RDC.01.Bureau",
+      "name": "Bureau",
+      "floor": "RDC",
+      "roomNumber": "01"
+    }
+  ]
+}
+
+Rules:
+- Plain nonblank labels without dots are valid rooms.
+- floor and roomNumber remain strings but may be empty.
+- Preserve the exact reference as room identity/localisation text.
+- Do not reconstruct references from floor and roomNumber.
+- Display name, falling back to reference when name is empty.
+- Do not hide or reject rooms because location metadata is empty.
+- Structured references retain their existing behavior.
+- ARCHIDOC still rejects blank/non-string entries and malformed dotted references; do not mask API errors as an empty list.
+
+Your task:
+1. Inspect only the existing room response validator, adapter and picker.
+2. If already compatible, make no unnecessary changes.
+3. Otherwise make the smallest compatibility correction.
+4. Add focused local tests for plain labels, structured references, mixed lists, empty metadata and name fallback.
+5. Keep OAuth, token refresh, project authorization and unrelated features unchanged.
+
+Do not publish, run live OAuth, retry room requests, change project data, or undertake broad refactoring.
+
+Report briefly:
+- Whether OUVRO needed a change.
+- What changed and which focused tests passed.
+- Whether OUVRO will need publishing.
+- Any remaining compatibility blocker.
+
+Wait for confirmation that both apps are ready before the next owner-authorized live room read.
+```
+
+Bring back its report so we can coordinate publication **before** another live attempt.

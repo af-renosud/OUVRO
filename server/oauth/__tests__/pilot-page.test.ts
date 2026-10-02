@@ -131,6 +131,48 @@ function page(
 }
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+test("plain and structured labels render with empty metadata and an empty-name reference fallback", async () => {
+  const rooms = [
+    { reference: "SALON", name: "SALON", floor: "", roomNumber: "" },
+    {
+      reference: "RDC.01.Bureau",
+      name: "Bureau",
+      floor: "RDC",
+      roomNumber: "01",
+    },
+    { reference: "Cuisine", name: "", floor: "", roomNumber: "" },
+  ];
+  const calls: string[] = [];
+  const p = page(async (path) => {
+    calls.push(path);
+    if (path === "/api/auth/archidoc/pilot") {
+      return {
+        body: {
+          enabled: true,
+          connected: true,
+          projectId: "approved",
+          csrfToken: "csrf",
+        },
+      };
+    }
+    assert.equal(path, "/api/project-rooms?projectId=approved");
+    return { body: { projectId: "approved", rooms } };
+  });
+  await tick();
+  await tick();
+  const rendered = p.nodes.get("rooms")!.children;
+  assert.equal(rendered.length, 3);
+  rooms.forEach((room, i) => {
+    assert.ok(rendered[i].textContent.includes(room.reference));
+    if (room.name) assert.ok(rendered[i].textContent.includes(room.name));
+  });
+  assert.deepEqual(calls, [
+    "/api/auth/archidoc/pilot",
+    "/api/project-rooms?projectId=approved",
+  ]);
+  assert.ok(!p.nodes.get("message")!.textContent.includes("Request failed"));
+});
+
 for (const bootstrap of [
   "available",
   "disabled",

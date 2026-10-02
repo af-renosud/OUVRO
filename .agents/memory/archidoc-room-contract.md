@@ -9,6 +9,12 @@ Room selection is a text convenience, not a structured room relationship. Preser
 
 **How to apply:** Enforce the upstream 500 UTF-16-code-unit location limit without truncation. Renaming rooms does not rewrite saved text, and duplicate snag retries do not update the original location.
 
+Plain nonblank room labels without dots are valid alongside structured references. Floor and room-number metadata may be empty strings; a missing display name must not hide the reference.
+
+**Why:** The 2026-10-02 ARCHIDOC compatibility handoff clarified that its editor accepts plain labels such as `SALON`; its endpoint was being corrected to accept those too. The exact production entry behind the earlier rejection was not established.
+
+**How to apply:** Preserve the supplied reference verbatim, never reconstruct it from metadata or filter out empty metadata. Structured-reference syntax validation remains upstream; propagate upstream errors rather than converting them to empty room lists. Local compatibility does not establish upstream publication.
+
 The agreed 2026-09-29 delegated contract supersedes the earlier session-cookie proposal: room reads use per-user opaque OAuth Bearer tokens plus the backend-only integration key in X-OUVRO-API-Key. Never substitute a shared staff session or blindly forward an OUVRO cookie.
 
 **Why:** The global integration key does not establish individual project access. The maintainer explicitly requires active-user/project checks and user/project-scoped offline snapshots.

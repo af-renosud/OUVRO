@@ -4,6 +4,62 @@ import { parseProjectRooms } from "../../../shared/project-rooms";
 import { composeSnagLocation } from "../../../shared/snag-location";
 
 describe("ARCHIDOC room reference adapter", () => {
+  it("accepts plain labels and mixed structured references without reconstructing identity", () => {
+    const rooms = [
+      { reference: "SALON", name: "SALON", floor: "", roomNumber: "" },
+      {
+        reference: "RDC.01.Bureau",
+        name: "Bureau",
+        floor: "RDC",
+        roomNumber: "01",
+      },
+      { reference: "  Cuisine  ", name: "", floor: "", roomNumber: "" },
+    ];
+    const parsed = parseProjectRooms({ projectId: "p", rooms }, "p");
+    assert.deepEqual(parsed, rooms);
+    for (const room of parsed) {
+      assert.equal(
+        composeSnagLocation(undefined, { ...room, projectId: "p" }, "p"),
+        room.reference,
+      );
+    }
+  });
+
+  it("accepts empty metadata independently of reference shape", () => {
+    const rooms = [
+      { reference: "RDC.01.Bureau", name: "Bureau", floor: "", roomNumber: "" },
+      { reference: "SALON", name: "", floor: "", roomNumber: "" },
+    ];
+    assert.deepEqual(parseProjectRooms({ projectId: "p", rooms }, "p"), rooms);
+  });
+
+  it("rejects invalid field types and upstream error payloads rather than hiding them", () => {
+    const valid = {
+      reference: "SALON",
+      name: "SALON",
+      floor: "",
+      roomNumber: "",
+    };
+    for (const patch of [
+      { reference: "" },
+      { reference: "  " },
+      { reference: 123 },
+      { name: null },
+      { floor: null },
+      { roomNumber: 1 },
+    ]) {
+      assert.throws(() =>
+        parseProjectRooms(
+          { projectId: "p", rooms: [{ ...valid, ...patch }] },
+          "p",
+        ),
+      );
+    }
+    assert.throws(() =>
+      parseProjectRooms({ error: "INVALID_ROOM_REFERENCES" }, "p"),
+    );
+  });
+
   it("preserves exact reference and empty name, deduplicating in stored order", () => {
     assert.deepEqual(
       parseProjectRooms(
