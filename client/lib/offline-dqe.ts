@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
@@ -321,6 +322,7 @@ class OfflineDQEService {
   }
 
   private async syncCapture(localId: string): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     const capture = this.captures.get(localId);
     if (!capture || capture.syncState !== "pending") return;
 

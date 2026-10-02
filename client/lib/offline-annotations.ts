@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
@@ -265,6 +266,7 @@ class OfflineAnnotationService {
   }
 
   async syncAnnotation(localId: string): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     const annotation = this.annotations.get(localId);
     if (
       !annotation ||

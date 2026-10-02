@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
 import {
@@ -283,6 +284,7 @@ class OfflineNoteService {
   }
 
   private async syncNote(localId: string): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     const note = this.notes.get(localId);
     if (!note) return;
     if (note.syncState !== "pending" && note.syncState !== "waiting_endpoint")

@@ -1,0 +1,552 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { createCaptureRouter } from "../capture-router";
+import { createOAuthRouter } from "../router";
+import { readPilotPolicy } from "../pilot-policy";
+import { pilotBoundaryEnabled } from "../pilot-boundary";
+import {
+  CAPTURE_SCOPE,
+  capturePilotEnabled,
+  photoSchema,
+  captureSchema,
+} from "../capture-policy";
+import {
+  AUDIENCE,
+  ORIGIN,
+  SCOPE,
+  type Config,
+  type Transport,
+} from "../protocol";
+import { type Session, type SessionStore } from "../store";
+import { discoveryPaths } from "../../../shared/archidoc-oauth-profile";
+
+const id = "11111111-1111-4111-8111-111111111111";
+const photo = {
+  localId: id,
+  fileName: "photo.jpg",
+  contentType: "image/jpeg",
+  size: 123,
+  sha256: "a".repeat(64),
+};
+const capture = {
+  localId: id,
+  type: "reserve",
+  title: "Synthetic test",
+  location: "SALON",
+  capturedAt: "2026-10-02T12:00:00Z",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
+
+async function fixture() {
+  const config: Config = {
+    profile: "production",
+    captureEnabled: true,
+    secret: "synthetic-client",
+    key: Buffer.alloc(32, 1),
+    integrationKey: "synthetic-integration",
+    databaseUrl: "unused",
+    pilot: readPilotPolicy({
+      ARCHIDOC_OAUTH_PILOT_ENABLED: "true",
+      ARCHIDOC_OAUTH_PILOT_SUBJECT: "owner",
+      ARCHIDOC_OAUTH_PILOT_PROJECT_ID: "approved",
+    }),
+  };
+  const key = randomBytes(32).toString("base64url");
+  let session: Session | undefined = {
+    profile: "production",
+    policyFingerprint: config.pilot.enabled ? config.pilot.fingerprint : "",
+    credential: randomBytes(32).toString("base64url"),
+    csrf: "synthetic-csrf",
+    expires: Date.now() + 600000,
+    grants: {
+      approved: {
+        access: "synthetic-access",
+        refresh: "synthetic-refresh",
+        subject: "owner",
+        scope: CAPTURE_SCOPE,
+        expires: Date.now() + 600000,
+      },
+    },
+  };
+  let line = Promise.resolve();
+  const store: SessionStore = {
+    async lock(_id, work) {
+      const previous = line;
+      let release!: () => void;
+      line = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      try {
+        return await work({
+          load: async () => structuredClone(session),
+          save: async (value) => {
+            session = structuredClone(value);
+          },
+          remove: async () => {
+            session = undefined;
+          },
+          rotate: async (_id, value) => {
+            session = structuredClone(value);
+          },
+        });
+      } finally {
+        release();
+      }
+    },
+  };
+  const identity = {
+    active: true,
+    sub: "owner",
+    client_id: "ouvro-web",
+    aud: AUDIENCE,
+    scope: CAPTURE_SCOPE,
+    exp: Math.floor(Date.now() / 1000) + 600,
+    iat: Math.floor(Date.now() / 1000),
+    project_ids: ["approved"],
+  };
+  const calls: { path: string; init: RequestInit }[] = [];
+  let failure: { code: string; status: number } | undefined;
+  let committed = false;
+  let loseResponse = false;
+  const transport: Transport = async (url, init) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, init });
+    if (path === "/.well-known/oauth-authorization-server")
+      return json({
+        issuer: "https://archiouvro.com",
+        ...Object.fromEntries(
+          Object.entries(discoveryPaths).map(([k, p]) => [
+            k,
+            `https://archiouvro.com${p}`,
+          ]),
+        ),
+      });
+    if (path === "/oauth/introspect") return json(identity);
+    if (path === "/oauth/token")
+      return json({
+        access_token: "issued",
+        refresh_token: "issued-refresh",
+        token_type: "Bearer",
+        expires_in: 600,
+        scope: identity.scope,
+      });
+    if (path === "/oauth/revoke") return json({});
+    assert.equal(
+      new Headers(init.headers).get("Authorization"),
+      "Bearer synthetic-access",
+    );
+    assert.equal(
+      new Headers(init.headers).get("X-OUVRO-API-Key"),
+      "synthetic-integration",
+    );
+    if (failure) return json({ error: failure.code }, failure.status);
+    if (path.endsWith("/uploads"))
+      return json(
+        {
+          uploadURL: "https://storage.invalid/synthetic-photo",
+          uploadTicket: "synthetic-private-ticket",
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+          method: "PUT",
+          headers: { "Content-Type": "image/jpeg" },
+        },
+        201,
+      );
+    if (path.endsWith("/snags")) {
+      const body = JSON.parse(init.body as string);
+      assert.equal(body.uploadTicket, "synthetic-private-ticket");
+      assert.equal(body.location, "SALON");
+      const duplicate = committed;
+      committed = true;
+      if (loseResponse) {
+        loseResponse = false;
+        throw new Error("lost response");
+      }
+      return json(
+        { archidocSnagId: "synthetic-receipt", duplicate },
+        duplicate ? 200 : 201,
+      );
+    }
+    if (path.endsWith("/rooms"))
+      return json({
+        projectId: "approved",
+        rooms: [
+          { reference: "SALON", name: "SALON", floor: "", roomNumber: "" },
+        ],
+      });
+    assert.equal(path, "/api/ouvro/capture-pilot/projects/approved");
+    return json({
+      project: {
+        id: "approved",
+        name: "Synthetic",
+        location: "",
+        status: "active",
+        clientName: "",
+        extra: "not exposed",
+      },
+    });
+  };
+  const app = express();
+  app.use(express.json());
+  app.use(
+    "/api",
+    createOAuthRouter({ config: () => config, store, transport }),
+  );
+  app.use(
+    "/api",
+    createCaptureRouter({ config: () => config, store, transport }),
+  );
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
+  const headers = {
+    Cookie: `__Host-ouvro=${key}.${session.credential}`,
+    Origin: ORIGIN,
+    "X-CSRF-Token": session.csrf,
+    "Content-Type": "application/json",
+  };
+  return {
+    config,
+    identity,
+    calls,
+    headers,
+    get session() {
+      return session!;
+    },
+    failure: (code: string, status: number) => {
+      failure = { code, status };
+    },
+    lose: () => {
+      loseResponse = true;
+    },
+    request: (path: string, body?: unknown, override = headers) =>
+      fetch(base + path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: override,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: "manual",
+      }),
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test("capture gate is explicitly opt-in and strict allowlists exclude legacy payloads", () => {
+  assert.equal(
+    pilotBoundaryEnabled({
+      NODE_ENV: "production",
+      ARCHIDOC_CAPTURE_PILOT_ENABLED: "true",
+    }),
+    true,
+  );
+  assert.equal(
+    capturePilotEnabled({
+      NODE_ENV: "production",
+      ARCHIDOC_OAUTH_PILOT_ENABLED: "true",
+    }),
+    false,
+  );
+  assert.equal(
+    capturePilotEnabled({
+      NODE_ENV: "production",
+      ARCHIDOC_OAUTH_PILOT_ENABLED: "true",
+      ARCHIDOC_CAPTURE_PILOT_ENABLED: "true",
+    }),
+    true,
+  );
+  for (const extra of [
+    { media: [] },
+    { capturedBy: "owner" },
+    { contractorId: "x" },
+    { projectName: "x" },
+    { uploadTicket: "x" },
+    { objectPath: "x" },
+  ])
+    assert.equal(
+      captureSchema.safeParse({ ...capture, ...extra }).success,
+      false,
+    );
+  for (const change of [
+    { contentType: "video/mp4" },
+    { size: 12 * 1024 * 1024 + 1 },
+    { sha256: "bad" },
+    { fileName: "../photo.jpg" },
+  ])
+    assert.equal(photoSchema.safeParse({ ...photo, ...change }).success, false);
+});
+
+test("disabled capture API makes no upstream requests; legacy read consent is not write consent", async () => {
+  const f = await fixture();
+  try {
+    f.config.captureEnabled = false;
+    assert.equal((await f.request("/capture-pilot/status")).status, 200);
+    assert.equal(
+      (await f.request("/auth/archidoc/capture/start", {})).status,
+      503,
+    );
+    assert.equal(f.calls.length, 0);
+    f.config.captureEnabled = true;
+    delete f.session.grants.approved.scope;
+    assert.deepEqual(await (await f.request("/capture-pilot/status")).json(), {
+      enabled: true,
+      connected: false,
+      requiresConsent: true,
+    });
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/uploads", photo))
+        .status,
+      403,
+    );
+    assert.equal(f.calls.length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("fresh explicit capture start uses exact scope set and S256; old start stays read-only", async () => {
+  const f = await fixture();
+  try {
+    for (const [path, scope] of [
+      ["/auth/archidoc/capture/start", CAPTURE_SCOPE],
+      ["/auth/archidoc/start", SCOPE],
+    ]) {
+      const result = await (await f.request(path, {})).json();
+      const url = new URL(result.authorizationUrl);
+      assert.equal(url.searchParams.get("scope"), scope);
+      assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+      assert.equal(url.searchParams.get("project_id"), "approved");
+    }
+  } finally {
+    await f.close();
+  }
+});
+
+test("capture callback persists approved scopes and returns to restricted page", async () => {
+  const f = await fixture();
+  try {
+    await f.request("/auth/archidoc/capture/start", {});
+    const state = f.session.pending!.state;
+    const result = await f.request(
+      `/auth/archidoc/callback?state=${state}&code=synthetic-code&iss=https%3A%2F%2Farchiouvro.com`,
+    );
+    assert.equal(result.status, 303);
+    assert.equal(
+      result.headers.get("location"),
+      `${ORIGIN}/capture-pilot?archidocAuth=connected`,
+    );
+    assert.equal(f.session.grants.approved.scope, CAPTURE_SCOPE);
+    assert.ok(f.session.grants.approved.access === "issued");
+  } finally {
+    await f.close();
+  }
+});
+
+test("provider scope downgrade never creates a write grant", async () => {
+  const f = await fixture();
+  try {
+    delete f.session.grants.approved;
+    await f.request("/auth/archidoc/capture/start", {});
+    f.identity.scope = SCOPE;
+    const result = await f.request(
+      `/auth/archidoc/callback?state=${f.session.pending!.state}&code=synthetic-code`,
+    );
+    assert.match(result.headers.get("location")!, /archidocAuth=failed$/);
+    assert.equal(f.session.grants.approved, undefined);
+  } finally {
+    await f.close();
+  }
+});
+
+test("project mismatch, native bearer, CSRF, missing session and wrong identity fail closed", async () => {
+  const f = await fixture();
+  try {
+    assert.equal(
+      (await f.request("/capture-pilot/projects/other/uploads", photo)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request("/capture-pilot/status", undefined, {
+          ...f.headers,
+          Authorization: "Bearer native",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request("/capture-pilot/projects/approved/uploads", photo, {
+          ...f.headers,
+          Origin: "https://evil.invalid",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request("/capture-pilot/projects/approved", undefined, {
+          ...f.headers,
+          Cookie: "",
+        })
+      ).status,
+      401,
+    );
+    assert.equal(f.calls.length, 0);
+    f.identity.sub = "other";
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/uploads", photo))
+        .status,
+      401,
+    );
+    assert.ok(f.calls.every((c) => !c.path.includes("capture-pilot")));
+  } finally {
+    await f.close();
+  }
+});
+
+test("project and plain room reads expose only allowed fields", async () => {
+  const f = await fixture();
+  try {
+    const result = await (
+      await f.request("/capture-pilot/projects/approved")
+    ).json();
+    assert.deepEqual(Object.keys(result.project), [
+      "id",
+      "name",
+      "location",
+      "status",
+      "clientName",
+    ]);
+    const rooms = await (
+      await f.request("/capture-pilot/projects/approved/rooms")
+    ).json();
+    assert.equal(rooms.rooms[0].reference, "SALON");
+    assert.equal(rooms.rooms[0].floor, "");
+  } finally {
+    await f.close();
+  }
+});
+
+test("tickets stay server-side; upload issuance is reused; same UUID cannot change photo", async () => {
+  const f = await fixture();
+  try {
+    const result = await (
+      await f.request("/capture-pilot/projects/approved/uploads", photo)
+    ).json();
+    assert.equal(result.uploadTicket, undefined);
+    assert.equal(
+      f.session.captureUploads![id].ticket,
+      "synthetic-private-ticket",
+    );
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    assert.equal(f.calls.filter((c) => c.path.endsWith("/uploads")).length, 1);
+    assert.equal(
+      (
+        await f.request("/capture-pilot/projects/approved/uploads", {
+          ...photo,
+          sha256: "b".repeat(64),
+        })
+      ).status,
+      409,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("lost submission response replays exactly, including signed expired ticket; changed fields stop", async () => {
+  const f = await fixture();
+  try {
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    f.lose();
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/snags", capture))
+        .status,
+      503,
+    );
+    f.session.captureUploads![id].expiresAt = "2020-01-01T00:00:00Z";
+    const result = await f.request(
+      "/capture-pilot/projects/approved/snags",
+      capture,
+    );
+    assert.deepEqual(await result.json(), {
+      archidocSnagId: "synthetic-receipt",
+      duplicate: true,
+    });
+    assert.equal(f.calls.filter((c) => c.path.endsWith("/uploads")).length, 1);
+    assert.equal(
+      (
+        await f.request("/capture-pilot/projects/approved/snags", {
+          ...capture,
+          title: "Changed",
+        })
+      ).status,
+      409,
+    );
+    assert.equal(f.calls.filter((c) => c.path.endsWith("/snags")).length, 2);
+  } finally {
+    await f.close();
+  }
+});
+
+test("current authorization is checked again before attachment and expired upload renewal", async () => {
+  const f = await fixture();
+  try {
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    f.session.captureUploads![id].expiresAt = "2020-01-01T00:00:00Z";
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    assert.equal(f.calls.filter((c) => c.path.endsWith("/uploads")).length, 2);
+    f.identity.active = false;
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/snags", capture))
+        .status,
+      401,
+    );
+    assert.ok(
+      !f.calls.some(
+        (c) => c.path.endsWith("/snags") || c.path === "/oauth/token",
+      ),
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+for (const [code, status] of [
+  ["UPLOAD_EXPIRED", 409],
+  ["PHOTO_NOT_UPLOADED", 409],
+  ["IDEMPOTENCY_CONFLICT", 409],
+  ["PHOTO_CONTENT_MISMATCH", 422],
+  ["INVALID_PHOTO", 422],
+  ["ROOM_NOT_IN_PROJECT", 422],
+  ["insufficient_scope", 403],
+  ["PROJECT_FORBIDDEN", 403],
+  ["invalid_token", 401],
+  ["rate_limited", 429],
+  ["temporarily_unavailable", 503],
+] as const) {
+  test(`safe upstream ${code} is preserved, without fallback or automatic token refresh`, async () => {
+    const f = await fixture();
+    try {
+      await f.request("/capture-pilot/projects/approved/uploads", photo);
+      f.failure(code, status);
+      const result = await f.request(
+        "/capture-pilot/projects/approved/snags",
+        capture,
+      );
+      assert.equal(result.status, status);
+      assert.deepEqual(await result.json(), { error: code });
+      assert.ok(
+        !f.calls.some(
+          (c) => c.path === "/oauth/token" || c.path === "/api/ouvro/snags",
+        ),
+      );
+      assert.ok(f.session.captureUploads![id].submitted);
+    } finally {
+      await f.close();
+    }
+  });
+}

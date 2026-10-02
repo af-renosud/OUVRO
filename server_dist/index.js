@@ -654,7 +654,7 @@ async function defaultTranscribeVideo(videoDownloadUrl, rawMimeType, deps = make
         );
       }
       await new Promise(
-        (resolve4) => setTimeout(resolve4, deps.pollIntervalMs)
+        (resolve5) => setTimeout(resolve5, deps.pollIntervalMs)
       );
       fileInfo = await deps.filesGet(uploadedFileName);
       pollAttempts++;
@@ -712,9 +712,9 @@ async function defaultSubmitToArchidoc(archidocApiUrl, payload) {
 }
 function isAllowedVideoUrl(url) {
   try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.replace(/^\[(.+)]$/, "$1").toLowerCase();
+    const parsed2 = new URL(url);
+    if (parsed2.protocol !== "https:") return false;
+    const host = parsed2.hostname.replace(/^\[(.+)]$/, "$1").toLowerCase();
     if (/^127\.\d+\.\d+\.\d+$/.test(host)) return false;
     if (/^10\.\d+\.\d+\.\d+$/.test(host)) return false;
     if (/^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)) return false;
@@ -948,11 +948,11 @@ async function defaultForwardToArchidoc(archidocApiUrl, payload, clientVersion) 
     let parsedMessage;
     if (errorText) {
       try {
-        const parsed = JSON.parse(errorText);
-        if (parsed && typeof parsed === "object") {
-          if (typeof parsed.error === "string") parsedCode = parsed.error;
-          if (typeof parsed.message === "string")
-            parsedMessage = parsed.message;
+        const parsed2 = JSON.parse(errorText);
+        if (parsed2 && typeof parsed2 === "object") {
+          if (typeof parsed2.error === "string") parsedCode = parsed2.error;
+          if (typeof parsed2.message === "string")
+            parsedMessage = parsed2.message;
         }
       } catch {
       }
@@ -1575,11 +1575,11 @@ async function defaultForwardUploadUrl(archidocApiUrl, payload, clientVersion) {
     let parsedMessage;
     if (errorText) {
       try {
-        const parsed = JSON.parse(errorText);
-        if (parsed && typeof parsed === "object") {
-          if (typeof parsed.error === "string") parsedCode = parsed.error;
-          if (typeof parsed.message === "string")
-            parsedMessage = parsed.message;
+        const parsed2 = JSON.parse(errorText);
+        if (parsed2 && typeof parsed2 === "object") {
+          if (typeof parsed2.error === "string") parsedCode = parsed2.error;
+          if (typeof parsed2.message === "string")
+            parsedMessage = parsed2.message;
         }
       } catch {
       }
@@ -2002,7 +2002,7 @@ var projectFilesRouter = createProjectFilesRouter();
 // server/oauth/router.ts
 import { Router as Router13 } from "express";
 import { randomBytes as randomBytes2, createHash as createHash3, timingSafeEqual } from "node:crypto";
-import { z as z2 } from "zod";
+import { z as z3 } from "zod";
 
 // shared/project-rooms.ts
 function parseProjectRooms(value, requestedProjectId) {
@@ -2129,7 +2129,7 @@ var PostgresSessionStore = class {
 };
 
 // server/oauth/protocol.ts
-import { z } from "zod";
+import { z as z2 } from "zod";
 
 // server/oauth/pilot-policy.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -2151,6 +2151,35 @@ function requirePilotProject(policy, projectId) {
   if (policy.projectId !== projectId)
     throw new OAuthError(403, "PILOT_PROJECT_FORBIDDEN");
 }
+
+// server/oauth/capture-policy.ts
+import { z } from "zod";
+var CAPTURE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+function sameScopes(actual, expected) {
+  if (typeof actual !== "string") return false;
+  const values = actual.split(" ");
+  return new Set(values).size === values.length && values.length === expected.split(" ").length && expected.split(" ").every((scope) => values.includes(scope));
+}
+function capturePilotEnabled(env = process.env) {
+  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true";
+}
+var photoSchema = z.object({
+  localId: z.string().uuid(),
+  fileName: z.string().min(1).max(200).regex(/^[^/\\\x00-\x1f\x7f]+$/),
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  size: z.number().int().positive().max(12 * 1024 * 1024),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/)
+}).strict();
+var captureSchema = z.object({
+  localId: z.string().uuid(),
+  type: z.enum(["defaut", "reserve"]),
+  title: z.string().min(1).max(500).refine((value) => !!value.trim()),
+  description: z.string().max(1e4).optional(),
+  severity: z.enum(["minor", "major", "critical"]).optional(),
+  contractorName: z.string().max(500).optional(),
+  location: z.string().max(500).optional(),
+  capturedAt: z.string().datetime({ offset: true })
+}).strict();
 
 // shared/archidoc-oauth-profile.ts
 var ARCHIDOC_ISSUER = "https://archiouvro.com";
@@ -2443,8 +2472,8 @@ var AUDIENCE = ARCHIDOC_AUDIENCE;
 var SCOPE = "ouvro:rooms:read";
 var CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
 var ORIGIN = new URL(CALLBACK).origin;
-var opaque = z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
-var project = z.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
+var opaque = z2.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
+var project = z2.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
 var OAuthError = class extends Error {
   constructor(status2, code, retryAfter) {
     super(code);
@@ -2472,15 +2501,16 @@ function configuration(env = process.env) {
     databaseUrl,
     integrationKey,
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
-    pilot: readPilotPolicy(env)
+    pilot: readPilotPolicy(env),
+    captureEnabled: capturePilotEnabled(env)
   };
 }
-var tokenSchema = z.object({
+var tokenSchema = z2.object({
   access_token: opaque,
   refresh_token: opaque,
-  token_type: z.literal("Bearer"),
-  expires_in: z.number().int().positive().max(600),
-  scope: z.literal(SCOPE)
+  token_type: z2.literal("Bearer"),
+  expires_in: z2.number().int().positive().max(600),
+  scope: z2.string()
 });
 var Protocol = class {
   constructor(config, transport = fetch, discoveryLogger = (diagnostic) => console.warn("oauth_discovery_failure", diagnostic)) {
@@ -2506,7 +2536,7 @@ var Protocol = class {
       }
     })();
   }
-  async request(path2, form, token, diagnostic, onResponse) {
+  async request(path2, form, token, diagnostic, onResponse, json) {
     let signal;
     try {
       try {
@@ -2517,7 +2547,7 @@ var Protocol = class {
       }
       const url = `${this.origin}${path2}`;
       const init = {
-        method: form ? "POST" : "GET",
+        method: form || json ? "POST" : "GET",
         redirect: "error",
         signal: signal = AbortSignal.timeout(12e3),
         headers: form ? {
@@ -2525,9 +2555,10 @@ var Protocol = class {
           Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
         } : {
           Authorization: `Bearer ${token}`,
-          "X-OUVRO-API-Key": this.config.integrationKey
+          "X-OUVRO-API-Key": this.config.integrationKey,
+          ...json ? { "Content-Type": "application/json" } : {}
         },
-        body: form ? new URLSearchParams(form).toString() : void 0
+        body: form ? new URLSearchParams(form).toString() : json ? JSON.stringify(json) : void 0
       };
       diagnostic?.dispatched();
       const response = await this.transport(url, init);
@@ -2565,7 +2596,15 @@ var Protocol = class {
           "INVALID_ROOM_REFERENCES",
           "ROOMS_READ_FAILED",
           "rate_limited",
-          "temporarily_unavailable"
+          "temporarily_unavailable",
+          "IDEMPOTENCY_CONFLICT",
+          "UPLOAD_EXPIRED",
+          "PHOTO_NOT_UPLOADED",
+          "PHOTO_CONTENT_MISMATCH",
+          "INVALID_PHOTO",
+          "ROOM_NOT_IN_PROJECT",
+          "invalid_request",
+          "INVALID_REQUEST"
         ]);
         const code = allowed.has(data.error) ? data.error : "AUTH_UPSTREAM_FAILURE";
         const retry = response.headers.get("retry-after");
@@ -2582,7 +2621,7 @@ var Protocol = class {
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
   }
-  async tokens(form, diagnostic, onResponse) {
+  async tokens(form, diagnostic, onResponse, expectedScope = SCOPE) {
     if (form.grant_type === "authorization_code") {
       diagnostic?.at("token_preparation");
       const verifier = form.code_verifier;
@@ -2607,13 +2646,13 @@ var Protocol = class {
         onResponse
       )
     );
-    if (!result.success) {
+    if (!result.success || !sameScopes(result.data.scope, expectedScope)) {
       diagnostic?.invalidTokenResponse();
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
     return result.data;
   }
-  async identity(token, projectId, client, subject2) {
+  async identity(token, projectId, client, subject2, requiredScope = SCOPE) {
     const data = await this.request("/oauth/introspect", {
       token,
       token_type_hint: "access_token"
@@ -2621,7 +2660,8 @@ var Protocol = class {
     if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
       throw new OAuthError(401, "invalid_token");
     }
-    if (data.scope !== SCOPE) throw new OAuthError(403, "insufficient_scope");
+    if (!sameScopes(data.scope, requiredScope) && !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE)))
+      throw new OAuthError(403, "insufficient_scope");
     return { subject: data.sub, expiresAt: data.exp * 1e3 };
   }
   revoke(token, hint = "refresh_token") {
@@ -2725,11 +2765,11 @@ var cookieOptions = {
   path: "/",
   maxAge: 30 * 864e5
 };
-var querySchema = z2.object({ projectId: project }).strict();
+var querySchema = z3.object({ projectId: project }).strict();
 function parse(schema, value) {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new OAuthError(400, "invalid_request");
-  return parsed.data;
+  const parsed2 = schema.safeParse(value);
+  if (!parsed2.success) throw new OAuthError(400, "invalid_request");
+  return parsed2.data;
 }
 function browserId(req) {
   const cookies = (req.headers.cookie || "").split(";").map((v) => v.trim()).filter((v) => v.startsWith(`${COOKIE}=`));
@@ -2786,6 +2826,8 @@ function createOAuthRouter(options = {}) {
       const production = profile === "production";
       const pilot = config.pilot;
       const enabled = !production || pilot?.enabled === true;
+      if (kind === "start" && req.path === "/auth/archidoc/capture/start" && (!production || !config.captureEnabled))
+        throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
       if (kind === "pilot" && !production)
         throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
       const origin = new URL(oauthCallback(profile)).origin;
@@ -2834,13 +2876,15 @@ function createOAuthRouter(options = {}) {
           production && pilot?.enabled ? pilot.subject : subject2
         );
       };
-      const verifyIssued = async (tokens, projectId, subject2) => {
+      const verifyIssued = async (tokens, projectId, subject2, scope = SCOPE) => {
         try {
-          return await verifiedIdentity(
+          if (production) requirePilotProject(pilot, projectId);
+          return await protocol.identity(
             tokens.access_token,
             projectId,
             "ouvro-web",
-            subject2
+            production && pilot?.enabled ? pilot.subject : subject2,
+            scope
           );
         } catch (error) {
           for (const [token, hint] of [
@@ -2961,12 +3005,14 @@ function createOAuthRouter(options = {}) {
                 refresh_token: grant.refresh
               },
               void 0,
-              onResponse
+              onResponse,
+              grant.scope || SCOPE
             );
             const identity = await verifyIssued(
               tokens,
               projectId,
-              grant.subject
+              grant.subject,
+              grant.scope || SCOPE
             );
             Object.assign(grant, {
               access: tokens.access_token,
@@ -3059,7 +3105,7 @@ function createOAuthRouter(options = {}) {
         }
         if (kind === "start") {
           const input = production ? parse(
-            z2.object({ projectId: project.optional() }).strict(),
+            z3.object({ projectId: project.optional() }).strict(),
             req.body
           ) : parse(querySchema, req.body);
           const projectId = input.projectId ?? (pilot?.enabled ? pilot.projectId : "");
@@ -3084,11 +3130,16 @@ function createOAuthRouter(options = {}) {
           if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId))
             throw new OAuthError(429, "rate_limited", "60");
           const state = random(), verifier = random();
+          const captureConsent = req.path === "/auth/archidoc/capture/start";
+          if (captureConsent && (!production || !config.captureEnabled))
+            throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+          const requestedScope = captureConsent ? CAPTURE_SCOPE : SCOPE;
           session.pending = {
             state,
             verifier,
             project: projectId,
-            expires: Date.now() + 6e5
+            expires: Date.now() + 6e5,
+            scope: requestedScope
           };
           await locked.save(session);
           const url = new URL("/oauth/authorize", protocol.origin);
@@ -3096,7 +3147,7 @@ function createOAuthRouter(options = {}) {
             response_type: "code",
             client_id: "ouvro-web",
             redirect_uri: callbackUrl,
-            scope: SCOPE,
+            scope: requestedScope,
             resource: AUDIENCE,
             project_id: projectId,
             state,
@@ -3106,7 +3157,7 @@ function createOAuthRouter(options = {}) {
           return res.json({ authorizationUrl: url.toString() });
         }
         if (kind === "logout") {
-          parse(z2.object({}).strict(), req.body);
+          parse(z3.object({}).strict(), req.body);
           const grants = Object.values(session.grants);
           await locked.remove();
           res.clearCookie(COOKIE, {
@@ -3145,11 +3196,11 @@ function createOAuthRouter(options = {}) {
           throw new OAuthError(403, "PILOT_SESSION_INVALID");
         diagnostic?.at("state_validation");
         const callback = parse(
-          z2.object({
-            iss: z2.literal(ISSUER).optional(),
-            state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          z3.object({
+            iss: z3.literal(ISSUER).optional(),
+            state: z3.string().regex(/^[A-Za-z0-9_-]{43}$/),
             code: opaque.optional(),
-            error: z2.enum([
+            error: z3.enum([
               "access_denied",
               "invalid_request",
               "invalid_scope",
@@ -3170,7 +3221,7 @@ function createOAuthRouter(options = {}) {
           throw new OAuthError(400, "INVALID_STATE");
         }
         validatedCallback = true;
-        const returnPath = production ? "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
+        const returnPath = production ? pending.scope === CAPTURE_SCOPE ? "/capture-pilot" : "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
         safeReturnPath = returnPath;
         delete session.pending;
         diagnostic?.at("state_consumption");
@@ -3188,6 +3239,8 @@ function createOAuthRouter(options = {}) {
           );
         }
         diagnostic?.at("token_preparation");
+        if (pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
+          throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
         const tokens = await protocol.tokens(
           {
             grant_type: "authorization_code",
@@ -3195,10 +3248,17 @@ function createOAuthRouter(options = {}) {
             redirect_uri: callbackUrl,
             code_verifier: pending.verifier
           },
-          diagnostic
+          diagnostic,
+          void 0,
+          pending.scope || SCOPE
         );
         diagnostic?.at("identity_validation");
-        const identity = await verifyIssued(tokens, pending.project);
+        const identity = await verifyIssued(
+          tokens,
+          pending.project,
+          void 0,
+          pending.scope || SCOPE
+        );
         diagnostic?.at("grant_cleanup");
         const replaced = Object.entries(session.grants).filter(
           ([p, g]) => p === pending.project || g.subject !== identity.subject
@@ -3215,6 +3275,7 @@ function createOAuthRouter(options = {}) {
             access: tokens.access_token,
             refresh: tokens.refresh_token,
             subject: identity.subject,
+            scope: tokens.scope,
             expires: Math.min(
               identity.expiresAt,
               Date.now() + tokens.expires_in * 1e3
@@ -3264,6 +3325,7 @@ function createOAuthRouter(options = {}) {
   router.get("/auth/archidoc/status", run("status"));
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/start", run("start"));
+  router.post("/auth/archidoc/capture/start", run("start"));
   router.get("/auth/archidoc/callback", run("callback"));
   router.post("/auth/archidoc/logout", run("logout"));
   router.get("/project-rooms", run("rooms"));
@@ -3273,7 +3335,7 @@ var oauthRouter = createOAuthRouter();
 
 // server/oauth/pilot-boundary.ts
 function pilotBoundaryEnabled(env = process.env) {
-  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true";
+  return env.NODE_ENV === "production" && (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true");
 }
 var pilotLegacyBoundary = (_req, res, next) => {
   if (!pilotBoundaryEnabled()) return next();
@@ -3286,7 +3348,7 @@ import { Router as Router14 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { z as z3 } from "zod";
+import { z as z4 } from "zod";
 var subject = "ouvro-dev-integration-user";
 var projectName = "[TEST DEVELOPMENT ONLY] OUVRO OAuth integration";
 var directory = join(process.cwd(), ".local", "dev-capture-harness");
@@ -3300,32 +3362,32 @@ var titles = {
   reserve: "[TEST DEVELOPMENT ONLY] R\xE9serve \u2014 room localisation",
   defaut: "[TEST DEVELOPMENT ONLY] D\xE9faut \u2014 room localisation"
 };
-var payloadSchema = z3.object({
-  localId: z3.string().uuid(),
-  projectId: z3.literal(OUVRO_DEV_INTEGRATION_PROJECT),
-  projectName: z3.literal(projectName),
-  type: z3.enum(types),
-  title: z3.string(),
-  description: z3.literal(
+var payloadSchema = z4.object({
+  localId: z4.string().uuid(),
+  projectId: z4.literal(OUVRO_DEV_INTEGRATION_PROJECT),
+  projectName: z4.literal(projectName),
+  type: z4.enum(types),
+  title: z4.string(),
+  description: z4.literal(
     "Synthetic OUVRO development test. Verify exact room-reference persistence."
   ),
-  severity: z3.literal("minor"),
-  location: z3.string(),
-  media: z3.tuple([]),
-  capturedAt: z3.string().datetime({ offset: false }),
-  capturedBy: z3.literal(subject)
+  severity: z4.literal("minor"),
+  location: z4.string(),
+  media: z4.tuple([]),
+  capturedAt: z4.string().datetime({ offset: false }),
+  capturedBy: z4.literal(subject)
 }).strict();
-var entrySchema = z3.object({
+var entrySchema = z4.object({
   payload: payloadSchema,
-  destination: z3.literal(destination),
-  phase: z3.enum(["pending", "uncertain", "failed", "success"]),
-  httpStatus: z3.number().int().nullable(),
-  archidocSnagId: z3.string().nullable(),
-  error: z3.string().nullable(),
-  replay: z3.enum(["not_requested", "uncertain", "failed", "verified"]).default("not_requested"),
-  replayHttpStatus: z3.number().int().nullable().default(null)
+  destination: z4.literal(destination),
+  phase: z4.enum(["pending", "uncertain", "failed", "success"]),
+  httpStatus: z4.number().int().nullable(),
+  archidocSnagId: z4.string().nullable(),
+  error: z4.string().nullable(),
+  replay: z4.enum(["not_requested", "uncertain", "failed", "verified"]).default("not_requested"),
+  replayHttpStatus: z4.number().int().nullable().default(null)
 }).strict();
-var stateSchema = z3.object({ version: z3.literal(1), reserve: entrySchema, defaut: entrySchema }).strict();
+var stateSchema = z4.object({ version: z4.literal(1), reserve: entrySchema, defaut: entrySchema }).strict();
 function validate(value) {
   const result = stateSchema.parse(value);
   if (result.reserve.payload.localId === result.defaut.payload.localId)
@@ -3602,6 +3664,222 @@ function createPilotPageRouter() {
   return router;
 }
 
+// server/oauth/capture-router.ts
+import { Router as Router16 } from "express";
+import { z as z5 } from "zod";
+var projectResponse = z5.object({
+  project: z5.object({
+    id: z5.string().min(1),
+    name: z5.string().min(1),
+    location: z5.string(),
+    status: z5.string(),
+    clientName: z5.string()
+  })
+});
+var uploadResponse = z5.object({
+  uploadURL: z5.string().url(),
+  uploadTicket: z5.string().min(1).max(16384),
+  expiresAt: z5.string().datetime({ offset: true }),
+  method: z5.literal("PUT"),
+  headers: z5.record(z5.string(), z5.string())
+});
+var submitResponse = z5.object({
+  archidocSnagId: z5.string().min(1).max(200),
+  duplicate: z5.boolean()
+});
+function parsed(schema, value) {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new OAuthError(400, "INVALID_REQUEST");
+  return result.data;
+}
+function validateUpload(value, contentType) {
+  const result = uploadResponse.safeParse(value);
+  if (!result.success) throw new OAuthError(502, "INVALID_UPLOAD_RESPONSE");
+  const upload = result.data;
+  const url = new URL(upload.uploadURL);
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || Date.parse(upload.expiresAt) <= Date.now() || Date.parse(upload.expiresAt) > Date.now() + 16 * 6e4 || Object.entries(upload.headers).some(
+    ([key, value2]) => !/^(content-type|content-md5|x-goog-[a-z0-9-]+)$/i.test(key) || /[\r\n]/.test(value2) || /^content-type$/i.test(key) && value2 !== contentType
+  ))
+    throw new OAuthError(502, "INVALID_UPLOAD_RESPONSE");
+  return upload;
+}
+function createCaptureRouter(options = {}) {
+  const router = Router16();
+  let persistent;
+  const run = (action) => async (req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      Pragma: "no-cache",
+      "Referrer-Policy": "no-referrer"
+    });
+    try {
+      const config = (options.config || configuration)();
+      if (!config?.captureEnabled || config.profile !== "production" || !config.pilot?.enabled) {
+        if (action === "status")
+          return res.json({ enabled: false, connected: false });
+        throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+      }
+      const policy = config.pilot;
+      if (req.headers.authorization !== void 0)
+        throw new OAuthError(403, "PILOT_WEB_ONLY");
+      if (Object.keys(req.query).length || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 2e4)
+        throw new OAuthError(400, "INVALID_REQUEST");
+      if (action !== "status" && req.params.projectId !== policy.projectId)
+        throw new OAuthError(403, "PROJECT_FORBIDDEN");
+      const cookie = browserId(req);
+      if (!cookie) {
+        if (action === "status")
+          return res.json({ enabled: true, connected: false });
+        throw new OAuthError(401, "SESSION_REQUIRED");
+      }
+      const [id, credential] = cookie.split(".");
+      const store2 = options.store || (persistent ??= new PostgresSessionStore(
+        config.databaseUrl,
+        config.key,
+        "production"
+      ));
+      const protocol = new Protocol(config, options.transport);
+      return await store2.lock(id, async (locked) => {
+        const session = await locked.load();
+        if (!session || session.profile !== "production" || session.expires <= Date.now() || !equal(credential, session.credential) || session.policyFingerprint !== policy.fingerprint)
+          throw new OAuthError(401, "SESSION_REQUIRED");
+        if (req.method === "POST")
+          csrf(req, session, new URL(oauthCallback("production")).origin);
+        const grant = Object.hasOwn(session.grants, policy.projectId) ? session.grants[policy.projectId] : void 0;
+        if (!grant || !sameScopes(grant.scope, CAPTURE_SCOPE)) {
+          if (action === "status")
+            return res.json({
+              enabled: true,
+              connected: false,
+              requiresConsent: true
+            });
+          throw new OAuthError(403, "insufficient_scope");
+        }
+        if (grant.subject !== policy.subject)
+          throw new OAuthError(403, "PROJECT_FORBIDDEN");
+        await protocol.identity(
+          grant.access,
+          policy.projectId,
+          "ouvro-web",
+          policy.subject,
+          CAPTURE_SCOPE
+        );
+        if (action === "status")
+          return res.json({
+            enabled: true,
+            connected: true,
+            projectId: policy.projectId
+          });
+        const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;
+        if (action === "project") {
+          const data = projectResponse.safeParse(
+            await protocol.request(base, void 0, grant.access)
+          );
+          if (!data.success || data.data.project.id !== policy.projectId)
+            throw new OAuthError(502, "INVALID_PROJECT_RESPONSE");
+          return res.json(data.data);
+        }
+        if (action === "rooms") {
+          const data = await protocol.request(
+            `/api/ouvro/projects/${encodeURIComponent(policy.projectId)}/rooms`,
+            void 0,
+            grant.access
+          );
+          let rooms;
+          try {
+            rooms = parseProjectRooms(data, policy.projectId);
+          } catch {
+            throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
+          }
+          return res.json({ projectId: policy.projectId, rooms });
+        }
+        session.captureUploads ??= {};
+        if (action === "uploads") {
+          const photo = parsed(photoSchema, req.body);
+          const prior = session.captureUploads[photo.localId];
+          if (prior && (prior.projectId !== policy.projectId || prior.subject !== policy.subject || JSON.stringify(prior.photo) !== JSON.stringify(photo)))
+            throw new OAuthError(409, "IDEMPOTENCY_CONFLICT");
+          if (!prior && Object.keys(session.captureUploads).length >= 100)
+            throw new OAuthError(429, "CAPTURE_QUEUE_FULL");
+          if (prior && Date.parse(prior.expiresAt) > Date.now() + 5e3)
+            return res.json({
+              uploadURL: prior.uploadURL,
+              expiresAt: prior.expiresAt,
+              method: "PUT",
+              headers: prior.headers
+            });
+          const upload2 = validateUpload(
+            await protocol.request(
+              `${base}/uploads`,
+              void 0,
+              grant.access,
+              void 0,
+              void 0,
+              photo
+            ),
+            photo.contentType
+          );
+          session.captureUploads[photo.localId] = {
+            projectId: policy.projectId,
+            subject: policy.subject,
+            photo,
+            ticket: upload2.uploadTicket,
+            uploadURL: upload2.uploadURL,
+            expiresAt: upload2.expiresAt,
+            headers: upload2.headers,
+            ...prior?.submitted ? { submitted: prior.submitted } : {}
+          };
+          await locked.save(session);
+          const publicUpload = {
+            uploadURL: upload2.uploadURL,
+            expiresAt: upload2.expiresAt,
+            method: "PUT",
+            headers: upload2.headers
+          };
+          return res.status(201).json(publicUpload);
+        }
+        const capture = parsed(captureSchema, req.body);
+        const upload = session.captureUploads[capture.localId];
+        if (!upload) throw new OAuthError(409, "UPLOAD_EXPIRED");
+        if (upload.subject !== policy.subject || upload.projectId !== policy.projectId)
+          throw new OAuthError(403, "PROJECT_FORBIDDEN");
+        if (upload.submitted && JSON.stringify(upload.submitted) !== JSON.stringify(capture))
+          throw new OAuthError(409, "IDEMPOTENCY_CONFLICT");
+        upload.submitted = capture;
+        await locked.save(session);
+        const result = submitResponse.safeParse(
+          await protocol.request(
+            `${base}/snags`,
+            void 0,
+            grant.access,
+            void 0,
+            void 0,
+            { ...capture, uploadTicket: upload.ticket }
+          )
+        );
+        if (!result.success)
+          throw new OAuthError(502, "INVALID_CAPTURE_RESPONSE");
+        return res.status(result.data.duplicate ? 200 : 201).json(result.data);
+      });
+    } catch (error) {
+      const safe = error instanceof OAuthError ? error : new OAuthError(503, "CAPTURE_UNAVAILABLE");
+      if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
+      return res.status(safe.status).json({ error: safe.code });
+    }
+  };
+  router.get("/capture-pilot/status", run("status"));
+  router.get("/capture-pilot/projects/:projectId", run("project"));
+  router.get("/capture-pilot/projects/:projectId/rooms", run("rooms"));
+  router.post("/capture-pilot/projects/:projectId/uploads", run("uploads"));
+  router.post("/capture-pilot/projects/:projectId/snags", run("snags"));
+  router.use(
+    "/capture-pilot",
+    (_req, res) => res.status(403).json({ error: "ACCESS_DENIED" })
+  );
+  return router;
+}
+var captureRouter = createCaptureRouter();
+
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.use(createDevRoomPageRouter());
@@ -3618,6 +3896,7 @@ async function registerRoutes(app2) {
     });
   });
   app2.use("/api", oauthRouter);
+  app2.use("/api", captureRouter);
   app2.use("/api", pilotLegacyBoundary);
   app2.use("/api", devCaptureRouter);
   app2.use("/api", aiRouter);
@@ -3633,6 +3912,43 @@ async function registerRoutes(app2) {
   app2.use("/api", projectFilesRouter);
   const httpServer = createServer(app2);
   return httpServer;
+}
+
+// server/oauth/capture-page.ts
+import { Router as Router17, static as serveStatic } from "express";
+import { resolve as resolve3 } from "node:path";
+function createCapturePageRouter(env = process.env) {
+  const router = Router17();
+  router.get("/", (_req, res, next) => {
+    if (!capturePilotEnabled(env)) return next();
+    res.set("Cache-Control", "no-store").redirect(302, "/capture-pilot");
+  });
+  router.use("/capture-pilot", (_req, res, next) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https:; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    });
+    next();
+  });
+  router.get(
+    "/capture-pilot",
+    (_req, res) => res.sendFile(resolve3("server/templates/capture-pilot/index.html"))
+  );
+  router.get(
+    "/capture-pilot/assets/heic2any.js",
+    (_req, res) => res.sendFile(resolve3("node_modules/heic2any/dist/heic2any.min.js"))
+  );
+  router.use(
+    "/capture-pilot/assets",
+    serveStatic(resolve3("server/templates/capture-pilot"), {
+      index: false,
+      etag: false,
+      maxAge: 0
+    })
+  );
+  return router;
 }
 
 // server/cache-headers.ts
@@ -3703,6 +4019,15 @@ function setupCors(app2) {
 }
 function setupBodyParsing(app2) {
   app2.use(
+    "/api/capture-pilot",
+    express.json({
+      limit: "20kb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      }
+    })
+  );
+  app2.use(
     "/api/auth/archidoc",
     express.json({
       limit: "4kb",
@@ -3725,7 +4050,7 @@ function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
     const path2 = req.path;
-    const sensitive = process.env.NODE_ENV === "production" && process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2 === "/api/project-rooms";
+    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2 === "/api/project-rooms";
     let capturedJsonResponse = void 0;
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {
@@ -3860,7 +4185,7 @@ function configureExpoAndLanding(app2) {
 }
 function setupErrorHandler(app2) {
   app2.use((err, _req, res, _next) => {
-    if (_req.path.startsWith("/api/auth/archidoc") || _req.path === "/api/project-rooms") {
+    if (_req.path.startsWith("/api/auth/archidoc") || _req.path.startsWith("/api/capture-pilot") || _req.path === "/api/project-rooms") {
       const status3 = err.status === 413 ? 413 : 400;
       res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
       if (!res.headersSent)
@@ -3892,6 +4217,7 @@ function validateRequiredEnv() {
   app.get("/status", (_req, res) => {
     res.status(200).json({ status: "ok" });
   });
+  app.use(createCapturePageRouter());
   configureExpoAndLanding(app);
   const server = await registerRoutes(app);
   setupErrorHandler(app);

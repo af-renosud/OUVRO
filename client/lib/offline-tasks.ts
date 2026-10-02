@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
@@ -437,6 +438,7 @@ class OfflineTaskService {
   }
 
   async syncTask(localId: string): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     const task = this.tasks.get(localId);
     if (!task) return;
 

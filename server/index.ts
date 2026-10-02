@@ -1,6 +1,8 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
+import { createCapturePageRouter } from "./oauth/capture-page";
+import { pilotBoundaryEnabled } from "./oauth/pilot-boundary";
 import { callbackDiagnostics } from "./oauth/lifecycle";
 import {
   applyExpoStaticCacheHeaders,
@@ -58,6 +60,15 @@ function setupCors(app: express.Application) {
 
 function setupBodyParsing(app: express.Application) {
   app.use(
+    "/api/capture-pilot",
+    express.json({
+      limit: "20kb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
+  app.use(
     "/api/auth/archidoc",
     express.json({
       limit: "4kb",
@@ -85,10 +96,9 @@ function setupRequestLogging(app: express.Application) {
     // Pilot denies legacy requests regardless of path or query. Neither their
     // path (which may contain credentials) nor their response is logged.
     const sensitive =
-      (process.env.NODE_ENV === "production" &&
-        process.env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" &&
-        path.startsWith("/api")) ||
+      (pilotBoundaryEnabled() && path.startsWith("/api")) ||
       path.startsWith("/api/auth/archidoc") ||
+      path.startsWith("/api/capture-pilot") ||
       path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
@@ -284,6 +294,7 @@ function setupErrorHandler(app: express.Application) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (
       _req.path.startsWith("/api/auth/archidoc") ||
+      _req.path.startsWith("/api/capture-pilot") ||
       _req.path === "/api/project-rooms"
     ) {
       // Parser errors can contain raw body excerpts. Never log or echo them.
@@ -331,6 +342,7 @@ function validateRequiredEnv() {
     res.status(200).json({ status: "ok" });
   });
 
+  app.use(createCapturePageRouter());
   configureExpoAndLanding(app);
 
   const server = await registerRoutes(app);

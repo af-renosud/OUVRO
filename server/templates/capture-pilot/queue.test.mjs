@@ -1,0 +1,254 @@
+import { Buffer } from "node:buffer";
+// Dependency-free queue contract tests. No network or live service calls.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+
+const records = new Map();
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: {
+    onLine: true,
+    locks: {
+      request: async (_name, options, callback) =>
+        (typeof options === "function" ? options : callback)({
+          name: "test-lock",
+        }),
+    },
+  },
+});
+globalThis.window = { addEventListener() {} };
+globalThis.BroadcastChannel = undefined;
+globalThis.indexedDB = {
+  open() {
+    const open = {};
+    queueMicrotask(() => {
+      open.result = {
+        transaction() {
+          const tx = {};
+          const operation = (fn) => {
+            const req = {};
+            queueMicrotask(() => {
+              try {
+                req.result = fn();
+                req.onsuccess?.();
+                tx.oncomplete?.();
+              } catch {
+                tx.onerror?.();
+              }
+            });
+            return req;
+          };
+          tx.objectStore = () => ({
+            get: (id) => operation(() => structuredClone(records.get(id))),
+            getAll: () =>
+              operation(() =>
+                [...records.values()].map((r) => structuredClone(r)),
+              ),
+            put: (r) =>
+              operation(() => {
+                records.set(r.localId, structuredClone(r));
+                return r.localId;
+              }),
+            add: (r) =>
+              operation(() => {
+                if (records.has(r.localId)) throw new Error("duplicate");
+                records.set(r.localId, structuredClone(r));
+                return r.localId;
+              }),
+          });
+          return tx;
+        },
+      };
+      open.onsuccess();
+    });
+    return open;
+  },
+};
+const source = await readFile(new URL("./queue.js", import.meta.url), "utf8");
+const { Dispatcher, CaptureError, saveRecord, validRecord } = await import(
+  `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+);
+const fixture = (stage = "upload") => {
+  const localId = randomUUID();
+  return {
+    localId,
+    projectId: "approved-project",
+    blob: new Blob(["synthetic bytes"], { type: "image/jpeg" }),
+    fileName: "field-photo.jpg",
+    contentType: "image/jpeg",
+    sha256: "a".repeat(64),
+    fields: {
+      localId,
+      type: "defaut",
+      title: "Window reveal",
+      capturedAt: "2026-10-02T12:00:00.000Z",
+      severity: "minor",
+      location: "ROOM-02",
+    },
+    stage,
+    state: "queued",
+    attempts: 0,
+    createdAt: 1,
+    nextAttemptAt: 0,
+  };
+};
+const grant = {
+  uploadURL: "https://storage.invalid/signed-test",
+  expiresAt: "2035-01-01T00:00:00Z",
+  method: "PUT",
+  headers: { "Content-Type": "image/jpeg" },
+};
+const receipt = { archidocSnagId: "receipt-test", duplicate: false };
+async function run(record, request, opts = {}) {
+  records.clear();
+  await saveRecord(record);
+  let ready = true;
+  const dispatcher = new Dispatcher({
+    request,
+    access: () => ({ ready, projectId: record.projectId }),
+    changed: async () => {},
+    paused: () => {
+      ready = false;
+      opts.paused?.();
+    },
+    roomInvalid: async () => opts.roomInvalid?.(),
+    message: () => {},
+  });
+  dispatcher.kick();
+  for (let i = 0; i < 100 && dispatcher.running; i++)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  assert.equal(dispatcher.running, false, "dispatch completes without polling");
+  dispatcher.stop();
+  return records.get(record.localId);
+}
+test("photo-only contract excludes extra submission fields and secret storage", () => {
+  assert.equal(validRecord(fixture()), true);
+  const invalid = fixture();
+  invalid.fields.media = [];
+  assert.equal(validRecord(invalid), false);
+  const secret = fixture();
+  secret.uploadTicket = "must-not-be-stored";
+  assert.equal(validRecord(secret), false);
+});
+test("submit checkpoint replay never requests another upload", async () => {
+  const r = fixture("submit");
+  const calls = [];
+  const result = await run(r, async (path, fields) => {
+    calls.push(path);
+    assert.deepEqual(fields, r.fields);
+    return { ...receipt, duplicate: true };
+  });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /\/snags$/);
+  assert.equal(result.state, "acknowledged");
+});
+test("exact photo PUT omits credentials and submission checkpoint is durable", async () => {
+  const r = fixture();
+  let put = false;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, grant.uploadURL);
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.method, "PUT");
+    assert.deepEqual(options.headers, grant.headers);
+    assert.equal(await options.body.text(), await r.blob.text());
+    put = true;
+    return { ok: true };
+  };
+  const result = await run(r, async (path) => {
+    if (path.endsWith("/uploads")) return grant;
+    assert.equal(put, true);
+    assert.equal(records.get(r.localId).stage, "submit");
+    return receipt;
+  });
+  assert.equal(result.state, "acknowledged");
+  assert.equal("uploadURL" in result, false);
+  assert.equal("uploadTicket" in result, false);
+});
+test("ambiguous submission preserves immutable fields and submit checkpoint", async () => {
+  const r = fixture("submit");
+  const result = await run(r, async () => {
+    throw new CaptureError(0);
+  });
+  assert.equal(result.stage, "submit");
+  assert.equal(result.state, "queued");
+  assert.deepEqual(result.fields, r.fields);
+  assert.equal(result.localId, r.localId);
+  assert.equal(result.attempts, 1);
+});
+test("explicit expiry response returns to upload without changing the ID", async () => {
+  const r = fixture("submit");
+  const result = await run(r, async () => {
+    throw new CaptureError(409, "UPLOAD_EXPIRED");
+  });
+  assert.equal(result.stage, "upload");
+  assert.equal(result.localId, r.localId);
+});
+test("authentication failure pauses dispatch without refreshing authorization", async () => {
+  let paused = 0;
+  let requests = 0;
+  const result = await run(
+    fixture("submit"),
+    async () => {
+      requests++;
+      throw new CaptureError(403);
+    },
+    { paused: () => paused++ },
+  );
+  assert.equal(paused, 1);
+  assert.equal(requests, 1);
+  assert.equal(result.reason, "AUTH");
+});
+test("conflicts and invalid rooms are retained and stopped", async () => {
+  const conflict = await run(fixture("submit"), async () => {
+    throw new CaptureError(409, "IDEMPOTENCY_CONFLICT");
+  });
+  assert.equal(conflict.state, "blocked");
+  let reloaded = 0;
+  const room = await run(
+    fixture("submit"),
+    async () => {
+      throw new CaptureError(422, "ROOM_NOT_IN_PROJECT");
+    },
+    { roomInvalid: () => reloaded++ },
+  );
+  assert.equal(room.state, "blocked");
+  assert.equal(reloaded, 1);
+});
+test("fifth failure stops automatic retries and respects Retry-After", async () => {
+  const r = fixture("submit");
+  r.attempts = 4;
+  const before = Date.now();
+  const result = await run(r, async () => {
+    throw new CaptureError(429, "REQUEST_FAILED", 90000);
+  });
+  assert.equal(result.state, "retry");
+  assert.equal(result.attempts, 5);
+  assert.ok(result.nextAttemptAt >= before + 90000);
+});
+test("acknowledged captures are never replayed", async () => {
+  const r = fixture("submit");
+  r.state = "acknowledged";
+  let calls = 0;
+  const result = await run(r, async () => {
+    calls++;
+    return receipt;
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.state, "acknowledged");
+});
+test("missing Web Locks fails closed without making requests", async () => {
+  const locks = navigator.locks;
+  navigator.locks = undefined;
+  let calls = 0;
+  try {
+    await run(fixture(), async () => {
+      calls++;
+      return grant;
+    });
+  } finally {
+    navigator.locks = locks;
+  }
+  assert.equal(calls, 0);
+});

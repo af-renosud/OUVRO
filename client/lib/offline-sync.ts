@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import * as FileSystem from "expo-file-system/legacy";
@@ -509,6 +510,7 @@ class OfflineSyncService {
   }
 
   async startSync(): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     if (this.isSyncing) {
       if (__DEV__) console.log("[OfflineSync] Sync already in progress");
       return;
@@ -675,6 +677,7 @@ class OfflineSyncService {
   }
 
   private async syncObservation(obs: OfflineObservation): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     const localId = obs.localId;
     this.syncProgress.currentObservationId = localId;
 

@@ -1,3 +1,4 @@
+import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
 import { requireProjectId } from "./project-guard";
@@ -447,6 +448,7 @@ class OfflineVoiceCommandService {
   }
 
   private async processOne(cmd: PendingVoiceCommand): Promise<void> {
+    if (!(await legacyCaptureDispatchAllowed())) return;
     cmd.status = "processing";
     try {
       // Strict: the persisted "processing" state is what startup

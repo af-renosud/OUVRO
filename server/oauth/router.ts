@@ -28,10 +28,11 @@ import { oauthReturnPath } from "./dev-room-page";
 import { requirePilotProject } from "./pilot-policy";
 import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 import { readPilotRooms, type RoomLogger } from "./room-recovery";
+import { CAPTURE_SCOPE } from "./capture-policy";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
-const equal = (a: string, b: string) =>
+export const equal = (a: string, b: string) =>
   Buffer.byteLength(a) === Buffer.byteLength(b) &&
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const cookieOptions = {
@@ -47,7 +48,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!parsed.success) throw new OAuthError(400, "invalid_request");
   return parsed.data;
 }
-function browserId(req: Request): string | undefined {
+export function browserId(req: Request): string | undefined {
   const cookies = (req.headers.cookie || "")
     .split(";")
     .map((v) => v.trim())
@@ -71,7 +72,12 @@ function bearer(req: Request): string | undefined {
     throw new OAuthError(401, "invalid_token");
   return auth.slice(7);
 }
-function csrf(req: Request, session: Session, origin: string, logout = false) {
+export function csrf(
+  req: Request,
+  session: Session,
+  origin: string,
+  logout = false,
+) {
   if (
     req.headers.origin !== origin ||
     typeof req.headers["x-csrf-token"] !== "string" ||
@@ -126,6 +132,12 @@ export function createOAuthRouter(
         const production = profile === "production";
         const pilot = config.pilot;
         const enabled = !production || pilot?.enabled === true;
+        if (
+          kind === "start" &&
+          req.path === "/auth/archidoc/capture/start" &&
+          (!production || !config.captureEnabled)
+        )
+          throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
         if (kind === "pilot" && !production)
           throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
         const origin = new URL(oauthCallback(profile)).origin;
@@ -209,13 +221,16 @@ export function createOAuthRouter(
           tokens: { access_token: string; refresh_token: string },
           projectId: string,
           subject?: string,
+          scope = SCOPE,
         ) => {
           try {
-            return await verifiedIdentity(
+            if (production) requirePilotProject(pilot, projectId);
+            return await protocol.identity(
               tokens.access_token,
               projectId,
               "ouvro-web",
-              subject,
+              production && pilot?.enabled ? pilot.subject : subject,
+              scope,
             );
           } catch (error) {
             // Newly issued credentials must not survive a rejected identity. Never
@@ -373,11 +388,13 @@ export function createOAuthRouter(
                 },
                 undefined,
                 onResponse,
+                grant.scope || SCOPE,
               );
               const identity = await verifyIssued(
                 tokens,
                 projectId,
                 grant.subject,
+                grant.scope || SCOPE,
               );
               Object.assign(grant, {
                 access: tokens.access_token,
@@ -526,11 +543,16 @@ export function createOAuthRouter(
               throw new OAuthError(429, "rate_limited", "60");
             const state = random(),
               verifier = random();
+            const captureConsent = req.path === "/auth/archidoc/capture/start";
+            if (captureConsent && (!production || !config.captureEnabled))
+              throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+            const requestedScope = captureConsent ? CAPTURE_SCOPE : SCOPE;
             session.pending = {
               state,
               verifier,
               project: projectId,
               expires: Date.now() + 600_000,
+              scope: requestedScope,
             };
             await locked.save(session);
             const url = new URL("/oauth/authorize", protocol.origin);
@@ -538,7 +560,7 @@ export function createOAuthRouter(
               response_type: "code",
               client_id: "ouvro-web",
               redirect_uri: callbackUrl,
-              scope: SCOPE,
+              scope: requestedScope,
               resource: AUDIENCE,
               project_id: projectId,
               state,
@@ -636,7 +658,9 @@ export function createOAuthRouter(
           }
           validatedCallback = true;
           const returnPath = production
-            ? "/archidoc-pilot"
+            ? pending.scope === CAPTURE_SCOPE
+              ? "/capture-pilot"
+              : "/archidoc-pilot"
             : oauthReturnPath(profile, pending.project, process.env);
           safeReturnPath = returnPath;
           delete session.pending;
@@ -657,6 +681,8 @@ export function createOAuthRouter(
             );
           }
           diagnostic?.at("token_preparation");
+          if (pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
+            throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
           const tokens = await protocol.tokens(
             {
               grant_type: "authorization_code",
@@ -665,9 +691,16 @@ export function createOAuthRouter(
               code_verifier: pending.verifier,
             },
             diagnostic,
+            undefined,
+            pending.scope || SCOPE,
           );
           diagnostic?.at("identity_validation");
-          const identity = await verifyIssued(tokens, pending.project);
+          const identity = await verifyIssued(
+            tokens,
+            pending.project,
+            undefined,
+            pending.scope || SCOPE,
+          );
           // Avoid mixing different ARCHIDOC accounts within one browser session.
           diagnostic?.at("grant_cleanup");
           const replaced = Object.entries(session.grants).filter(
@@ -686,6 +719,7 @@ export function createOAuthRouter(
               access: tokens.access_token,
               refresh: tokens.refresh_token,
               subject: identity.subject,
+              scope: tokens.scope,
               expires: Math.min(
                 identity.expiresAt,
                 Date.now() + tokens.expires_in * 1000,
@@ -743,6 +777,7 @@ export function createOAuthRouter(
   router.get("/auth/archidoc/status", run("status"));
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/start", run("start"));
+  router.post("/auth/archidoc/capture/start", run("start"));
   router.get("/auth/archidoc/callback", run("callback"));
   router.post("/auth/archidoc/logout", run("logout"));
   router.get("/project-rooms", run("rooms"));

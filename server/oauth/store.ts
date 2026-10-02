@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import pg from "pg";
 import type { OAuthProfile } from "../../shared/archidoc-oauth-profile";
+import type { CaptureUpload } from "./capture-policy";
 
 export interface Grant {
   access: string;
@@ -13,6 +14,7 @@ export interface Grant {
   subject: string;
   expires: number;
   pilotRoomRecoveryUsed?: boolean;
+  scope?: string;
 }
 export interface Session {
   profile: OAuthProfile;
@@ -22,11 +24,13 @@ export interface Session {
   logoutCsrf?: string[];
   expires: number;
   grants: Record<string, Grant>;
+  captureUploads?: Record<string, CaptureUpload>;
   pending?: {
     state: string;
     verifier: string;
     project: string;
     expires: number;
+    scope?: string;
   };
 }
 export interface LockedStore {

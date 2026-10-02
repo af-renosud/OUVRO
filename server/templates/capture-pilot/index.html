@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>OUVRO — Field capture</title>
+    <link rel="stylesheet" href="/capture-pilot/assets/styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wordmark">OUVRO</div>
+      <div class="edition">Architect's fieldbook<br />Photo capture</div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <div class="eyebrow">On site / Evidence, not automation</div>
+          <h1>A photo. A clear record.</h1>
+          <p class="muted">Manual field evidence for your approved project.</p>
+        </div>
+        <div class="eyebrow" id="network-state">Checking connection</div>
+      </div>
+      <section class="status" aria-label="Connection">
+        <p id="connection-message" role="status" aria-live="polite">
+          Checking capture availability…
+        </p>
+        <div class="actions">
+          <button id="connect" disabled>Connect &amp; approve capture</button>
+          <button id="refresh" class="quiet">Check access</button>
+          <button id="logout" class="quiet" disabled>Disconnect</button>
+        </div>
+      </section>
+      <p id="auth-outcome" class="status error" role="alert" hidden></p>
+      <p id="global-error" class="status error" role="alert" hidden></p>
+      <div id="project" class="project" aria-live="polite">
+        <span class="skeleton"></span><span class="skeleton"></span>
+      </div>
+      <div class="layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>New field record</h2>
+            <span class="step">01 / CAPTURE</span>
+          </div>
+          <form id="capture-form">
+            <fieldset id="capture-fields" disabled>
+              <div class="photo-box">
+                <label for="photo"><strong>One photograph</strong></label>
+                <p class="note">Take a photo or choose one from your device.</p>
+                <input
+                  id="photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                />
+                <img
+                  id="photo-preview"
+                  alt="Selected field photograph"
+                  hidden
+                />
+                <p id="photo-status" class="note" aria-live="polite">
+                  JPEG, PNG or static WebP. HEIC is converted locally.<br />Maximum
+                  12 MiB and 20 million pixels.
+                </p>
+              </div>
+              <div class="row">
+                <label class="field"
+                  ><span>Record type</span
+                  ><select id="type">
+                    <option value="defaut">Défaut · defect</option>
+                    <option value="reserve">Réserve · draft</option>
+                  </select></label
+                >
+                <label class="field"
+                  ><span>Severity</span
+                  ><select id="severity">
+                    <option value="minor">Minor</option>
+                    <option value="major">Major</option>
+                    <option value="critical">Critical</option>
+                  </select></label
+                >
+              </div>
+              <p id="reserve-note" class="note" hidden>
+                A réserve is an unlinked architect-side draft. It is not a
+                formal PV reserve and does not change a signed PV.
+              </p>
+              <label class="field"
+                ><span>Title <small>Required</small></span
+                ><input
+                  id="title"
+                  required
+                  maxlength="240"
+                  placeholder="e.g. Crack at window reveal"
+              /></label>
+              <label class="field"
+                ><span
+                  >Description <small>Optional · your words only</small></span
+                ><textarea
+                  id="description"
+                  maxlength="10000"
+                  placeholder="What do you see?"
+                ></textarea>
+              </label>
+              <label class="field"
+                ><span
+                  >Room <small>Optional · approved references only</small></span
+                ><select id="room">
+                  <option value="">No room selected</option>
+                </select></label
+              >
+              <button id="reload-rooms" type="button" class="quiet">
+                Reload rooms
+              </button>
+              <label class="field"
+                ><span>Contractor <small>Optional · manual name</small></span
+                ><input
+                  id="contractor"
+                  maxlength="240"
+                  placeholder="Company or contact name"
+              /></label>
+              <p class="note">
+                A typed name does not link a contractor-directory identity.
+              </p>
+              <div class="submit-bar">
+                <button id="save" type="submit" class="primary">
+                  Save photo record</button
+                ><span class="note"
+                  >Saved to this browser before sending. Keep this browser's
+                  data until confirmed.</span
+                >
+              </div>
+            </fieldset>
+          </form>
+          <p
+            id="form-message"
+            role="status"
+            aria-live="polite"
+            class="note"
+          ></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Delivery log <span id="queue-count" class="muted"></span></h2>
+            <span class="step">02 / CONFIRM</span>
+          </div>
+          <p id="dispatcher-message" class="note" aria-live="polite"></p>
+          <div id="queue" aria-live="polite"></div>
+          <p class="note">
+            Each saved record keeps its original ID and photo. Uncertain
+            deliveries are retained, never silently replaced.
+          </p>
+        </section>
+      </div>
+      <footer>
+        Photo evidence only. No voice, tasks, archives or automatic
+        observations. Records on other OUVRO screens are not read or migrated
+        here.
+      </footer>
+    </main>
+    <script type="module" src="/capture-pilot/assets/app.js"></script>
+  </body>
+</html>

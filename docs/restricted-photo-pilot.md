@@ -1,0 +1,85 @@
+# Restricted photo pilot — local implementation
+
+This is implementation documentation, not publication or live-write approval.
+ARCHIDOC's supplied replacement contract was local/unpublished at handoff.
+
+## Release surface
+
+The opt-in browser entry is `/capture-pilot`. In production, enabling
+`ARCHIDOC_CAPTURE_PILOT_ENABLED=true` **and** the existing approved OAuth pilot
+policy routes `/` to this restricted page. The new flag is **not set by this
+implementation**. Do not disable the existing pilot boundary to enable captures.
+Either raw production pilot flag denies legacy APIs, even with incomplete OAuth
+configuration. Development/native capture behavior is not this release's scope.
+
+Fresh explicit consent requests exactly:
+
+    ouvro:rooms:read ouvro:projects:read ouvro:captures:write
+
+Old grants/refresh tokens do not acquire write permissions. New grants are
+checked by current introspection on every project, rooms, upload and submit
+request. Expired/rejected capture credentials pause dispatch and require explicit
+reconnection. Capture APIs do not add proactive or ambiguous refresh retries;
+the existing room pilot's bounded recovery remains separate.
+
+## Data and credential boundaries
+
+- The backend pins the approved account/project using the existing private
+  production policy. No identifiers or credentials belong in this document.
+- Only the new delegated capture-pilot endpoints are used for project details,
+  upload issuance and snag creation. Both upstream authentication headers are
+  backend-only. Rooms retain their exact supplied reference text.
+- One JPEG/PNG/static WebP photo, maximum 12 MiB and 20 million pixels.
+  HEIC conversion occurs in the browser before the final bytes are hashed/saved.
+  ARCHIDOC remains responsible for authoritative decoding, hash/size checks,
+  re-encoding, EXIF removal, and project-bound attachment ownership.
+- Upload tickets and issuance URLs persist only in the existing encrypted OAuth
+  session payload. The browser receives the temporary signed PUT URL in memory,
+  **never the ticket**. No new database schema is needed.
+- Browser IndexedDB holds a separate photo-only queue: original UUID, captured
+  time, immutable fields and final photo Blob/hash. It never reads, migrates or
+  submits the old queues. Existing production queue dispatch is paused before
+  state/media mutation while the server pilot boundary is present or unknown.
+- Browser Web Locks serialize dispatch across tabs. Unsupported browsers retain
+  local records but do not dispatch. The server session advisory lock serializes
+  ticket issuance/submission with auth rotation and logout.
+- A confirmed upload is checkpointed before submit; ambiguous submit responses
+  replay submission first. Signed expired tickets are preserved for exact receipt
+  recovery. An explicit upload-expired/not-uploaded response re-enters upload
+  with the same identity/content. Changed content conflicts; rejected records are
+  retained. A corrected draft receives a new UUID only on explicit user save.
+- Acknowledged browser records never replay automatically. Do not reuse IDs after
+  manually deleting ARCHIDOC items. A reserve is an unlinked architect-side draft,
+  not a change to a signed/terminated PV or contractor registry identity.
+
+## Boundaries deliberately retained
+
+Observations, DQE, tasks/voice, notes, archives, video/audio and contractor-directory
+calls remain denied in production. Pending old records are retained, not migrated.
+The room-pilot and development tools remain useful and isolated; the unreferenced
+room-router compatibility re-export was removed, not the delegated room endpoint.
+
+## Verification and remaining release gates
+
+Local API tests substitute all provider/storage responses and use memory-backed
+encrypted-session-compatible fixtures; browser verification intercepts every API
+and storage request. This does not establish real provider consent, live storage,
+production writes, production database behavior or native capture readiness.
+
+Before publication/activation:
+
+1. Confirm ARCHIDOC's implementation and the private approved account/project
+   policy match; coordinate publication separately.
+2. Review staging and unattached final-object retention with ARCHIDOC. This client
+   does not grant deletion permissions or invent a storage sweeper.
+3. Review encrypted issuance-record retention. The current session bounds issuance
+   history to 100 local IDs; entries expire with the existing session lifecycle.
+   Logout/session loss removes server tickets but not browser photos. Any replay
+   requiring replacement issuance must still keep the original UUID/content and
+   rely on ARCHIDOC's idempotency checks—never silently mint a replacement capture.
+4. Verify real HEIC conversion and signed storage PUT/CORS on target browsers.
+5. Only after release approval, activate the separate flag, obtain fresh consent,
+   and perform the owner's separately authorized, bounded live capture test.
+
+No production migration, configuration change or live submission is performed
+by the local test suite or application build.

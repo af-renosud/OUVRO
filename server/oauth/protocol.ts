@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
+import {
+  CAPTURE_SCOPE,
+  sameScopes,
+  capturePilotEnabled,
+} from "./capture-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
 import type { CallbackLifecycle } from "./lifecycle";
 import {
@@ -41,6 +46,7 @@ export interface Config {
   integrationKey: string;
   profile?: OAuthProfile;
   pilot?: PilotPolicy;
+  captureEnabled?: boolean;
 }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
@@ -68,6 +74,7 @@ export function configuration(env = process.env): Config | undefined {
     integrationKey,
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
+    captureEnabled: capturePilotEnabled(env),
   };
 }
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -76,7 +83,7 @@ const tokenSchema = z.object({
   refresh_token: opaque,
   token_type: z.literal("Bearer"),
   expires_in: z.number().int().positive().max(600),
-  scope: z.literal(SCOPE),
+  scope: z.string(),
 });
 export class Protocol {
   constructor(
@@ -109,6 +116,7 @@ export class Protocol {
     token?: string,
     diagnostic?: CallbackLifecycle,
     onResponse?: (status: number) => void,
+    json?: Record<string, unknown>,
   ) {
     let signal: AbortSignal | undefined;
     try {
@@ -120,7 +128,7 @@ export class Protocol {
       }
       const url = `${this.origin}${path}`;
       const init: RequestInit = {
-        method: form ? "POST" : "GET",
+        method: form || json ? "POST" : "GET",
         redirect: "error",
         signal: (signal = AbortSignal.timeout(12000)),
         headers: form
@@ -131,8 +139,13 @@ export class Protocol {
           : {
               Authorization: `Bearer ${token}`,
               "X-OUVRO-API-Key": this.config.integrationKey,
+              ...(json ? { "Content-Type": "application/json" } : {}),
             },
-        body: form ? new URLSearchParams(form).toString() : undefined,
+        body: form
+          ? new URLSearchParams(form).toString()
+          : json
+            ? JSON.stringify(json)
+            : undefined,
       };
       diagnostic?.dispatched();
       const response = await this.transport(url, init);
@@ -172,6 +185,14 @@ export class Protocol {
           "ROOMS_READ_FAILED",
           "rate_limited",
           "temporarily_unavailable",
+          "IDEMPOTENCY_CONFLICT",
+          "UPLOAD_EXPIRED",
+          "PHOTO_NOT_UPLOADED",
+          "PHOTO_CONTENT_MISMATCH",
+          "INVALID_PHOTO",
+          "ROOM_NOT_IN_PROJECT",
+          "invalid_request",
+          "INVALID_REQUEST",
         ]);
         const code = allowed.has(data.error)
           ? data.error
@@ -196,6 +217,7 @@ export class Protocol {
     form: Record<string, string>,
     diagnostic?: CallbackLifecycle,
     onResponse?: (status: number) => void,
+    expectedScope = SCOPE,
   ) {
     if (form.grant_type === "authorization_code") {
       diagnostic?.at("token_preparation");
@@ -224,7 +246,7 @@ export class Protocol {
         onResponse,
       ),
     );
-    if (!result.success) {
+    if (!result.success || !sameScopes(result.data.scope, expectedScope)) {
       diagnostic?.invalidTokenResponse();
       throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
     }
@@ -235,6 +257,7 @@ export class Protocol {
     projectId: string,
     client: "ouvro-web" | "ouvro-expo-go",
     subject?: string,
+    requiredScope = SCOPE,
   ) {
     const data = await this.request("/oauth/introspect", {
       token,
@@ -258,7 +281,11 @@ export class Protocol {
     ) {
       throw new OAuthError(401, "invalid_token");
     }
-    if (data.scope !== SCOPE) throw new OAuthError(403, "insufficient_scope");
+    if (
+      !sameScopes(data.scope, requiredScope) &&
+      !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE))
+    )
+      throw new OAuthError(403, "insufficient_scope");
     return { subject: data.sub as string, expiresAt: data.exp * 1000 };
   }
   revoke(
