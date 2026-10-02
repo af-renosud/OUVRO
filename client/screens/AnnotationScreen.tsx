@@ -1,21 +1,49 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { View, StyleSheet, Pressable, ActivityIndicator, Alert, Platform, useWindowDimensions, Modal, TextInput, KeyboardAvoidingView, Image } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  useWindowDimensions,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Image,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { annotationReturnAction } from "@/lib/annotation-return";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import type { FeatherIconName } from "@/lib/types";
-import Svg, { Path, Circle, Rect, Line, G, Text as SvgText } from "react-native-svg";
+import Svg, {
+  Path,
+  Circle,
+  Rect,
+  Line,
+  G,
+  Text as SvgText,
+} from "react-native-svg";
 import { GestureDetector, Gesture } from "react-native-gesture-handler";
-import { runOnJS, useSharedValue } from "react-native-reanimated";
-import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
+import Animated, {
+  runOnJS,
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+} from "react-native-reanimated";
 import ViewShot, { captureRef, type ViewShotRef } from "react-native-view-shot";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
 import { useOfflineAnnotations } from "@/hooks/useOfflineAnnotations";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import { ANNOTATION_COLORS, type AnnotationType } from "@/lib/archidoc-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
@@ -79,14 +107,15 @@ function smoothStrokePoints(points: number[][]): number[][] {
   return out;
 }
 
-const TOOLS: { type: AnnotationType; icon: FeatherIconName; label: string }[] = [
-  { type: "freehand", icon: "edit-3", label: "Pen" },
-  { type: "arrow", icon: "arrow-up-right", label: "Arrow" },
-  { type: "rectangle", icon: "square", label: "Rectangle" },
-  { type: "circle", icon: "circle", label: "Circle" },
-  { type: "text", icon: "type", label: "Text" },
-  { type: "measurement", icon: "maximize-2", label: "Mesure" },
-];
+const TOOLS: { type: AnnotationType; icon: FeatherIconName; label: string }[] =
+  [
+    { type: "freehand", icon: "edit-3", label: "Pen" },
+    { type: "arrow", icon: "arrow-up-right", label: "Arrow" },
+    { type: "rectangle", icon: "square", label: "Rectangle" },
+    { type: "circle", icon: "circle", label: "Circle" },
+    { type: "text", icon: "type", label: "Text" },
+    { type: "measurement", icon: "maximize-2", label: "Mesure" },
+  ];
 
 const STROKE_WIDTHS = [2, 4, 6, 8];
 
@@ -94,7 +123,8 @@ export default function AnnotationScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "Annotation">>();
   const { file, signedUrl, projectId, projectName } = route.params;
   const { addAnnotation } = useOfflineAnnotations();
@@ -103,11 +133,16 @@ export default function AnnotationScreen() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageReady, setImageReady] = useState(false);
 
-  useEffect(() => {
+  const [previousSignedUrl, setPreviousSignedUrl] = useState(signedUrl);
+  if (previousSignedUrl !== signedUrl) {
+    setPreviousSignedUrl(signedUrl);
     setImageReady(false);
-  }, [signedUrl]);
+    setImageError(null);
+  }
   const [elements, setElements] = useState<DrawingElement[]>([]);
-  const [currentElement, setCurrentElement] = useState<DrawingElement | null>(null);
+  const [currentElement, setCurrentElement] = useState<DrawingElement | null>(
+    null,
+  );
   const [selectedTool, setSelectedTool] = useState<AnnotationType>("freehand");
   const [selectedColor, setSelectedColor] = useState(ANNOTATION_COLORS[0].hex);
   const [strokeWidth, setStrokeWidth] = useState(4);
@@ -115,10 +150,15 @@ export default function AnnotationScreen() {
   const [showToolbar, setShowToolbar] = useState(true);
   const [showTextModal, setShowTextModal] = useState(false);
   const [textInput, setTextInput] = useState("");
-  const [pendingTextPosition, setPendingTextPosition] = useState<number[] | null>(null);
+  const [pendingTextPosition, setPendingTextPosition] = useState<
+    number[] | null
+  >(null);
   const [isZoomMode, setIsZoomMode] = useState(false);
-  const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
-  
+  const [canvasDimensions, setCanvasDimensions] = useState({
+    width: 0,
+    height: 0,
+  });
+
   // Zoom state using shared values for smooth animations
   const scale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -126,7 +166,7 @@ export default function AnnotationScreen() {
   const savedScale = useSharedValue(1);
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
-  
+
   // Use refs for real-time point collection to avoid React state update delays
   const currentPointsRef = useRef<number[][]>([]);
   const isDrawingRef = useRef(false);
@@ -139,73 +179,91 @@ export default function AnnotationScreen() {
     Alert.alert(
       "Image Load Error",
       "Unable to load the image for annotation. Please go back and try again.",
-      [{ text: "OK", onPress: () => navigation.goBack() }]
+      [{ text: "OK", onPress: () => navigation.goBack() }],
     );
   }, [navigation]);
 
   // Use measured dimensions if available, otherwise fallback to calculated values
   const fallbackWidth = screenWidth;
-  const fallbackHeight = Math.max(screenHeight - insets.top - insets.bottom - 160, 200);
-  const canvasWidth = canvasDimensions.width > 0 ? canvasDimensions.width : fallbackWidth;
-  const canvasHeight = canvasDimensions.height > 0 ? canvasDimensions.height : fallbackHeight;
-  
-  const handleCanvasLayout = useCallback((event: { nativeEvent: { layout: { width: number; height: number } } }) => {
-    const { width, height } = event.nativeEvent.layout;
-    if (width > 0 && height > 0) {
-      setCanvasDimensions({ width, height });
-    }
-  }, []);
+  const fallbackHeight = Math.max(
+    screenHeight - insets.top - insets.bottom - 160,
+    200,
+  );
+  const canvasWidth =
+    canvasDimensions.width > 0 ? canvasDimensions.width : fallbackWidth;
+  const canvasHeight =
+    canvasDimensions.height > 0 ? canvasDimensions.height : fallbackHeight;
 
-  const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-  const handlePanStart = useCallback((x: number, y: number, tool: AnnotationType) => {
-    if (tool === "text") return;
-    isDrawingRef.current = true;
-    renderBatchCountRef.current = 0;
-    currentPointsRef.current = [[x, y]];
-    const newElement: DrawingElement = {
-      id: generateId(),
-      type: tool,
-      color: selectedColor,
-      strokeWidth,
-      points: [[x, y]],
-    };
-    setCurrentElement(newElement);
-  }, [selectedColor, strokeWidth]);
-
-  const handlePanUpdate = useCallback((x: number, y: number, tool: AnnotationType) => {
-    if (tool === "text" || !isDrawingRef.current) return;
-    
-    // Add point to ref immediately (no React state delay)
-    if (tool === "freehand") {
-      // Skip sub-pixel jitter: only record points that moved a meaningful
-      // distance from the previous sample.
-      const pts = currentPointsRef.current;
-      const last = pts[pts.length - 1];
-      const dx = x - last[0];
-      const dy = y - last[1];
-      if (dx * dx + dy * dy < MIN_POINT_DISTANCE * MIN_POINT_DISTANCE) {
-        return;
+  const handleCanvasLayout = useCallback(
+    (event: { nativeEvent: { layout: { width: number; height: number } } }) => {
+      const { width, height } = event.nativeEvent.layout;
+      if (width > 0 && height > 0) {
+        setCanvasDimensions({ width, height });
       }
-      pts.push([x, y]);
-      renderBatchCountRef.current += 1;
-      // Batch SVG re-renders: only update React state every 2 points for freehand.
-      // The first points always render so the stroke appears immediately.
-      // All points are still captured in currentPointsRef — none are lost.
-      if (renderBatchCountRef.current % 2 !== 0 && currentPointsRef.current.length > 4) {
-        return;
+    },
+    [],
+  );
+
+  const generateId = () =>
+    `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+  const handlePanStart = useCallback(
+    (x: number, y: number, tool: AnnotationType) => {
+      if (tool === "text") return;
+      isDrawingRef.current = true;
+      renderBatchCountRef.current = 0;
+      currentPointsRef.current = [[x, y]];
+      const newElement: DrawingElement = {
+        id: generateId(),
+        type: tool,
+        color: selectedColor,
+        strokeWidth,
+        points: [[x, y]],
+      };
+      setCurrentElement(newElement);
+    },
+    [selectedColor, strokeWidth],
+  );
+
+  const handlePanUpdate = useCallback(
+    (x: number, y: number, tool: AnnotationType) => {
+      if (tool === "text" || !isDrawingRef.current) return;
+
+      // Add point to ref immediately (no React state delay)
+      if (tool === "freehand") {
+        // Skip sub-pixel jitter: only record points that moved a meaningful
+        // distance from the previous sample.
+        const pts = currentPointsRef.current;
+        const last = pts[pts.length - 1];
+        const dx = x - last[0];
+        const dy = y - last[1];
+        if (dx * dx + dy * dy < MIN_POINT_DISTANCE * MIN_POINT_DISTANCE) {
+          return;
+        }
+        pts.push([x, y]);
+        renderBatchCountRef.current += 1;
+        // Batch SVG re-renders: only update React state every 2 points for freehand.
+        // The first points always render so the stroke appears immediately.
+        // All points are still captured in currentPointsRef — none are lost.
+        if (
+          renderBatchCountRef.current % 2 !== 0 &&
+          currentPointsRef.current.length > 4
+        ) {
+          return;
+        }
+      } else {
+        // For shapes, just update the end point
+        currentPointsRef.current = [currentPointsRef.current[0], [x, y]];
       }
-    } else {
-      // For shapes, just update the end point
-      currentPointsRef.current = [currentPointsRef.current[0], [x, y]];
-    }
-    
-    // Update React state with current points
-    setCurrentElement((prev) => {
-      if (!prev) return prev;
-      return { ...prev, points: [...currentPointsRef.current] };
-    });
-  }, []);
+
+      // Update React state with current points
+      setCurrentElement((prev) => {
+        if (!prev) return prev;
+        return { ...prev, points: [...currentPointsRef.current] };
+      });
+    },
+    [],
+  );
 
   const handlePanEnd = useCallback(() => {
     isDrawingRef.current = false;
@@ -225,24 +283,30 @@ export default function AnnotationScreen() {
     });
   }, []);
 
-  const handleTapEnd = useCallback((x: number, y: number, tool: AnnotationType) => {
-    if (tool === "text") {
-      setPendingTextPosition([x, y]);
-      setTextInput("");
-      setShowTextModal(true);
-    }
-  }, []);
+  const handleTapEnd = useCallback(
+    (x: number, y: number, tool: AnnotationType) => {
+      if (tool === "text") {
+        setPendingTextPosition([x, y]);
+        setTextInput("");
+        setShowTextModal(true);
+      }
+    },
+    [],
+  );
 
   // Drawing gestures (when not in zoom mode)
   const drawPanGesture = Gesture.Pan()
     .minDistance(1)
     .enabled(!isZoomMode)
+    // eslint-disable-next-line react-hooks/refs -- RNGH registers a deferred gesture callback; no ref is read here
     .onStart((e) => {
       runOnJS(handlePanStart)(e.x, e.y, selectedTool);
     })
+    // eslint-disable-next-line react-hooks/refs -- ref access occurs only in the gesture callback
     .onUpdate((e) => {
       runOnJS(handlePanUpdate)(e.x, e.y, selectedTool);
     })
+    // eslint-disable-next-line react-hooks/refs -- ref access occurs only after the gesture ends
     .onEnd(() => {
       runOnJS(handlePanEnd)();
     });
@@ -257,31 +321,31 @@ export default function AnnotationScreen() {
   const pinchGesture = Gesture.Pinch()
     .enabled(isZoomMode)
     .onStart(() => {
-      savedScale.value = scale.value;
+      savedScale.set(scale.value);
     })
     .onUpdate((e) => {
       const newScale = savedScale.value * e.scale;
-      scale.value = Math.min(Math.max(newScale, 0.5), 5);
+      scale.set(Math.min(Math.max(newScale, 0.5), 5));
     });
 
   const zoomPanGesture = Gesture.Pan()
     .enabled(isZoomMode)
     .onStart(() => {
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
+      savedTranslateX.set(translateX.value);
+      savedTranslateY.set(translateY.value);
     })
     .onUpdate((e) => {
-      translateX.value = savedTranslateX.value + e.translationX;
-      translateY.value = savedTranslateY.value + e.translationY;
+      translateX.set(savedTranslateX.value + e.translationX);
+      translateY.set(savedTranslateY.value + e.translationY);
     });
 
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
     .enabled(isZoomMode)
     .onEnd(() => {
-      scale.value = withSpring(1);
-      translateX.value = withSpring(0);
-      translateY.value = withSpring(0);
+      scale.set(withSpring(1));
+      translateX.set(withSpring(0));
+      translateY.set(withSpring(0));
     });
 
   // Animated style for zoom transforms
@@ -294,14 +358,18 @@ export default function AnnotationScreen() {
   }));
 
   // Combine gestures based on mode
-  const zoomGestures = Gesture.Simultaneous(pinchGesture, zoomPanGesture, doubleTapGesture);
+  const zoomGestures = Gesture.Simultaneous(
+    pinchGesture,
+    zoomPanGesture,
+    doubleTapGesture,
+  );
   const drawGestures = Gesture.Race(drawPanGesture, tapGesture);
   const gesture = isZoomMode ? zoomGestures : drawGestures;
-  
+
   const handleResetZoom = useCallback(() => {
-    scale.value = withSpring(1);
-    translateX.value = withSpring(0);
-    translateY.value = withSpring(0);
+    scale.set(withSpring(1));
+    translateX.set(withSpring(0));
+    translateY.set(withSpring(0));
   }, [scale, translateX, translateY]);
 
   const handleAddText = () => {
@@ -332,7 +400,7 @@ export default function AnnotationScreen() {
       [
         { text: "Cancel", style: "cancel" },
         { text: "Clear", style: "destructive", onPress: () => setElements([]) },
-      ]
+      ],
     );
   };
 
@@ -345,17 +413,26 @@ export default function AnnotationScreen() {
 
   const handleSave = async () => {
     if (elements.length === 0) {
-      Alert.alert("No Annotations", "Please add some annotations before saving.");
+      Alert.alert(
+        "No Annotations",
+        "Please add some annotations before saving.",
+      );
       return;
     }
 
     if (canvasWidth <= 0 || canvasHeight <= 0) {
-      Alert.alert("Error", "Canvas not ready. Please wait a moment and try again.");
+      Alert.alert(
+        "Error",
+        "Canvas not ready. Please wait a moment and try again.",
+      );
       return;
     }
 
     if (!imageReady) {
-      Alert.alert("Please wait", "The image is still loading. Try again in a moment.");
+      Alert.alert(
+        "Please wait",
+        "The image is still loading. Try again in a moment.",
+      );
       return;
     }
 
@@ -365,12 +442,13 @@ export default function AnnotationScreen() {
     try {
       setIsSaving(true);
 
-      const wasZoomed = scale.value !== 1 || translateX.value !== 0 || translateY.value !== 0;
+      const wasZoomed =
+        scale.value !== 1 || translateX.value !== 0 || translateY.value !== 0;
       if (wasZoomed) {
-        scale.value = 1;
-        translateX.value = 0;
-        translateY.value = 0;
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        scale.set(1);
+        translateX.set(0);
+        translateY.set(0);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
       }
 
       if (isCancelled()) return;
@@ -385,7 +463,11 @@ export default function AnnotationScreen() {
         });
 
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Image capture timed out. Please try again.")), 15000)
+          setTimeout(
+            () =>
+              reject(new Error("Image capture timed out. Please try again.")),
+            15000,
+          ),
         );
 
         const uri = await Promise.race([capturePromise, timeoutPromise]);
@@ -393,7 +475,10 @@ export default function AnnotationScreen() {
         if (isCancelled()) return;
 
         const returnAction = annotationReturnAction(
-          navigation.getState(), route.key, route.params, uri,
+          navigation.getState(),
+          route.key,
+          route.params,
+          uri,
         );
         if (returnAction) {
           navigation.dispatch(returnAction);
@@ -410,13 +495,14 @@ export default function AnnotationScreen() {
         Alert.alert(
           "Saved",
           "Annotation saved. It will upload automatically when connected.",
-          [{ text: "OK", onPress: () => navigation.goBack() }]
+          [{ text: "OK", onPress: () => navigation.goBack() }],
         );
       }
     } catch (error) {
       if (isCancelled()) return;
       console.error("Save error:", error);
-      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error";
       Alert.alert("Save Failed", errorMessage);
     } finally {
       if (!isCancelled()) {
@@ -455,9 +541,30 @@ export default function AnnotationScreen() {
 
       return (
         <G key={id}>
-          <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={sw} />
-          <Line x1={x2} y1={y2} x2={ax1} y2={ay1} stroke={color} strokeWidth={sw} />
-          <Line x1={x2} y1={y2} x2={ax2} y2={ay2} stroke={color} strokeWidth={sw} />
+          <Line
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={color}
+            strokeWidth={sw}
+          />
+          <Line
+            x1={x2}
+            y1={y2}
+            x2={ax1}
+            y2={ay1}
+            stroke={color}
+            strokeWidth={sw}
+          />
+          <Line
+            x1={x2}
+            y1={y2}
+            x2={ax2}
+            y2={ay2}
+            stroke={color}
+            strokeWidth={sw}
+          />
         </G>
       );
     }
@@ -525,26 +632,48 @@ export default function AnnotationScreen() {
       const tickLength = 8;
       const angle = Math.atan2(y2 - y1, x2 - x1);
       const perpAngle = angle + Math.PI / 2;
-      
+
       const tick1x1 = x1 + tickLength * Math.cos(perpAngle);
       const tick1y1 = y1 + tickLength * Math.sin(perpAngle);
       const tick1x2 = x1 - tickLength * Math.cos(perpAngle);
       const tick1y2 = y1 - tickLength * Math.sin(perpAngle);
-      
+
       const tick2x1 = x2 + tickLength * Math.cos(perpAngle);
       const tick2y1 = y2 + tickLength * Math.sin(perpAngle);
       const tick2x2 = x2 - tickLength * Math.cos(perpAngle);
       const tick2y2 = y2 - tickLength * Math.sin(perpAngle);
-      
-      const distanceText = distance < 100 
-        ? `${distance.toFixed(0)} px` 
-        : `${(distance / 100).toFixed(2)} m`;
+
+      const distanceText =
+        distance < 100
+          ? `${distance.toFixed(0)} px`
+          : `${(distance / 100).toFixed(2)} m`;
 
       return (
         <G key={id}>
-          <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={sw} />
-          <Line x1={tick1x1} y1={tick1y1} x2={tick1x2} y2={tick1y2} stroke={color} strokeWidth={sw} />
-          <Line x1={tick2x1} y1={tick2y1} x2={tick2x2} y2={tick2y2} stroke={color} strokeWidth={sw} />
+          <Line
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={color}
+            strokeWidth={sw}
+          />
+          <Line
+            x1={tick1x1}
+            y1={tick1y1}
+            x2={tick1x2}
+            y2={tick1y2}
+            stroke={color}
+            strokeWidth={sw}
+          />
+          <Line
+            x1={tick2x1}
+            y1={tick2y1}
+            x2={tick2x2}
+            y2={tick2y2}
+            stroke={color}
+            strokeWidth={sw}
+          />
           <Rect
             x={midX - 35}
             y={midY - 12}
@@ -574,7 +703,10 @@ export default function AnnotationScreen() {
     <BackgroundView style={[styles.container, { backgroundColor: "#1a1a1a" }]}>
       <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]}>
         <Pressable
-          style={[styles.headerButton, { backgroundColor: "rgba(255,255,255,0.1)" }]}
+          style={[
+            styles.headerButton,
+            { backgroundColor: "rgba(255,255,255,0.1)" },
+          ]}
           onPress={() => navigation.goBack()}
         >
           <Feather name="x" size={24} color="#FFFFFF" />
@@ -584,15 +716,25 @@ export default function AnnotationScreen() {
         </ThemedText>
         <View style={styles.headerActions}>
           <Pressable
-            style={[styles.headerButton, { backgroundColor: "rgba(255,255,255,0.1)" }]}
+            style={[
+              styles.headerButton,
+              { backgroundColor: "rgba(255,255,255,0.1)" },
+            ]}
             onPress={handleUndo}
             disabled={elements.length === 0}
           >
-            <Feather name="rotate-ccw" size={20} color={elements.length ? "#FFFFFF" : "#666"} />
+            <Feather
+              name="rotate-ccw"
+              size={20}
+              color={elements.length ? "#FFFFFF" : "#666"}
+            />
           </Pressable>
           {isSaving ? (
             <Pressable
-              style={[styles.saveButton, { backgroundColor: BrandColors.error }]}
+              style={[
+                styles.saveButton,
+                { backgroundColor: BrandColors.error },
+              ]}
               onPress={handleCancelSave}
             >
               <Feather name="x" size={18} color="#FFFFFF" />
@@ -600,7 +742,10 @@ export default function AnnotationScreen() {
             </Pressable>
           ) : (
             <Pressable
-              style={[styles.saveButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.saveButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={handleSave}
             >
               <Feather name="save" size={18} color="#FFFFFF" />
@@ -615,10 +760,13 @@ export default function AnnotationScreen() {
           <Animated.View style={animatedCanvasStyle}>
             <ViewShot
               ref={viewShotRef}
-              style={[styles.viewShot, { width: canvasWidth, height: canvasHeight }]}
-              options={{ 
-                format: "png", 
-                quality: 1, 
+              style={[
+                styles.viewShot,
+                { width: canvasWidth, height: canvasHeight },
+              ]}
+              options={{
+                format: "png",
+                quality: 1,
                 result: "tmpfile",
                 width: canvasWidth > 0 ? canvasWidth : undefined,
                 height: canvasHeight > 0 ? canvasHeight : undefined,
@@ -627,13 +775,20 @@ export default function AnnotationScreen() {
               <View style={{ width: canvasWidth, height: canvasHeight }}>
                 <Image
                   source={{ uri: signedUrl }}
-                  style={[styles.backgroundImage, { width: canvasWidth, height: canvasHeight }]}
+                  style={[
+                    styles.backgroundImage,
+                    { width: canvasWidth, height: canvasHeight },
+                  ]}
                   resizeMode="contain"
                   fadeDuration={0}
                   onLoad={() => setImageReady(true)}
                   onError={handleImageError}
                 />
-                <Svg style={StyleSheet.absoluteFill} width={canvasWidth} height={canvasHeight}>
+                <Svg
+                  style={StyleSheet.absoluteFill}
+                  width={canvasWidth}
+                  height={canvasHeight}
+                >
                   {elements.map(renderElement)}
                   {currentElement ? renderElement(currentElement) : null}
                 </Svg>
@@ -651,7 +806,12 @@ export default function AnnotationScreen() {
       </GestureDetector>
 
       {showToolbar ? (
-        <View style={[styles.toolbar, { paddingBottom: insets.bottom + Spacing.md }]}>
+        <View
+          style={[
+            styles.toolbar,
+            { paddingBottom: insets.bottom + Spacing.md },
+          ]}
+        >
           <View style={styles.toolRow}>
             <Pressable
               style={[
@@ -672,7 +832,8 @@ export default function AnnotationScreen() {
                 key={tool.type}
                 style={[
                   styles.toolButton,
-                  selectedTool === tool.type && !isZoomMode && { backgroundColor: selectedColor },
+                  selectedTool === tool.type &&
+                    !isZoomMode && { backgroundColor: selectedColor },
                   isZoomMode && { opacity: 0.5 },
                 ]}
                 onPress={() => {
@@ -684,13 +845,20 @@ export default function AnnotationScreen() {
                 <Feather
                   name={tool.icon}
                   size={20}
-                  color={selectedTool === tool.type && !isZoomMode ? "#FFFFFF" : "#AAAAAA"}
+                  color={
+                    selectedTool === tool.type && !isZoomMode
+                      ? "#FFFFFF"
+                      : "#AAAAAA"
+                  }
                 />
               </Pressable>
             ))}
             <View style={styles.toolDivider} />
             <Pressable
-              style={[styles.toolButton, { backgroundColor: "rgba(255,0,0,0.2)" }]}
+              style={[
+                styles.toolButton,
+                { backgroundColor: "rgba(255,0,0,0.2)" },
+              ]}
               onPress={handleClear}
             >
               <Feather name="trash-2" size={20} color="#FF6B6B" />
@@ -715,7 +883,9 @@ export default function AnnotationScreen() {
                 key={sw}
                 style={[
                   styles.strokeButton,
-                  strokeWidth === sw && { backgroundColor: "rgba(255,255,255,0.2)" },
+                  strokeWidth === sw && {
+                    backgroundColor: "rgba(255,255,255,0.2)",
+                  },
                 ]}
                 onPress={() => setStrokeWidth(sw)}
               >
@@ -735,7 +905,11 @@ export default function AnnotationScreen() {
         style={[styles.toggleToolbar, { bottom: insets.bottom + 20 }]}
         onPress={() => setShowToolbar(!showToolbar)}
       >
-        <Feather name={showToolbar ? "chevron-down" : "chevron-up"} size={20} color="#FFFFFF" />
+        <Feather
+          name={showToolbar ? "chevron-down" : "chevron-up"}
+          size={20}
+          color="#FFFFFF"
+        />
       </Pressable>
 
       <Modal
@@ -748,12 +922,20 @@ export default function AnnotationScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.modalOverlay}
         >
-          <View style={[styles.modalContent, { backgroundColor: theme.backgroundDefault }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: theme.backgroundDefault },
+            ]}
+          >
             <ThemedText style={[styles.modalTitle, { color: theme.text }]}>
               Add Text Annotation
             </ThemedText>
             <TextInput
-              style={[styles.modalInput, { color: theme.text, borderColor: theme.border }]}
+              style={[
+                styles.modalInput,
+                { color: theme.text, borderColor: theme.border },
+              ]}
               value={textInput}
               onChangeText={setTextInput}
               placeholder="Enter annotation text..."
@@ -764,13 +946,19 @@ export default function AnnotationScreen() {
             />
             <View style={styles.modalButtons}>
               <Pressable
-                style={[styles.modalButton, { backgroundColor: theme.backgroundSecondary }]}
+                style={[
+                  styles.modalButton,
+                  { backgroundColor: theme.backgroundSecondary },
+                ]}
                 onPress={() => setShowTextModal(false)}
               >
                 <ThemedText style={{ color: theme.text }}>Cancel</ThemedText>
               </Pressable>
               <Pressable
-                style={[styles.modalButton, { backgroundColor: BrandColors.primary }]}
+                style={[
+                  styles.modalButton,
+                  { backgroundColor: BrandColors.primary },
+                ]}
                 onPress={handleAddText}
               >
                 <ThemedText style={{ color: "#FFFFFF" }}>Add</ThemedText>

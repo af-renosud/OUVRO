@@ -1,12 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CommonActions, StackActions, StackRouter } from "@react-navigation/routers";
-import { annotationReturnAction, type AnnotationReturnContext } from "../annotation-return";
+import {
+  CommonActions,
+  StackActions,
+  StackRouter,
+} from "@react-navigation/routers";
+import {
+  annotationReturnAction,
+  type AnnotationReturnContext,
+} from "../annotation-return";
 
 const router = StackRouter({});
 const options = {
-  routeNames: ["Main", "PhotoCapture", "ObservationDetails", "SnagDetails", "Annotation"],
+  routeNames: [
+    "Main",
+    "PhotoCapture",
+    "ObservationDetails",
+    "SnagDetails",
+    "Annotation",
+  ],
   routeParamList: {},
   routeGetIdList: {},
 };
@@ -17,23 +30,44 @@ const mediaItems = [
 ];
 function setup(name: NonNullable<AnnotationReturnContext["returnScreen"]>) {
   let state = router.getInitialState(options);
-  state = router.getStateForAction(state, StackActions.push(name, {
-    projectId: "original-project", projectName: "Original", mediaItems,
-  }), options)!;
+  state = router.getStateForAction(
+    state,
+    StackActions.push(name, {
+      projectId: "original-project",
+      projectName: "Original",
+      mediaItems,
+    }),
+    options,
+  )!;
   const caller = state.routes[state.index];
-  state = router.getStateForAction(state, StackActions.push("Annotation"), options)!;
+  state = router.getStateForAction(
+    state,
+    StackActions.push("Annotation"),
+    options,
+  )!;
   const context: AnnotationReturnContext = {
-    returnScreen: name, returnRouteKey: caller.key,
-    projectId: "original-project", ...(name === "PhotoCapture" ? {} : { mediaIndex: 1 }),
+    returnScreen: name,
+    returnRouteKey: caller.key,
+    projectId: "original-project",
+    ...(name === "PhotoCapture" ? {} : { mediaIndex: 1 }),
   };
   return { state, caller, context };
 }
 
-for (const name of ["PhotoCapture", "ObservationDetails", "SnagDetails"] as const) {
+for (const name of [
+  "PhotoCapture",
+  "ObservationDetails",
+  "SnagDetails",
+] as const) {
   test(`${name}: preserves original instance and params through repeated edits`, () => {
     let { state, caller, context } = setup(name);
     for (let edit = 0; edit < 3; edit++) {
-      const action = annotationReturnAction(state, state.routes[state.index].key, context, `file:edit${edit}.jpg`)!;
+      const action = annotationReturnAction(
+        state,
+        state.routes[state.index].key,
+        context,
+        `file:edit${edit}.jpg`,
+      )!;
       assert.equal(action.target, state.key);
       state = router.getStateForAction(state, action, options)!;
       assert.equal(state.routes.length, 2);
@@ -42,18 +76,33 @@ for (const name of ["PhotoCapture", "ObservationDetails", "SnagDetails"] as cons
       assert.equal(params.projectId, "original-project");
       assert.equal(params.projectName, "Original");
       assert.equal(params.mediaItems, mediaItems);
-      if (name === "PhotoCapture") assert.equal(params.annotatedPhoto, `file:edit${edit}.jpg`);
-      else assert.deepEqual(params.annotatedMedia, { index: 1, uri: `file:edit${edit}.jpg` });
-      state = router.getStateForAction(state, StackActions.push("Annotation"), options)!;
+      if (name === "PhotoCapture")
+        assert.equal(params.annotatedPhoto, `file:edit${edit}.jpg`);
+      else
+        assert.deepEqual(params.annotatedMedia, {
+          index: 1,
+          uri: `file:edit${edit}.jpg`,
+        });
+      state = router.getStateForAction(
+        state,
+        StackActions.push("Annotation"),
+        options,
+      )!;
     }
   });
 }
 
 test("demonstrates the previous merge-only action creates a new empty form", () => {
   const { state, caller } = setup("ObservationDetails");
-  const broken = router.getStateForAction(state, CommonActions.navigate({
-    name: "ObservationDetails", params: { annotatedMedia: { index: 1, uri: "file:new.jpg" } }, merge: true,
-  }), options)!;
+  const broken = router.getStateForAction(
+    state,
+    CommonActions.navigate({
+      name: "ObservationDetails",
+      params: { annotatedMedia: { index: 1, uri: "file:new.jpg" } },
+      merge: true,
+    }),
+    options,
+  )!;
   assert.equal(broken.routes.length, 4);
   assert.notEqual(broken.routes[3].key, caller.key);
   assert.equal((broken.routes[3].params as any).projectId, undefined);
@@ -73,26 +122,62 @@ for (const patch of [
 ] as Partial<AnnotationReturnContext>[]) {
   test(`rejects stale context ${JSON.stringify(patch)} without queue fallback`, () => {
     const { state, context } = setup("SnagDetails");
-    assert.throws(() => annotationReturnAction(state, state.routes[state.index].key, { ...context, ...patch }, "file:new.jpg"), /Go back/);
+    assert.throws(
+      () =>
+        annotationReturnAction(
+          state,
+          state.routes[state.index].key,
+          { ...context, ...patch },
+          "file:new.jpg",
+        ),
+      /Go back/,
+    );
     assert.equal(state.routes.length, 3);
   });
 }
 
 test("rejects a different same-name caller and a stale annotation operation", () => {
   const { state, context } = setup("ObservationDetails");
-  const duplicate = router.getStateForAction(state, StackActions.push("ObservationDetails", {
-    projectId: context.projectId, mediaItems,
-  }), options)!;
-  const next = router.getStateForAction(duplicate, StackActions.push("Annotation"), options)!;
-  assert.throws(() => annotationReturnAction(next, next.routes[next.index].key, context, "new"), /Go back/);
-  assert.throws(() => annotationReturnAction(state, "old-annotation", context, "new"), /Go back/);
+  const duplicate = router.getStateForAction(
+    state,
+    StackActions.push("ObservationDetails", {
+      projectId: context.projectId,
+      mediaItems,
+    }),
+    options,
+  )!;
+  const next = router.getStateForAction(
+    duplicate,
+    StackActions.push("Annotation"),
+    options,
+  )!;
+  assert.throws(
+    () =>
+      annotationReturnAction(next, next.routes[next.index].key, context, "new"),
+    /Go back/,
+  );
+  assert.throws(
+    () => annotationReturnAction(state, "old-annotation", context, "new"),
+    /Go back/,
+  );
 });
 
 test("standalone annotations alone take the existing offline queue path", () => {
   const { state } = setup("PhotoCapture");
-  assert.equal(annotationReturnAction(state, state.routes[state.index].key, { projectId: "original-project" }, "file:new.jpg"), null);
+  assert.equal(
+    annotationReturnAction(
+      state,
+      state.routes[state.index].key,
+      { projectId: "original-project" },
+      "file:new.jpg",
+    ),
+    null,
+  );
   const source = readFileSync("client/screens/AnnotationScreen.tsx", "utf8");
-  assert.match(source, /if \(returnAction\) \{\s*navigation.dispatch\(returnAction\);\s*return;\s*\}\s*await addAnnotation\(/);
+  assert.match(
+    source,
+    /if \(returnAction\) \{\s*navigation.dispatch\(returnAction\);\s*return;\s*\}\s*await addAnnotation\(/,
+  );
 });
 
 test("all callers supply route identity and observation never consults locked project", () => {
@@ -100,5 +185,8 @@ test("all callers supply route identity and observation never consults locked pr
     const source = readFileSync(`client/screens/${screen}Screen.tsx`, "utf8");
     assert.match(source, /returnRouteKey: route.key/);
   }
-  assert.doesNotMatch(readFileSync("client/screens/ObservationDetailsScreen.tsx", "utf8"), /useProjectLock|lockedProject/);
+  assert.doesNotMatch(
+    readFileSync("client/screens/ObservationDetailsScreen.tsx", "utf8"),
+    /useProjectLock|lockedProject/,
+  );
 });

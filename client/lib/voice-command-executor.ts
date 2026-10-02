@@ -38,10 +38,17 @@ export interface ExecuteVoiceIntentResult {
  * manual confirmation path and the background processor.
  */
 export async function executeVoiceIntent(
-  params: ExecuteVoiceIntentParams
+  params: ExecuteVoiceIntentParams,
 ): Promise<ExecuteVoiceIntentResult> {
-  const { intent, transcript, projectId, projectName, audio, markVoiceOrigin, sourceVoiceCommandId } =
-    params;
+  const {
+    intent,
+    transcript,
+    projectId,
+    projectName,
+    audio,
+    markVoiceOrigin,
+    sourceVoiceCommandId,
+  } = params;
   const title = params.title.trim();
   const description = (params.description || "").trim();
   if (!title) throw new Error("Le titre est requis.");
@@ -52,10 +59,13 @@ export async function executeVoiceIntent(
   let createdTaskLocalId: string | null = null;
 
   if (intent.action === "task") {
-    if (!audio) throw new Error("Audio de la commande introuvable — réessayez.");
+    if (!audio)
+      throw new Error("Audio de la commande introuvable — réessayez.");
     // Background execution may run before any screen mounted the service.
     await offlineTaskService.initialize();
-    const fullText = withMarker(description ? `${title}\n${description}` : title);
+    const fullText = withMarker(
+      description ? `${title}\n${description}` : title,
+    );
     // Single atomic, strict creation: transcription + accepted state are
     // persisted in one durable write, so a crash or storage failure can
     // never leave a half-finalized task after the source command is gone.
@@ -72,7 +82,11 @@ export async function executeVoiceIntent(
     createdTaskLocalId = localId;
     offlineTaskService.syncAllPending().catch(() => {});
   } else if (intent.action === "fault" || intent.action === "reserve") {
-    const desc = description ? withMarker(description) : markVoiceOrigin ? VOICE_ORIGIN_MARKER : undefined;
+    const desc = description
+      ? withMarker(description)
+      : markVoiceOrigin
+        ? VOICE_ORIGIN_MARKER
+        : undefined;
     await offlineSnagService.initialize();
     await offlineSnagService.addCapture({
       projectId,

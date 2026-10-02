@@ -26,7 +26,11 @@ import { offlineVoiceCommandService } from "@/lib/offline-voice-commands";
 
 const defaultHandler = (ErrorUtils as any).getGlobalHandler?.();
 (ErrorUtils as any).setGlobalHandler?.((error: Error, isFatal?: boolean) => {
-  console.error(`[OUVRO] ${isFatal ? "FATAL" : "Unhandled"} error:`, error?.message, error?.stack);
+  console.error(
+    `[OUVRO] ${isFatal ? "FATAL" : "Unhandled"} error:`,
+    error?.message,
+    error?.stack,
+  );
   if (defaultHandler) {
     defaultHandler(error, isFatal);
   }
@@ -50,32 +54,34 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ProjectLockProvider>
-        <CaptureModeLockProvider>
-        <OfflineSyncProvider>
-          <OfflineTasksProvider>
-          <OfflineAnnotationsProvider>
-          <DQESyncProvider>
-          <SnagSyncProvider>
-          <SiteRemindersProvider>
-          <SafeAreaProvider>
-            <GestureHandlerRootView style={styles.root}>
-              <KeyboardProvider>
-                <NavigationContainer onReady={() => setNavReady(true)}>
-                  <RootStackNavigator />
-                </NavigationContainer>
-                <StatusBar style="auto" />
-                <ColdStartOverlay ready={navReady} />
-                <ArchidocAuthOutcome />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </SafeAreaProvider>
-          </SiteRemindersProvider>
-          </SnagSyncProvider>
-          </DQESyncProvider>
-          </OfflineAnnotationsProvider>
-          </OfflineTasksProvider>
-        </OfflineSyncProvider>
-        </CaptureModeLockProvider>
+          <CaptureModeLockProvider>
+            <OfflineSyncProvider>
+              <OfflineTasksProvider>
+                <OfflineAnnotationsProvider>
+                  <DQESyncProvider>
+                    <SnagSyncProvider>
+                      <SiteRemindersProvider>
+                        <SafeAreaProvider>
+                          <GestureHandlerRootView style={styles.root}>
+                            <KeyboardProvider>
+                              <NavigationContainer
+                                onReady={() => setNavReady(true)}
+                              >
+                                <RootStackNavigator />
+                              </NavigationContainer>
+                              <StatusBar style="auto" />
+                              <ColdStartOverlay ready={navReady} />
+                              <ArchidocAuthOutcome />
+                            </KeyboardProvider>
+                          </GestureHandlerRootView>
+                        </SafeAreaProvider>
+                      </SiteRemindersProvider>
+                    </SnagSyncProvider>
+                  </DQESyncProvider>
+                </OfflineAnnotationsProvider>
+              </OfflineTasksProvider>
+            </OfflineSyncProvider>
+          </CaptureModeLockProvider>
         </ProjectLockProvider>
       </QueryClientProvider>
     </ErrorBoundary>

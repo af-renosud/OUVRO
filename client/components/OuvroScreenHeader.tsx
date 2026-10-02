@@ -12,11 +12,17 @@ interface OuvroScreenHeaderProps {
   projectName?: string;
 }
 
-export function OuvroScreenHeader({ onBack, projectId, projectName }: OuvroScreenHeaderProps) {
+export function OuvroScreenHeader({
+  onBack,
+  projectId,
+  projectName,
+}: OuvroScreenHeaderProps) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.headerBackground, { paddingTop: insets.top + Spacing.lg }]}>
+    <View
+      style={[styles.headerBackground, { paddingTop: insets.top + Spacing.lg }]}
+    >
       <View style={styles.headerBar}>
         <Pressable style={styles.backButton} onPress={onBack}>
           <CrossPlatformImage

@@ -14,7 +14,11 @@ type ZoomableImageProps = {
   maxScale?: number;
 };
 
-export function ZoomableImage({ uri, style, maxScale = 5 }: ZoomableImageProps) {
+export function ZoomableImage({
+  uri,
+  style,
+  maxScale = 5,
+}: ZoomableImageProps) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);

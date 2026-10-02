@@ -214,7 +214,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
       assert.equal(data.success, true);
-      assert.equal(fetchUrlCallCount, 0, "fetchVideoDownloadUrl must not be called when videoUrl is provided");
+      assert.equal(
+        fetchUrlCallCount,
+        0,
+        "fetchVideoDownloadUrl must not be called when videoUrl is provided",
+      );
     });
   });
 
@@ -226,7 +230,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "https://169.254.169.254/latest/meta-data",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback after SSRF rejection");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback after SSRF rejection",
+      );
     });
   });
 
@@ -238,7 +246,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "http://storage.googleapis.com/bucket/dqe/video.mp4",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback when videoUrl is not HTTPS");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback when videoUrl is not HTTPS",
+      );
     });
   });
 
@@ -250,7 +262,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "https://[::1]/video.mp4",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback for IPv6 loopback");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback for IPv6 loopback",
+      );
     });
   });
 
@@ -262,7 +278,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "https://[fe80::1]/video.mp4",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback for IPv6 link-local");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback for IPv6 link-local",
+      );
     });
   });
 
@@ -274,7 +294,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "https://[::ffff:10.0.0.1]/video.mp4",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback for IPv4-mapped IPv6");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback for IPv4-mapped IPv6",
+      );
     });
   });
 
@@ -286,7 +310,11 @@ describe("POST /api/dqe/submit — videoUrl fast path", () => {
         videoUrl: "https://[fd00::1]/video.mp4",
       });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
-      assert.equal(fetchUrlCallCount, 1, "fetchVideoDownloadUrl must be called as fallback for IPv6 unique-local");
+      assert.equal(
+        fetchUrlCallCount,
+        1,
+        "fetchVideoDownloadUrl must be called as fallback for IPv6 unique-local",
+      );
     });
   });
 });

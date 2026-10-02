@@ -30,21 +30,26 @@ export function useCameraZoom() {
   const zoomRef = useRef(0);
   const baseZoomRef = useRef(0);
 
+  const beginPinch = useCallback(() => {
+    baseZoomRef.current = zoomRef.current;
+  }, []);
+  const updatePinch = useCallback((event: { scale: number }) => {
+    const next = clamp01(
+      baseZoomRef.current + (event.scale - 1) * PINCH_SENSITIVITY,
+    );
+    zoomRef.current = next;
+    setZoom(next);
+  }, []);
   const pinchGesture = useMemo(
     () =>
       Gesture.Pinch()
         .runOnJS(true)
-        .onBegin(() => {
-          baseZoomRef.current = zoomRef.current;
-        })
-        .onUpdate((event) => {
-          const next = clamp01(
-            baseZoomRef.current + (event.scale - 1) * PINCH_SENSITIVITY,
-          );
-          zoomRef.current = next;
-          setZoom(next);
-        }),
-    [],
+        // RNGH registers these handlers; it does not call them during render.
+        // eslint-disable-next-line react-hooks/refs
+        .onBegin(beginPinch)
+        // eslint-disable-next-line react-hooks/refs -- deferred native gesture callback
+        .onUpdate(updatePinch),
+    [beginPinch, updatePinch],
   );
 
   const resetZoom = useCallback(() => {

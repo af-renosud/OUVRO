@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  ReactNode,
+} from "react";
 import NetInfo from "@react-native-community/netinfo";
 import { offlineDQEService } from "@/lib/offline-dqe";
 import type { PendingDQECapture, DQEQualityTier } from "@/lib/archidoc-types";
@@ -50,25 +57,28 @@ export function DQESyncProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const addCapture = useCallback(async (params: {
-    projectId: string;
-    projectName: string;
-    videoUri: string;
-    videoDuration: number;
-    qualityTier: DQEQualityTier;
-    architectNotes?: string;
-    capturedBy?: string;
-  }) => {
-    const localId = await offlineDQEService.addCapture(params);
-    // Trigger immediate sync when online so the user sees progress quickly
-    const netState = await NetInfo.fetch();
-    if (netState.isConnected) {
-      offlineDQEService.syncAllPending().catch(() => {
-        // Background sync — ignore errors (queue will retry automatically)
-      });
-    }
-    return localId;
-  }, []);
+  const addCapture = useCallback(
+    async (params: {
+      projectId: string;
+      projectName: string;
+      videoUri: string;
+      videoDuration: number;
+      qualityTier: DQEQualityTier;
+      architectNotes?: string;
+      capturedBy?: string;
+    }) => {
+      const localId = await offlineDQEService.addCapture(params);
+      // Trigger immediate sync when online so the user sees progress quickly
+      const netState = await NetInfo.fetch();
+      if (netState.isConnected) {
+        offlineDQEService.syncAllPending().catch(() => {
+          // Background sync — ignore errors (queue will retry automatically)
+        });
+      }
+      return localId;
+    },
+    [],
+  );
 
   const removeCapture = useCallback(async (localId: string) => {
     return offlineDQEService.removeCapture(localId);
@@ -95,9 +105,13 @@ export function DQESyncProvider({ children }: { children: ReactNode }) {
     setIsSyncing(offlineDQEService.getIsSyncing());
   }, []);
 
-  const pendingCount = captures.filter((c) => c.syncState !== "complete").length;
+  const pendingCount = captures.filter(
+    (c) => c.syncState !== "complete",
+  ).length;
   const failedCount = captures.filter(
-    (c) => c.syncState !== "complete" && (c.syncState === "failed" || c.retryCount > 0)
+    (c) =>
+      c.syncState !== "complete" &&
+      (c.syncState === "failed" || c.retryCount > 0),
   ).length;
 
   return (

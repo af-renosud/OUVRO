@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { View, StyleSheet, Pressable, ActivityIndicator, Platform, useWindowDimensions, Alert } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  ActivityIndicator,
+  Platform,
+  useWindowDimensions,
+  Alert,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -12,11 +20,21 @@ import * as ScreenCapture from "expo-screen-capture";
 import * as MediaLibrary from "expo-media-library/legacy";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from "react-native-reanimated";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  runOnJS,
+} from "react-native-reanimated";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import { formatFileSize, type ProjectFile } from "@/lib/archidoc-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
@@ -24,7 +42,8 @@ export default function FileViewerScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "FileViewer">>();
   const { file, signedUrl } = route.params;
 
@@ -33,7 +52,8 @@ export default function FileViewerScreen() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [hideChrome, setHideChrome] = useState(false);
   const [isProcessingScreenshot, setIsProcessingScreenshot] = useState(false);
-  const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
+  const [mediaPermission, requestMediaPermission] =
+    MediaLibrary.usePermissions();
   const hasNavigatedRef = useRef(false);
 
   const isImage = file.contentType.startsWith("image/");
@@ -51,12 +71,12 @@ export default function FileViewerScreen() {
   const MAX_SCALE = 10;
 
   const resetZoom = useCallback(() => {
-    scale.value = withSpring(1);
-    savedScale.value = 1;
-    translateX.value = withSpring(0);
-    translateY.value = withSpring(0);
-    savedTranslateX.value = 0;
-    savedTranslateY.value = 0;
+    scale.set(withSpring(1));
+    savedScale.set(1);
+    translateX.set(withSpring(0));
+    translateY.set(withSpring(0));
+    savedTranslateX.set(0);
+    savedTranslateY.set(0);
   }, []);
 
   // Unlock orientation when viewing images, lock back on unmount
@@ -64,7 +84,9 @@ export default function FileViewerScreen() {
     if (isImage && Platform.OS !== "web") {
       ScreenOrientation.unlockAsync();
       return () => {
-        ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+        ScreenOrientation.lockAsync(
+          ScreenOrientation.OrientationLock.PORTRAIT_UP,
+        );
       };
     }
   }, [isImage]);
@@ -76,22 +98,29 @@ export default function FileViewerScreen() {
 
   const pinchGesture = Gesture.Pinch()
     .onUpdate((e) => {
-      const newScale = Math.min(Math.max(savedScale.value * e.scale, MIN_SCALE), MAX_SCALE);
-      scale.value = newScale;
-      
+      const newScale = Math.min(
+        Math.max(savedScale.value * e.scale, MIN_SCALE),
+        MAX_SCALE,
+      );
+      scale.set(newScale);
+
       // Re-clamp translation when scale changes
       const scaledWidth = width * newScale;
       const scaledHeight = height * newScale;
       const overflowX = Math.max(0, (scaledWidth - width) / 2);
       const overflowY = Math.max(0, (scaledHeight - height) / 2);
-      
-      translateX.value = Math.max(-overflowX, Math.min(overflowX, translateX.value));
-      translateY.value = Math.max(-overflowY, Math.min(overflowY, translateY.value));
+
+      translateX.set(
+        Math.max(-overflowX, Math.min(overflowX, translateX.value)),
+      );
+      translateY.set(
+        Math.max(-overflowY, Math.min(overflowY, translateY.value)),
+      );
     })
     .onEnd(() => {
-      savedScale.value = scale.value;
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
+      savedScale.set(scale.value);
+      savedTranslateX.set(translateX.value);
+      savedTranslateY.set(translateY.value);
     });
 
   const panGesture = Gesture.Pan()
@@ -103,16 +132,16 @@ export default function FileViewerScreen() {
       const scaledHeight = height * currentScale;
       const overflowX = Math.max(0, (scaledWidth - width) / 2);
       const overflowY = Math.max(0, (scaledHeight - height) / 2);
-      
+
       const newTranslateX = savedTranslateX.value + e.translationX;
       const newTranslateY = savedTranslateY.value + e.translationY;
-      
-      translateX.value = Math.max(-overflowX, Math.min(overflowX, newTranslateX));
-      translateY.value = Math.max(-overflowY, Math.min(overflowY, newTranslateY));
+
+      translateX.set(Math.max(-overflowX, Math.min(overflowX, newTranslateX)));
+      translateY.set(Math.max(-overflowY, Math.min(overflowY, newTranslateY)));
     })
     .onEnd(() => {
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
+      savedTranslateX.set(translateX.value);
+      savedTranslateY.set(translateY.value);
     });
 
   const doubleTapGesture = Gesture.Tap()
@@ -123,7 +152,7 @@ export default function FileViewerScreen() {
 
   const composedGesture = Gesture.Simultaneous(
     doubleTapGesture,
-    Gesture.Simultaneous(pinchGesture, panGesture)
+    Gesture.Simultaneous(pinchGesture, panGesture),
   );
 
   const animatedImageStyle = useAnimatedStyle(() => ({
@@ -139,28 +168,30 @@ export default function FileViewerScreen() {
       if (__DEV__) console.log("[Screenshot] Already navigated, skipping");
       return;
     }
-    
+
     if (__DEV__) console.log("[Screenshot] Detected! Processing...");
     setIsProcessingScreenshot(true);
-    
+
     try {
       // Request permission if not granted
       const permissionResult = await MediaLibrary.requestPermissionsAsync();
-      if (__DEV__) console.log("[Screenshot] Permission status:", permissionResult.status);
-      
+      if (__DEV__)
+        console.log("[Screenshot] Permission status:", permissionResult.status);
+
       if (permissionResult.status !== "granted") {
         Alert.alert(
           "Photo Access Required",
           "To annotate your screenshot, please allow access to your photos in Settings.",
-          [{ text: "OK" }]
+          [{ text: "OK" }],
         );
         setIsProcessingScreenshot(false);
         return;
       }
 
       // Wait for screenshot to be saved to camera roll
-      if (__DEV__) console.log("[Screenshot] Waiting for screenshot to save...");
-      await new Promise(resolve => setTimeout(resolve, 800));
+      if (__DEV__)
+        console.log("[Screenshot] Waiting for screenshot to save...");
+      await new Promise((resolve) => setTimeout(resolve, 800));
 
       // Get the latest photo from camera roll
       const assets = await MediaLibrary.getAssetsAsync({
@@ -169,17 +200,22 @@ export default function FileViewerScreen() {
         sortBy: [[MediaLibrary.SortBy.creationTime, false]],
       });
 
-      if (__DEV__) console.log("[Screenshot] Found assets:", assets.assets.length);
+      if (__DEV__)
+        console.log("[Screenshot] Found assets:", assets.assets.length);
 
       if (assets.assets.length === 0) {
-        Alert.alert("Screenshot Not Found", "Unable to find the screenshot. Please try again.");
+        Alert.alert(
+          "Screenshot Not Found",
+          "Unable to find the screenshot. Please try again.",
+        );
         setIsProcessingScreenshot(false);
         return;
       }
 
       const screenshot = assets.assets[0];
-      if (__DEV__) console.log("[Screenshot] Latest asset:", screenshot.filename);
-      
+      if (__DEV__)
+        console.log("[Screenshot] Latest asset:", screenshot.filename);
+
       const assetInfo = await MediaLibrary.getAssetInfoAsync(screenshot);
       const screenshotUri = assetInfo.localUri || screenshot.uri;
       if (__DEV__) console.log("[Screenshot] URI:", screenshotUri);
@@ -217,11 +253,13 @@ export default function FileViewerScreen() {
 
   useEffect(() => {
     if (Platform.OS !== "ios" || !isPdf) {
-      if (__DEV__) console.log("[Screenshot] Not iOS or not PDF, skipping listener setup");
+      if (__DEV__)
+        console.log("[Screenshot] Not iOS or not PDF, skipping listener setup");
       return;
     }
 
-    if (__DEV__) console.log("[Screenshot] Setting up iOS screenshot listener for PDF");
+    if (__DEV__)
+      console.log("[Screenshot] Setting up iOS screenshot listener for PDF");
     hasNavigatedRef.current = false;
 
     const subscription = ScreenCapture.addScreenshotListener(() => {
@@ -247,20 +285,20 @@ export default function FileViewerScreen() {
     try {
       setIsCapturing(true);
       setHideChrome(true);
-      
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
       const capturedUri = await captureScreen({
         format: "png",
         quality: 1,
       });
-      
+
       setHideChrome(false);
-      
+
       const pdfName = file.originalName.replace(/\.pdf$/i, "");
       const timestamp = Date.now();
       const clipFileName = `clip-${pdfName}-${timestamp}.png`;
-      
+
       const clipFile: ProjectFile = {
         objectId: `clip-${timestamp}`,
         objectName: clipFileName,
@@ -280,7 +318,10 @@ export default function FileViewerScreen() {
     } catch (err) {
       console.error("PDF capture error:", err);
       setHideChrome(false);
-      Alert.alert("Capture Failed", "Unable to capture the current view. Please try again.");
+      Alert.alert(
+        "Capture Failed",
+        "Unable to capture the current view. Please try again.",
+      );
     } finally {
       setIsCapturing(false);
     }
@@ -291,11 +332,16 @@ export default function FileViewerScreen() {
       return (
         <View style={styles.errorContainer}>
           <Feather name="alert-circle" size={64} color={theme.textTertiary} />
-          <ThemedText style={[styles.errorText, { color: theme.textSecondary }]}>
+          <ThemedText
+            style={[styles.errorText, { color: theme.textSecondary }]}
+          >
             {error}
           </ThemedText>
           <Pressable
-            style={[styles.retryButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.retryButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={() => setError(null)}
           >
             <ThemedText style={styles.retryText}>Try Again</ThemedText>
@@ -357,16 +403,29 @@ export default function FileViewerScreen() {
           />
           {!hideChrome ? (
             Platform.OS === "ios" ? (
-              <View style={[styles.iosHintContainer, { bottom: insets.bottom + Spacing.xl }]}>
+              <View
+                style={[
+                  styles.iosHintContainer,
+                  { bottom: insets.bottom + Spacing.xl },
+                ]}
+              >
                 {isProcessingScreenshot ? (
                   <View style={styles.processingBanner}>
                     <ActivityIndicator size="small" color="#FFFFFF" />
-                    <ThemedText style={styles.processingText}>Opening annotation...</ThemedText>
+                    <ThemedText style={styles.processingText}>
+                      Opening annotation...
+                    </ThemedText>
                   </View>
                 ) : (
                   <View style={styles.iosHintBanner}>
-                    <Feather name="camera" size={18} color={BrandColors.primary} />
-                    <ThemedText style={[styles.iosHintText, { color: theme.text }]}>
+                    <Feather
+                      name="camera"
+                      size={18}
+                      color={BrandColors.primary}
+                    />
+                    <ThemedText
+                      style={[styles.iosHintText, { color: theme.text }]}
+                    >
                       Pinch to zoom, then take a screenshot to annotate
                     </ThemedText>
                   </View>
@@ -387,7 +446,9 @@ export default function FileViewerScreen() {
                 ) : (
                   <>
                     <Feather name="camera" size={20} color="#FFFFFF" />
-                    <ThemedText style={styles.captureButtonText}>Capture for Annotation</ThemedText>
+                    <ThemedText style={styles.captureButtonText}>
+                      Capture for Annotation
+                    </ThemedText>
                   </>
                 )}
               </Pressable>
@@ -400,10 +461,14 @@ export default function FileViewerScreen() {
     return (
       <View style={styles.unsupportedContainer}>
         <Feather name="file" size={64} color={theme.textTertiary} />
-        <ThemedText style={[styles.unsupportedText, { color: theme.textSecondary }]}>
+        <ThemedText
+          style={[styles.unsupportedText, { color: theme.textSecondary }]}
+        >
           This file type cannot be previewed
         </ThemedText>
-        <ThemedText style={[styles.fileTypeText, { color: theme.textTertiary }]}>
+        <ThemedText
+          style={[styles.fileTypeText, { color: theme.textTertiary }]}
+        >
           {file.contentType}
         </ThemedText>
       </View>
@@ -416,22 +481,33 @@ export default function FileViewerScreen() {
       {!hideChrome ? (
         <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]}>
           <Pressable
-            style={[styles.headerButton, { backgroundColor: theme.backgroundSecondary }]}
+            style={[
+              styles.headerButton,
+              { backgroundColor: theme.backgroundSecondary },
+            ]}
             onPress={() => navigation.goBack()}
           >
             <Feather name="x" size={24} color={theme.text} />
           </Pressable>
           <View style={styles.headerInfo}>
-            <ThemedText style={[styles.fileName, { color: theme.text }]} numberOfLines={1}>
+            <ThemedText
+              style={[styles.fileName, { color: theme.text }]}
+              numberOfLines={1}
+            >
               {file.originalName}
             </ThemedText>
-            <ThemedText style={[styles.fileSize, { color: theme.textSecondary }]}>
+            <ThemedText
+              style={[styles.fileSize, { color: theme.textSecondary }]}
+            >
               {formatFileSize(file.size)}
             </ThemedText>
           </View>
           {isImage ? (
             <Pressable
-              style={[styles.annotateButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.annotateButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={handleAnnotate}
             >
               <Feather name="edit-2" size={18} color="#FFFFFF" />

@@ -10,9 +10,17 @@ export function createPilotPageRouter() {
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy":
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     });
-    res.type("html").send(readFileSync(resolve(process.cwd(), "server/templates/archidoc-pilot.html"), "utf8"));
+    res
+      .type("html")
+      .send(
+        readFileSync(
+          resolve(process.cwd(), "server/templates/archidoc-pilot.html"),
+          "utf8",
+        ),
+      );
   });
   return router;
 }

@@ -17,9 +17,18 @@ import * as WebBrowser from "expo-web-browser";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import { useSiteReminders } from "@/hooks/useSiteReminders";
-import type { SiteReminder, SiteReminderAttachment } from "@/lib/archidoc-types";
+import { offlineRemindersService } from "@/lib/offline-reminders";
+import type {
+  SiteReminder,
+  SiteReminderAttachment,
+} from "@/lib/archidoc-types";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 function formatCachedAt(iso: string | null): string | null {
@@ -51,7 +60,6 @@ export default function SiteRemindersScreen() {
     refreshFromServer,
     toggleDone,
     retryToggle,
-    pendingCount,
   } = useSiteReminders();
 
   const [reminders, setReminders] = useState<SiteReminder[]>(() =>
@@ -90,19 +98,38 @@ export default function SiteRemindersScreen() {
   );
 
   useEffect(() => {
-    syncFromCache();
-    doRefresh(false);
+    let active = true;
+    void refreshFromServer(projectId)
+      .then(() => {
+        if (active) {
+          setLoadError(null);
+          syncFromCache();
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(
+            error instanceof Error ? error.message : "Chargement impossible",
+          );
+          syncFromCache();
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     const unsubscribe = NetInfo.addEventListener((state) => {
       setIsOffline(!state.isConnected);
     });
-    return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [projectId, refreshFromServer, syncFromCache]);
 
   // Keep the list in sync with optimistic toggles / background reconciliation.
   useEffect(() => {
-    syncFromCache();
-  }, [pendingCount, syncFromCache]);
+    return offlineRemindersService.subscribe(syncFromCache);
+  }, [syncFromCache]);
 
   const handleToggle = useCallback(
     async (reminder: SiteReminder) => {
@@ -116,14 +143,17 @@ export default function SiteRemindersScreen() {
     [projectId, toggleDone, syncFromCache],
   );
 
-  const openAttachment = useCallback(async (attachment: SiteReminderAttachment) => {
-    if (!attachment.url) return;
-    try {
-      await WebBrowser.openBrowserAsync(attachment.url);
-    } catch {
-      // best-effort; nothing to recover
-    }
-  }, []);
+  const openAttachment = useCallback(
+    async (attachment: SiteReminderAttachment) => {
+      if (!attachment.url) return;
+      try {
+        await WebBrowser.openBrowserAsync(attachment.url);
+      } catch {
+        // best-effort; nothing to recover
+      }
+    },
+    [],
+  );
 
   const cachedAtLabel = formatCachedAt(getCachedAt(projectId));
   const doneCount = reminders.filter((r) => r.isDone).length;
@@ -138,10 +168,7 @@ export default function SiteRemindersScreen() {
 
       return (
         <View
-          style={[
-            styles.card,
-            { backgroundColor: theme.backgroundSecondary },
-          ]}
+          style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}
         >
           <View style={styles.cardRow}>
             <Pressable
@@ -150,9 +177,7 @@ export default function SiteRemindersScreen() {
               style={[
                 styles.checkbox,
                 {
-                  borderColor: item.isDone
-                    ? BrandColors.success
-                    : theme.border,
+                  borderColor: item.isDone ? BrandColors.success : theme.border,
                   backgroundColor: item.isDone
                     ? BrandColors.success
                     : "transparent",
@@ -202,7 +227,11 @@ export default function SiteRemindersScreen() {
                 ) : null}
                 {pending ? (
                   <View style={styles.metaChip}>
-                    <Feather name="upload-cloud" size={12} color={BrandColors.warning} />
+                    <Feather
+                      name="upload-cloud"
+                      size={12}
+                      color={BrandColors.warning}
+                    />
                     <ThemedText
                       style={[styles.metaText, { color: BrandColors.warning }]}
                     >
@@ -218,7 +247,11 @@ export default function SiteRemindersScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Réessayer la synchronisation"
                   >
-                    <Feather name="refresh-cw" size={12} color={BrandColors.error} />
+                    <Feather
+                      name="refresh-cw"
+                      size={12}
+                      color={BrandColors.error}
+                    />
                     <ThemedText
                       style={[styles.metaText, { color: BrandColors.error }]}
                     >
@@ -272,14 +305,20 @@ export default function SiteRemindersScreen() {
                         </View>
                       )}
                       <ThemedText
-                        style={[styles.attachmentName, { color: theme.textSecondary }]}
+                        style={[
+                          styles.attachmentName,
+                          { color: theme.textSecondary },
+                        ]}
                         numberOfLines={1}
                       >
                         {a.fileName}
                       </ThemedText>
                       {!a.url ? (
                         <ThemedText
-                          style={[styles.attachmentHint, { color: theme.textTertiary }]}
+                          style={[
+                            styles.attachmentHint,
+                            { color: theme.textTertiary },
+                          ]}
                         >
                           Reconnectez-vous pour ouvrir
                         </ThemedText>
@@ -333,21 +372,34 @@ export default function SiteRemindersScreen() {
                   { backgroundColor: theme.backgroundTertiary },
                 ]}
               >
-                <Feather name="wifi-off" size={14} color={theme.textSecondary} />
+                <Feather
+                  name="wifi-off"
+                  size={14}
+                  color={theme.textSecondary}
+                />
                 <ThemedText
                   style={[styles.bannerText, { color: theme.textSecondary }]}
                 >
                   Hors ligne — affichage des données enregistrées.
-                  {cachedAtLabel ? ` Dernière mise à jour ${cachedAtLabel}.` : ""}
+                  {cachedAtLabel
+                    ? ` Dernière mise à jour ${cachedAtLabel}.`
+                    : ""}
                 </ThemedText>
               </View>
             ) : null}
 
             {loadError && !isOffline ? (
               <View
-                style={[styles.banner, { backgroundColor: theme.backgroundTertiary }]}
+                style={[
+                  styles.banner,
+                  { backgroundColor: theme.backgroundTertiary },
+                ]}
               >
-                <Feather name="alert-triangle" size={14} color={BrandColors.warning} />
+                <Feather
+                  name="alert-triangle"
+                  size={14}
+                  color={BrandColors.warning}
+                />
                 <ThemedText
                   style={[styles.bannerText, { color: theme.textSecondary }]}
                 >
@@ -357,7 +409,9 @@ export default function SiteRemindersScreen() {
             ) : null}
 
             {reminders.length > 0 ? (
-              <ThemedText style={[styles.progress, { color: theme.textTertiary }]}>
+              <ThemedText
+                style={[styles.progress, { color: theme.textTertiary }]}
+              >
                 {doneCount} / {reminders.length} vérifiés
               </ThemedText>
             ) : null}
@@ -370,8 +424,14 @@ export default function SiteRemindersScreen() {
             </View>
           ) : (
             <View style={styles.center}>
-              <Feather name="check-circle" size={40} color={theme.textTertiary} />
-              <ThemedText style={[styles.emptyText, { color: theme.textSecondary }]}>
+              <Feather
+                name="check-circle"
+                size={40}
+                color={theme.textTertiary}
+              />
+              <ThemedText
+                style={[styles.emptyText, { color: theme.textSecondary }]}
+              >
                 Aucun point à vérifier pour ce projet.
               </ThemedText>
             </View>

@@ -15,7 +15,9 @@ export class VoiceInterpretError extends Error {
 }
 
 /** Transcribes a local audio recording through the existing BFF endpoint. */
-export async function transcribeVoiceCommand(audioUri: string): Promise<string> {
+export async function transcribeVoiceCommand(
+  audioUri: string,
+): Promise<string> {
   const response = await fetch(audioUri);
   const blob = await response.blob();
   const base64 = await new Promise<string>((resolve, reject) => {
@@ -32,7 +34,10 @@ export async function transcribeVoiceCommand(audioUri: string): Promise<string> 
     audioBase64: base64,
     mimeType: "audio/mp4",
   });
-  const result = (await res.json()) as { transcription?: string; error?: string };
+  const result = (await res.json()) as {
+    transcription?: string;
+    error?: string;
+  };
   if (result.error) throw new Error(result.error);
   return (result.transcription || "").trim();
 }
@@ -40,7 +45,7 @@ export async function transcribeVoiceCommand(audioUri: string): Promise<string> 
 /** Interprets a transcript into a structured intent via the BFF. */
 export async function interpretVoiceCommand(
   transcript: string,
-  projectName?: string
+  projectName?: string,
 ): Promise<VoiceIntent> {
   // apiRequest throws a generic Error on any non-2xx before the body can be
   // read, which would turn the server's definitive 422 COMMAND_NOT_UNDERSTOOD
@@ -53,9 +58,12 @@ export async function interpretVoiceCommand(
     credentials: "include",
   });
 
-  let data: VoiceInterpretSuccessResponse | VoiceInterpretErrorResponse | null = null;
+  let data: VoiceInterpretSuccessResponse | VoiceInterpretErrorResponse | null =
+    null;
   try {
-    data = (await res.json()) as VoiceInterpretSuccessResponse | VoiceInterpretErrorResponse;
+    data = (await res.json()) as
+      | VoiceInterpretSuccessResponse
+      | VoiceInterpretErrorResponse;
   } catch {
     data = null;
   }
@@ -63,9 +71,10 @@ export async function interpretVoiceCommand(
   if (res.ok && data && "intent" in data) return data.intent;
 
   const message =
-    (data && "error" in data && data.error) || `Erreur du serveur (${res.status})`;
+    (data && "error" in data && data.error) ||
+    `Erreur du serveur (${res.status})`;
   throw new VoiceInterpretError(
     message,
-    data !== null && "code" in data && data.code === "COMMAND_NOT_UNDERSTOOD"
+    data !== null && "code" in data && data.code === "COMMAND_NOT_UNDERSTOOD",
   );
 }

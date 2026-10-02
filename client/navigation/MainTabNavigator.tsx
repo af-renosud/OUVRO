@@ -9,7 +9,13 @@ import ProjectsScreen from "@/screens/ProjectsScreen";
 import QueueScreen from "@/screens/QueueScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import { useTheme } from "@/hooks/useTheme";
-import { Colors, Spacing, BorderRadius, Shadows, BrandColors } from "@/constants/theme";
+import {
+  Colors,
+  Spacing,
+  BorderRadius,
+  Shadows,
+  BrandColors,
+} from "@/constants/theme";
 import type { RootStackParamList } from "./RootStackNavigator";
 import { useDQESync } from "@/hooks/useDQESync";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
@@ -25,9 +31,10 @@ export type MainTabParamList = {
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 function CaptureButton() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { isDark } = useTheme();
-  
+
   const currentRoute = useNavigationState((state) => {
     const mainRoute = state?.routes?.find((r) => r.name === "Main");
     if (mainRoute?.state?.routes) {
@@ -107,9 +114,7 @@ export default function MainTabNavigator() {
           component={ProjectsScreen}
           options={{
             title: "Projects",
-            tabBarIcon: () => (
-              <Feather name="home" size={28} color="#F59E0B" />
-            ),
+            tabBarIcon: () => <Feather name="home" size={28} color="#F59E0B" />,
           }}
         />
         <Tab.Screen

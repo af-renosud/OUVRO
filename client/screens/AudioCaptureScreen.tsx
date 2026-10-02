@@ -1,5 +1,12 @@
 import React from "react";
-import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -9,7 +16,12 @@ import { OuvroScreenHeader } from "@/components/OuvroScreenHeader";
 import { useTheme } from "@/hooks/useTheme";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { useCaptureModeLock } from "@/hooks/useCaptureModeLock";
 
@@ -17,7 +29,8 @@ export default function AudioCaptureScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "AudioCapture">>();
   const { projectId, projectName } = route.params;
 
@@ -49,12 +62,24 @@ export default function AudioCaptureScreen() {
   const handleDone = () => {
     if (recordingUri) {
       const mediaItems = [
-        { type: "audio" as const, uri: recordingUri, duration: recordingDuration },
+        {
+          type: "audio" as const,
+          uri: recordingUri,
+          duration: recordingDuration,
+        },
       ];
       if (isSnagMode) {
-        navigation.navigate("SnagDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("SnagDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       } else {
-        navigation.navigate("ObservationDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("ObservationDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       }
     }
   };
@@ -62,7 +87,11 @@ export default function AudioCaptureScreen() {
   if (permissionStatus === "loading") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>
@@ -73,20 +102,31 @@ export default function AudioCaptureScreen() {
   if (permissionStatus === "denied") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.permissionContainer}>
           <Feather name="mic-off" size={64} color={theme.textTertiary} />
           <ThemedText style={styles.permissionText}>
             Microphone Access Required
           </ThemedText>
-          <ThemedText style={[styles.permissionSubtext, { color: theme.textSecondary }]}>
+          <ThemedText
+            style={[styles.permissionSubtext, { color: theme.textSecondary }]}
+          >
             Please enable microphone access in your device settings
           </ThemedText>
           <Pressable
-            style={[styles.permissionButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.permissionButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={requestPermission}
           >
-            <ThemedText style={styles.permissionButtonText}>Try Again</ThemedText>
+            <ThemedText style={styles.permissionButtonText}>
+              Try Again
+            </ThemedText>
           </Pressable>
         </View>
       </View>
@@ -95,7 +135,11 @@ export default function AudioCaptureScreen() {
 
   return (
     <View style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+      <OuvroScreenHeader
+        onBack={() => navigation.goBack()}
+        projectId={projectId}
+        projectName={projectName}
+      />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -122,7 +166,8 @@ export default function AudioCaptureScreen() {
                       styles.waveBar,
                       {
                         backgroundColor: BrandColors.primary,
-                        height: 20 + Math.random() * (isPhone ? 40 : 60),
+                        height:
+                          20 + (((i * 7) % 13) / 13) * (isPhone ? 40 : 60),
                       },
                     ]}
                   />
@@ -136,7 +181,9 @@ export default function AudioCaptureScreen() {
               />
             )}
           </View>
-          <ThemedText style={[styles.durationText, isPhone && styles.durationTextPhone]}>
+          <ThemedText
+            style={[styles.durationText, isPhone && styles.durationTextPhone]}
+          >
             {formatDuration(recordingDuration)}
           </ThemedText>
         </View>
@@ -185,13 +232,15 @@ export default function AudioCaptureScreen() {
             {isRecording
               ? "Tap to stop recording"
               : recordingUri
-              ? "Tap to play your recording"
-              : "Tap to start recording"}
+                ? "Tap to play your recording"
+                : "Tap to start recording"}
           </ThemedText>
         </View>
 
         {recordingUri ? (
-          <View style={[styles.actionButtons, isPhone && styles.actionButtonsPhone]}>
+          <View
+            style={[styles.actionButtons, isPhone && styles.actionButtonsPhone]}
+          >
             <Pressable
               style={[
                 styles.discardButton,
@@ -201,7 +250,9 @@ export default function AudioCaptureScreen() {
               onPress={discardRecording}
             >
               <Feather name="trash-2" size={20} color={BrandColors.error} />
-              <ThemedText style={[styles.discardText, { color: BrandColors.error }]}>
+              <ThemedText
+                style={[styles.discardText, { color: BrandColors.error }]}
+              >
                 Discard
               </ThemedText>
             </Pressable>
@@ -222,7 +273,8 @@ export default function AudioCaptureScreen() {
         <View style={styles.infoCard}>
           <Feather name="info" size={20} color={BrandColors.info} />
           <ThemedText style={styles.infoText}>
-            Your audio will be automatically transcribed to English text. You can then translate it to French before sending to contractors.
+            Your audio will be automatically transcribed to English text. You
+            can then translate it to French before sending to contractors.
           </ThemedText>
         </View>
       </ScrollView>

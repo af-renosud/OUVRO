@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Image,
@@ -20,8 +20,8 @@ type ColdStartOverlayProps = {
 
 export function ColdStartOverlay({ ready = true }: ColdStartOverlayProps) {
   const [hidden, setHidden] = useState(false);
-  const opacity = useRef(new Animated.Value(1)).current;
-  const mountedAt = useRef(Date.now()).current;
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [mountedAt] = useState(() => Date.now());
 
   useEffect(() => {
     if (!ready) return;

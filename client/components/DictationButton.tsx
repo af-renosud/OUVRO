@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, ActivityIndicator, Platform, Alert, Linking } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  ActivityIndicator,
+  Platform,
+  Alert,
+  Linking,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { apiRequest } from "@/lib/query-client";
@@ -54,7 +61,8 @@ export function DictationButton({ onTranscribed }: DictationButtonProps) {
         Alert.alert("Dictée", "Aucun texte détecté. Réessayez.");
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "Transcription impossible";
+      const msg =
+        error instanceof Error ? error.message : "Transcription impossible";
       Alert.alert("Dictée", msg);
     } finally {
       setIsTranscribing(false);
@@ -101,7 +109,7 @@ export function DictationButton({ onTranscribed }: DictationButtonProps) {
                 }
               },
             },
-          ]
+          ],
         );
         return;
       }
@@ -125,7 +133,9 @@ export function DictationButton({ onTranscribed }: DictationButtonProps) {
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: isRecording ? BrandColors.error : BrandColors.primary,
+          backgroundColor: isRecording
+            ? BrandColors.error
+            : BrandColors.primary,
           opacity: pressed || isTranscribing ? 0.7 : 1,
         },
       ]}

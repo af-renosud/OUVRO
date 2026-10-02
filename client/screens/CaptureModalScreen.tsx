@@ -1,5 +1,14 @@
-import React, { useState, useEffect } from "react";
-import { View, StyleSheet, Pressable, Alert, useWindowDimensions, Modal, FlatList, ActivityIndicator } from "react-native";
+import React, { useState } from "react";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  Alert,
+  useWindowDimensions,
+  Modal,
+  FlatList,
+  ActivityIndicator,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -18,29 +27,29 @@ import type { SnagType } from "@/lib/archidoc-types";
 export default function CaptureModalScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { lockedProject, isLocked } = useProjectLock();
   const { mode: captureMode, lockMode, unlockMode } = useCaptureModeLock();
-  const [selectedProject, setSelectedProject] = useState<MappedProject | null>(null);
+  const [chosenProject, setSelectedProject] = useState<MappedProject | null>(
+    null,
+  );
   const [showProjectPicker, setShowProjectPicker] = useState(false);
 
-  const { data: projects = [], isLoading: projectsLoading } = useQuery<MappedProject[]>({
+  const { data: projects = [], isLoading: projectsLoading } = useQuery<
+    MappedProject[]
+  >({
     queryKey: ["archidoc-projects"],
     queryFn: fetchArchidocProjects,
   });
 
-  useEffect(() => {
-    if (isLocked && projects.length > 0) {
-      const locked = projects.find((p) => p.id === lockedProject!.id);
-      if (locked) {
-        setSelectedProject(locked);
-        return;
-      }
-    }
-    if (projects.length > 0 && !selectedProject) {
-      setSelectedProject(projects[0]);
-    }
-  }, [projects, selectedProject, isLocked, lockedProject]);
+  const selectedProject =
+    (isLocked && lockedProject
+      ? projects.find((p) => p.id === lockedProject.id)
+      : null) ??
+    chosenProject ??
+    projects[0] ??
+    null;
 
   const handleSelectProject = (project: MappedProject) => {
     setSelectedProject(project);
@@ -59,25 +68,42 @@ export default function CaptureModalScreen() {
     return project;
   };
 
-  const handleButtonPress = (type: "photo" | "video" | "audio" | "action" | "dqe") => {
+  const handleButtonPress = (
+    type: "photo" | "video" | "audio" | "action" | "dqe",
+  ) => {
     const project = getProject();
     if (!project) return;
 
     switch (type) {
       case "photo":
-        navigation.navigate("PhotoCapture", { projectId: project.id, projectName: project.name });
+        navigation.navigate("PhotoCapture", {
+          projectId: project.id,
+          projectName: project.name,
+        });
         break;
       case "video":
-        navigation.navigate("VideoCapture", { projectId: project.id, projectName: project.name });
+        navigation.navigate("VideoCapture", {
+          projectId: project.id,
+          projectName: project.name,
+        });
         break;
       case "audio":
-        navigation.navigate("AudioCapture", { projectId: project.id, projectName: project.name });
+        navigation.navigate("AudioCapture", {
+          projectId: project.id,
+          projectName: project.name,
+        });
         break;
       case "action":
-        navigation.navigate("TaskCapture", { projectId: project.id, projectName: project.name });
+        navigation.navigate("TaskCapture", {
+          projectId: project.id,
+          projectName: project.name,
+        });
         break;
       case "dqe":
-        navigation.navigate("DQECapture", { projectId: project.id, projectName: project.name });
+        navigation.navigate("DQECapture", {
+          projectId: project.id,
+          projectName: project.name,
+        });
         break;
     }
   };
@@ -94,9 +120,17 @@ export default function CaptureModalScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.headerBackground, { paddingTop: insets.top + Spacing.lg }]}>
+      <View
+        style={[
+          styles.headerBackground,
+          { paddingTop: insets.top + Spacing.lg },
+        ]}
+      >
         <View style={styles.headerBar}>
-          <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
             <CrossPlatformImage
               source={require("../../assets/images/back-button.png")}
               style={styles.backButtonImage}
@@ -104,13 +138,25 @@ export default function CaptureModalScreen() {
             />
           </Pressable>
           <LogoVoiceTrigger
-            projectId={(isLocked && lockedProject ? lockedProject : selectedProject || projects[0])?.id}
-            projectName={(isLocked && lockedProject ? lockedProject : selectedProject || projects[0])?.name}
+            projectId={
+              (isLocked && lockedProject
+                ? lockedProject
+                : selectedProject || projects[0]
+              )?.id
+            }
+            projectName={
+              (isLocked && lockedProject
+                ? lockedProject
+                : selectedProject || projects[0]
+              )?.name
+            }
           />
           <View style={styles.backButton} />
         </View>
       </View>
-      <View style={[styles.content, { paddingBottom: insets.bottom + Spacing.md }]}>
+      <View
+        style={[styles.content, { paddingBottom: insets.bottom + Spacing.md }]}
+      >
         <View style={styles.modePillsRow}>
           {(["defaut", "reserve"] as const).map((m) => {
             const active = captureMode === m;
@@ -129,7 +175,10 @@ export default function CaptureModalScreen() {
                 hitSlop={8}
                 style={[
                   styles.modePill,
-                  active && { borderColor: accentBorder, backgroundColor: accentBg },
+                  active && {
+                    borderColor: accentBorder,
+                    backgroundColor: accentBg,
+                  },
                   dim && styles.modePillDim,
                 ]}
               >
@@ -139,7 +188,10 @@ export default function CaptureModalScreen() {
                   color={active ? accent : "#FFFFFF"}
                 />
                 <ThemedText
-                  style={[styles.modePillText, { color: active ? accent : "#FFFFFF" }]}
+                  style={[
+                    styles.modePillText,
+                    { color: active ? accent : "#FFFFFF" },
+                  ]}
                 >
                   {label}
                 </ThemedText>
@@ -181,7 +233,11 @@ export default function CaptureModalScreen() {
                     {selectedProject?.name || "Tap to select a project"}
                   </ThemedText>
                 </View>
-                <Feather name="chevron-down" size={20} color={BrandColors.primary} />
+                <Feather
+                  name="chevron-down"
+                  size={20}
+                  color={BrandColors.primary}
+                />
               </>
             )}
           </Pressable>
@@ -197,8 +253,17 @@ export default function CaptureModalScreen() {
                 ]}
                 onPress={() => handleButtonPress("photo")}
               >
-                <View style={[styles.iconCircle, { width: buttonSize, height: buttonSize }]}>
-                  <Feather name="camera" size={buttonSize * 0.38} color={BrandColors.accent} />
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { width: buttonSize, height: buttonSize },
+                  ]}
+                >
+                  <Feather
+                    name="camera"
+                    size={buttonSize * 0.38}
+                    color={BrandColors.accent}
+                  />
                 </View>
                 <ThemedText style={styles.captureLabel}>Photo</ThemedText>
               </Pressable>
@@ -210,8 +275,17 @@ export default function CaptureModalScreen() {
                 ]}
                 onPress={() => handleButtonPress("video")}
               >
-                <View style={[styles.iconCircle, { width: buttonSize, height: buttonSize }]}>
-                  <Feather name="video" size={buttonSize * 0.38} color={BrandColors.accent} />
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { width: buttonSize, height: buttonSize },
+                  ]}
+                >
+                  <Feather
+                    name="video"
+                    size={buttonSize * 0.38}
+                    color={BrandColors.accent}
+                  />
                 </View>
                 <ThemedText style={styles.captureLabel}>Video</ThemedText>
               </Pressable>
@@ -224,7 +298,12 @@ export default function CaptureModalScreen() {
               ]}
               onPress={() => handleButtonPress("dqe")}
             >
-              <View style={[styles.dqeIconCircle, { width: buttonSize * 1.15, height: buttonSize * 1.15 }]}>
+              <View
+                style={[
+                  styles.dqeIconCircle,
+                  { width: buttonSize * 1.15, height: buttonSize * 1.15 },
+                ]}
+              >
                 <Feather name="film" size={buttonSize * 0.42} color="#D97706" />
               </View>
               <ThemedText style={styles.captureLabel}>DQE</ThemedText>
@@ -239,8 +318,17 @@ export default function CaptureModalScreen() {
                 ]}
                 onPress={() => handleButtonPress("audio")}
               >
-                <View style={[styles.iconCircle, { width: buttonSize, height: buttonSize }]}>
-                  <Feather name="mic" size={buttonSize * 0.38} color={BrandColors.accent} />
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { width: buttonSize, height: buttonSize },
+                  ]}
+                >
+                  <Feather
+                    name="mic"
+                    size={buttonSize * 0.38}
+                    color={BrandColors.accent}
+                  />
                 </View>
                 <ThemedText style={styles.captureLabel}>Audio</ThemedText>
               </Pressable>
@@ -252,13 +340,22 @@ export default function CaptureModalScreen() {
                 ]}
                 onPress={() => handleButtonPress("action")}
               >
-                <View style={[styles.iconCircle, styles.actionIconCircle, { width: buttonSize, height: buttonSize }]}>
-                  <Feather name="clipboard" size={buttonSize * 0.38} color={BrandColors.accent} />
+                <View
+                  style={[
+                    styles.iconCircle,
+                    styles.actionIconCircle,
+                    { width: buttonSize, height: buttonSize },
+                  ]}
+                >
+                  <Feather
+                    name="clipboard"
+                    size={buttonSize * 0.38}
+                    color={BrandColors.accent}
+                  />
                 </View>
                 <ThemedText style={styles.captureLabel}>Action</ThemedText>
               </Pressable>
             </View>
-
           </View>
         </View>
       </View>
@@ -270,7 +367,12 @@ export default function CaptureModalScreen() {
         onRequestClose={() => setShowProjectPicker(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: insets.bottom + Spacing.lg }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { paddingBottom: insets.bottom + Spacing.lg },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <ThemedText style={styles.modalTitle}>Select Project</ThemedText>
               <Pressable onPress={() => setShowProjectPicker(false)}>
@@ -284,23 +386,34 @@ export default function CaptureModalScreen() {
                 <Pressable
                   style={[
                     styles.projectItem,
-                    selectedProject?.id === item.id && styles.projectItemSelected,
+                    selectedProject?.id === item.id &&
+                      styles.projectItemSelected,
                   ]}
                   onPress={() => handleSelectProject(item)}
                 >
                   <View style={styles.projectItemContent}>
-                    <ThemedText style={styles.projectItemName}>{item.name}</ThemedText>
+                    <ThemedText style={styles.projectItemName}>
+                      {item.name}
+                    </ThemedText>
                     {item.clientName ? (
-                      <ThemedText style={styles.projectItemClient}>{item.clientName}</ThemedText>
+                      <ThemedText style={styles.projectItemClient}>
+                        {item.clientName}
+                      </ThemedText>
                     ) : null}
                   </View>
                   {selectedProject?.id === item.id ? (
-                    <Feather name="check" size={20} color={BrandColors.accent} />
+                    <Feather
+                      name="check"
+                      size={20}
+                      color={BrandColors.accent}
+                    />
                   ) : null}
                 </Pressable>
               )}
               ListEmptyComponent={
-                <ThemedText style={styles.emptyText}>No projects available</ThemedText>
+                <ThemedText style={styles.emptyText}>
+                  No projects available
+                </ThemedText>
               }
             />
           </View>

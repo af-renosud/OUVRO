@@ -1,6 +1,12 @@
 import { saveToCameraRoll } from "@/lib/camera-roll";
 import React, { useState, useRef, useEffect } from "react";
-import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -21,7 +27,8 @@ export default function PhotoCaptureScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "PhotoCapture">>();
   const { projectId, projectName } = route.params;
 
@@ -67,9 +74,17 @@ export default function PhotoCaptureScreen() {
     if (capturedPhoto) {
       const mediaItems = [{ type: "photo" as const, uri: capturedPhoto }];
       if (isSnagMode) {
-        navigation.navigate("SnagDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("SnagDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       } else {
-        navigation.navigate("ObservationDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("ObservationDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       }
     }
   };
@@ -79,10 +94,13 @@ export default function PhotoCaptureScreen() {
   };
 
   const annotatedPhoto = route.params.annotatedPhoto;
+  const [appliedPhoto, setAppliedPhoto] = useState<string | undefined>();
+  if (appliedPhoto !== annotatedPhoto) {
+    setAppliedPhoto(annotatedPhoto);
+    if (annotatedPhoto) setCapturedPhoto(annotatedPhoto);
+  }
   useEffect(() => {
-    if (!annotatedPhoto) return;
-    setCapturedPhoto(annotatedPhoto);
-    navigation.setParams({ annotatedPhoto: undefined });
+    if (annotatedPhoto) navigation.setParams({ annotatedPhoto: undefined });
   }, [annotatedPhoto, navigation]);
 
   const handleAnnotate = () => {
@@ -122,11 +140,16 @@ export default function PhotoCaptureScreen() {
           <ThemedText style={styles.permissionText}>
             Camera permission is required
           </ThemedText>
-          <ThemedText style={[styles.permissionSubtext, { color: theme.textSecondary }]}>
+          <ThemedText
+            style={[styles.permissionSubtext, { color: theme.textSecondary }]}
+          >
             Please enable camera access in your device settings
           </ThemedText>
           <Pressable
-            style={[styles.permissionButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.permissionButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={() => navigation.goBack()}
           >
             <ThemedText style={styles.permissionButtonText}>Go Back</ThemedText>
@@ -138,15 +161,24 @@ export default function PhotoCaptureScreen() {
     return (
       <ThemedView style={styles.permissionContainer}>
         <Feather name="camera" size={64} color={BrandColors.primary} />
-        <ThemedText style={styles.permissionText}>Camera Access Required</ThemedText>
-        <ThemedText style={[styles.permissionSubtext, { color: theme.textSecondary }]}>
+        <ThemedText style={styles.permissionText}>
+          Camera Access Required
+        </ThemedText>
+        <ThemedText
+          style={[styles.permissionSubtext, { color: theme.textSecondary }]}
+        >
           We need camera access to capture site photos
         </ThemedText>
         <Pressable
-          style={[styles.permissionButton, { backgroundColor: BrandColors.primary }]}
+          style={[
+            styles.permissionButton,
+            { backgroundColor: BrandColors.primary },
+          ]}
           onPress={requestPermission}
         >
-          <ThemedText style={styles.permissionButtonText}>Enable Camera</ThemedText>
+          <ThemedText style={styles.permissionButtonText}>
+            Enable Camera
+          </ThemedText>
         </Pressable>
       </ThemedView>
     );
@@ -156,31 +188,53 @@ export default function PhotoCaptureScreen() {
     if (isLandscape) {
       return (
         <View style={styles.landscapeContainer}>
-          <View style={[styles.landscapeTopBar, { paddingTop: insets.top + Spacing.sm, paddingLeft: insets.left + Spacing.md }]}>
+          <View
+            style={[
+              styles.landscapeTopBar,
+              {
+                paddingTop: insets.top + Spacing.sm,
+                paddingLeft: insets.left + Spacing.md,
+              },
+            ]}
+          >
             <Pressable style={styles.closeButton} onPress={handleClose}>
               <Feather name="x" size={28} color="#FFFFFF" />
             </Pressable>
           </View>
-          
+
           <View style={styles.landscapeMain}>
             <ZoomableImage uri={capturedPhoto} style={styles.previewImage} />
           </View>
 
-          <View style={[styles.landscapeSideControls, { paddingRight: insets.right + Spacing.md }]}>
+          <View
+            style={[
+              styles.landscapeSideControls,
+              { paddingRight: insets.right + Spacing.md },
+            ]}
+          >
             <Pressable
-              style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: "rgba(255,255,255,0.2)" },
+              ]}
               onPress={handleRetake}
             >
               <Feather name="refresh-cw" size={22} color="#FFFFFF" />
             </Pressable>
             <Pressable
-              style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: "rgba(255,255,255,0.2)" },
+              ]}
               onPress={handleAnnotate}
             >
               <Feather name="edit-2" size={22} color="#FFFFFF" />
             </Pressable>
             <Pressable
-              style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={handleDone}
             >
               <Feather name="check" size={22} color="#FFFFFF" />
@@ -193,7 +247,12 @@ export default function PhotoCaptureScreen() {
     return (
       <View style={styles.container}>
         <ZoomableImage uri={capturedPhoto} style={styles.previewImage} />
-        <View style={[styles.previewOverlay, { paddingTop: insets.top + Spacing.md }]}>
+        <View
+          style={[
+            styles.previewOverlay,
+            { paddingTop: insets.top + Spacing.md },
+          ]}
+        >
           <Pressable style={styles.closeButton} onPress={handleClose}>
             <Feather name="x" size={28} color="#FFFFFF" />
           </Pressable>
@@ -208,21 +267,30 @@ export default function PhotoCaptureScreen() {
           ]}
         >
           <Pressable
-            style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: "rgba(255,255,255,0.2)" },
+            ]}
             onPress={handleRetake}
           >
             <Feather name="refresh-cw" size={22} color="#FFFFFF" />
             <ThemedText style={styles.actionButtonText}>Retake</ThemedText>
           </Pressable>
           <Pressable
-            style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: "rgba(255,255,255,0.2)" },
+            ]}
             onPress={handleAnnotate}
           >
             <Feather name="edit-2" size={22} color="#FFFFFF" />
             <ThemedText style={styles.actionButtonText}>Annotate</ThemedText>
           </Pressable>
           <Pressable
-            style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={handleDone}
           >
             <Feather name="check" size={22} color="#FFFFFF" />
@@ -236,17 +304,32 @@ export default function PhotoCaptureScreen() {
   if (isLandscape) {
     return (
       <View style={styles.landscapeContainer}>
-        <View style={[styles.landscapeTopBar, { paddingTop: insets.top + Spacing.sm, paddingLeft: insets.left + Spacing.md }]}>
+        <View
+          style={[
+            styles.landscapeTopBar,
+            {
+              paddingTop: insets.top + Spacing.sm,
+              paddingLeft: insets.left + Spacing.md,
+            },
+          ]}
+        >
           <Pressable style={styles.closeButton} onPress={handleClose}>
             <Feather name="x" size={28} color="#FFFFFF" />
           </Pressable>
         </View>
-        
+
         <View style={styles.landscapeMain}>
           {Platform.OS === "web" ? (
-            <View style={[styles.webPlaceholder, { backgroundColor: theme.backgroundSecondary }]}>
+            <View
+              style={[
+                styles.webPlaceholder,
+                { backgroundColor: theme.backgroundSecondary },
+              ]}
+            >
               <Feather name="camera" size={64} color={theme.textTertiary} />
-              <ThemedText style={[styles.webText, { color: theme.textSecondary }]}>
+              <ThemedText
+                style={[styles.webText, { color: theme.textSecondary }]}
+              >
                 Camera preview is available on Expo Go
               </ThemedText>
             </View>
@@ -262,11 +345,13 @@ export default function PhotoCaptureScreen() {
           )}
         </View>
 
-        <View style={[styles.landscapeSideControls, { paddingRight: insets.right + Spacing.md }]}>
-          <Pressable
-            style={styles.flipButton}
-            onPress={flipFacing}
-          >
+        <View
+          style={[
+            styles.landscapeSideControls,
+            { paddingRight: insets.right + Spacing.md },
+          ]}
+        >
+          <Pressable style={styles.flipButton} onPress={flipFacing}>
             <Feather name="refresh-cw" size={24} color="#FFFFFF" />
           </Pressable>
           <Pressable
@@ -280,7 +365,10 @@ export default function PhotoCaptureScreen() {
             <View style={styles.captureInner} />
           </Pressable>
           <Pressable
-            style={[styles.galleryButton, { width: smallButtonSize, height: smallButtonSize }]}
+            style={[
+              styles.galleryButton,
+              { width: smallButtonSize, height: smallButtonSize },
+            ]}
             onPress={handlePickImage}
           >
             <Feather name="image" size={24} color="#FFFFFF" />
@@ -293,17 +381,27 @@ export default function PhotoCaptureScreen() {
   return (
     <View style={styles.container}>
       {Platform.OS === "web" ? (
-        <View style={[styles.webPlaceholder, { backgroundColor: theme.backgroundSecondary }]}>
+        <View
+          style={[
+            styles.webPlaceholder,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
           <Feather name="camera" size={64} color={theme.textTertiary} />
           <ThemedText style={[styles.webText, { color: theme.textSecondary }]}>
             Camera preview is available on Expo Go
           </ThemedText>
           <Pressable
-            style={[styles.pickButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.pickButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={handlePickImage}
           >
             <Feather name="image" size={20} color="#FFFFFF" />
-            <ThemedText style={styles.pickButtonText}>Choose from Gallery</ThemedText>
+            <ThemedText style={styles.pickButtonText}>
+              Choose from Gallery
+            </ThemedText>
           </Pressable>
         </View>
       ) : (
@@ -316,15 +414,14 @@ export default function PhotoCaptureScreen() {
           />
         </GestureDetector>
       )}
-      
-      <View style={[styles.topControls, { paddingTop: insets.top + Spacing.md }]}>
+
+      <View
+        style={[styles.topControls, { paddingTop: insets.top + Spacing.md }]}
+      >
         <Pressable style={styles.closeButton} onPress={handleClose}>
           <Feather name="x" size={28} color="#FFFFFF" />
         </Pressable>
-        <Pressable
-          style={styles.flipButton}
-          onPress={flipFacing}
-        >
+        <Pressable style={styles.flipButton} onPress={flipFacing}>
           <Feather name="refresh-cw" size={24} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -339,7 +436,10 @@ export default function PhotoCaptureScreen() {
         ]}
       >
         <Pressable
-          style={[styles.galleryButton, { width: smallButtonSize, height: smallButtonSize }]}
+          style={[
+            styles.galleryButton,
+            { width: smallButtonSize, height: smallButtonSize },
+          ]}
           onPress={handlePickImage}
         >
           <Feather name="image" size={isPhone ? 24 : 28} color="#FFFFFF" />

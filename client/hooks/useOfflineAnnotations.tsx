@@ -1,5 +1,15 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
-import { offlineAnnotationService, OfflineAnnotation } from "@/lib/offline-annotations";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  ReactNode,
+} from "react";
+import {
+  offlineAnnotationService,
+  OfflineAnnotation,
+} from "@/lib/offline-annotations";
 
 interface OfflineAnnotationsContextValue {
   annotations: OfflineAnnotation[];
@@ -19,9 +29,14 @@ interface OfflineAnnotationsContextValue {
   failedCount: number;
 }
 
-const OfflineAnnotationsContext = createContext<OfflineAnnotationsContextValue | null>(null);
+const OfflineAnnotationsContext =
+  createContext<OfflineAnnotationsContextValue | null>(null);
 
-export function OfflineAnnotationsProvider({ children }: { children: ReactNode }) {
+export function OfflineAnnotationsProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const [annotations, setAnnotations] = useState<OfflineAnnotation[]>([]);
   const [isAnnotationSyncing, setIsAnnotationSyncing] = useState(false);
 
@@ -43,14 +58,17 @@ export function OfflineAnnotationsProvider({ children }: { children: ReactNode }
     };
   }, []);
 
-  const addAnnotation = useCallback(async (params: {
-    capturedUri: string;
-    projectId: string;
-    projectName: string;
-    originalFileName: string;
-  }) => {
-    return offlineAnnotationService.addAnnotation(params);
-  }, []);
+  const addAnnotation = useCallback(
+    async (params: {
+      capturedUri: string;
+      projectId: string;
+      projectName: string;
+      originalFileName: string;
+    }) => {
+      return offlineAnnotationService.addAnnotation(params);
+    },
+    [],
+  );
 
   const removeAnnotation = useCallback(async (localId: string) => {
     return offlineAnnotationService.removeAnnotation(localId);
@@ -72,9 +90,13 @@ export function OfflineAnnotationsProvider({ children }: { children: ReactNode }
     return offlineAnnotationService.syncAllPending();
   }, []);
 
-  const pendingCount = annotations.filter((a) => a.syncState !== "complete").length;
+  const pendingCount = annotations.filter(
+    (a) => a.syncState !== "complete",
+  ).length;
   const failedCount = annotations.filter(
-    (a) => a.syncState !== "complete" && (a.syncState === "failed" || a.retryCount > 0)
+    (a) =>
+      a.syncState !== "complete" &&
+      (a.syncState === "failed" || a.retryCount > 0),
   ).length;
 
   const value: OfflineAnnotationsContextValue = {
@@ -100,7 +122,9 @@ export function OfflineAnnotationsProvider({ children }: { children: ReactNode }
 export function useOfflineAnnotations(): OfflineAnnotationsContextValue {
   const context = useContext(OfflineAnnotationsContext);
   if (!context) {
-    throw new Error("useOfflineAnnotations must be used within an OfflineAnnotationsProvider");
+    throw new Error(
+      "useOfflineAnnotations must be used within an OfflineAnnotationsProvider",
+    );
   }
   return context;
 }

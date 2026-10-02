@@ -1,7 +1,11 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 import { getApiUrl } from "./query-client";
 import {
   requestUploadUrl,
@@ -29,7 +33,10 @@ type SnagEventType =
   | "captureFailed";
 
 type SnagEventPayload = { localId?: string; error?: string } | undefined;
-type SnagEventListener = (event: SnagEventType, data?: SnagEventPayload) => void;
+type SnagEventListener = (
+  event: SnagEventType,
+  data?: SnagEventPayload,
+) => void;
 
 export type AddSnagParams = {
   projectId: string;
@@ -42,12 +49,12 @@ export type AddSnagParams = {
   contractorName?: string;
   location?: string;
   roomSelection?: RoomSelection;
-  media: Array<{
+  media: {
     type: "photo" | "video" | "audio";
     uri: string;
     mimeType: string;
     durationSeconds?: number;
-  }>;
+  }[];
   capturedBy?: string;
   sourceVoiceCommandId?: string;
 };
@@ -81,7 +88,7 @@ class OfflineSnagService {
   private store = new DurableQueueStore<PendingSnagCapture>(
     "ouvro_pending_snags",
     "ouvro_snags",
-    "OfflineSnags"
+    "OfflineSnags",
   );
   private isInitialized = false;
   private isSyncing = false;
@@ -108,26 +115,32 @@ class OfflineSnagService {
       });
       this.isInitialized = true;
 
-      this.netInfoUnsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-        if (state.isConnected && this.getPendingCount() > 0 && !this.isSyncing) {
-          // On reconnect, revive snags that exhausted their retries (or were
-          // marked failed) so they resume automatically. Media is never lost.
-          this.reviveIncomplete();
-          this.persist()
-            .then(() => {
-              this.emit("stateChanged");
-              return this.syncAllPending();
-            })
-            .catch(() => {});
-        }
-      });
+      this.netInfoUnsubscribe = NetInfo.addEventListener(
+        (state: NetInfoState) => {
+          if (
+            state.isConnected &&
+            this.getPendingCount() > 0 &&
+            !this.isSyncing
+          ) {
+            // On reconnect, revive snags that exhausted their retries (or were
+            // marked failed) so they resume automatically. Media is never lost.
+            this.reviveIncomplete();
+            this.persist()
+              .then(() => {
+                this.emit("stateChanged");
+                return this.syncAllPending();
+              })
+              .catch(() => {});
+          }
+        },
+      );
 
       this.autoRetryTimer = setInterval(() => {
         if (this.getPendingCount() > 0 && !this.isSyncing) {
           const retriable = Array.from(this.captures.values()).filter(
             (c) =>
               c.syncState === "pending" &&
-              c.retryCount < OfflineSnagService.MAX_AUTO_RETRIES
+              c.retryCount < OfflineSnagService.MAX_AUTO_RETRIES,
           );
           if (retriable.length > 0) {
             this.syncAllPending().catch(() => {});
@@ -157,7 +170,9 @@ class OfflineSnagService {
   }
 
   subscribe(listener: SnagEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: SnagEventType, data?: SnagEventPayload): void {
@@ -169,10 +184,17 @@ class OfflineSnagService {
   }
 
   async addCapture(params: AddSnagParams): Promise<string> {
-    params = { ...params, projectId: requireProjectId(params.projectId, "réserve/défaut") };
+    params = {
+      ...params,
+      projectId: requireProjectId(params.projectId, "réserve/défaut"),
+    };
     // Validate before copying media; keep the detail and exact reference separate
     // in the queue so server composition also works for old queued records.
-    composeSnagLocation(params.location, params.roomSelection, params.projectId);
+    composeSnagLocation(
+      params.location,
+      params.roomSelection,
+      params.projectId,
+    );
     const localId = `snag_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     const now = new Date().toISOString();
 
@@ -247,7 +269,10 @@ class OfflineSnagService {
   }
 
   /** Repair path: assign a project to a capture stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const capture = this.captures.get(localId);
     if (!capture) return;
     applyProjectAssignment(capture, assignment, new Date().toISOString());
@@ -313,13 +338,14 @@ class OfflineSnagService {
 
   getCaptures(): PendingSnagCapture[] {
     return Array.from(this.captures.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
   getPendingCount(): number {
     return Array.from(this.captures.values()).filter(
-      (c) => c.syncState !== "complete"
+      (c) => c.syncState !== "complete",
     ).length;
   }
 
@@ -335,7 +361,7 @@ class OfflineSnagService {
 
   private async uploadOneMedia(
     capture: PendingSnagCapture,
-    media: PendingSnagMedia
+    media: PendingSnagMedia,
   ): Promise<void> {
     if (media.uploaded && media.objectPath) return;
     const info = await FileSystem.getInfoAsync(media.localUri);
@@ -403,7 +429,11 @@ class OfflineSnagService {
       };
 
       const baseUrl = getApiUrl();
-      const result = await submitSnagCapture(baseUrl, params, clientVersionHeaders());
+      const result = await submitSnagCapture(
+        baseUrl,
+        params,
+        clientVersionHeaders(),
+      );
 
       capture.syncState = "complete";
       capture.remoteId = result.archidocSnagId;
@@ -416,7 +446,9 @@ class OfflineSnagService {
       this.emit("stateChanged");
     } catch (err: unknown) {
       const isPermanent =
-        err instanceof SnagSubmitError && err.isPermanent && !err.isFeatureDisabled;
+        err instanceof SnagSubmitError &&
+        err.isPermanent &&
+        !err.isFeatureDisabled;
       const errMsg =
         err instanceof SnagSubmitError
           ? friendlySnagErrorMessage(err)
@@ -424,8 +456,13 @@ class OfflineSnagService {
             ? err.message
             : "Échec de l'envoi du snag";
       capture.syncState = isPermanent ? "failed" : "pending";
-      if (!(err instanceof SnagSubmitError &&
-          (err.code === "ROOM_REFERENCE_UNAVAILABLE" || err.code === "ROOM_CONTRACT_UNCONFIRMED"))) {
+      if (
+        !(
+          err instanceof SnagSubmitError &&
+          (err.code === "ROOM_REFERENCE_UNAVAILABLE" ||
+            err.code === "ROOM_CONTRACT_UNCONFIRMED")
+        )
+      ) {
         capture.retryCount += 1;
       }
       capture.lastSyncError = errMsg;
@@ -444,7 +481,8 @@ class OfflineSnagService {
     if (this.isSyncing) return;
     const pending = Array.from(this.captures.values()).filter(
       (c) =>
-        c.syncState === "pending" && c.retryCount < OfflineSnagService.MAX_AUTO_RETRIES
+        c.syncState === "pending" &&
+        c.retryCount < OfflineSnagService.MAX_AUTO_RETRIES,
     );
     if (pending.length === 0) return;
 

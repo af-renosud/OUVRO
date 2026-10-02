@@ -120,7 +120,8 @@ export type ContractorsRouterDeps = {
   listLive?: (
     archidocApiUrl: string,
   ) => Promise<
-    { data: { contractors: ContractorWire[] } } | { error: string; status: number }
+    | { data: { contractors: ContractorWire[] } }
+    | { error: string; status: number }
   >;
   validateArchidocUrl?: (
     req: Request,
@@ -132,7 +133,8 @@ export type ContractorsRouterDeps = {
 async function defaultListLive(
   archidocApiUrl: string,
 ): Promise<
-  { data: { contractors: ContractorWire[] } } | { error: string; status: number }
+  | { data: { contractors: ContractorWire[] } }
+  | { error: string; status: number }
 > {
   const headers = buildAuthHeaders();
   if (!headers) {
@@ -148,13 +150,16 @@ async function defaultListLive(
   );
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    console.error(`[Contractors] ARCHIDOC list error (${response.status}):`, text);
+    console.error(
+      `[Contractors] ARCHIDOC list error (${response.status}):`,
+      text,
+    );
     return { error: "Failed to load contractors", status: response.status };
   }
   const data = (await response.json()) as
     | { contractors?: ContractorWire[] }
     | ContractorWire[];
-  const contractors = Array.isArray(data) ? data : data.contractors ?? [];
+  const contractors = Array.isArray(data) ? data : (data.contractors ?? []);
   return { data: { contractors } };
 }
 
@@ -204,7 +209,10 @@ export function createContractorsRouter(
         }
         return res.status(200).json(result.data);
       } catch (error: unknown) {
-        const { status, message } = formatServerError(error, "Contractors List");
+        const { status, message } = formatServerError(
+          error,
+          "Contractors List",
+        );
         return res.status(status).json({ error: message });
       }
     },

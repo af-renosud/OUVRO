@@ -51,7 +51,7 @@ class OfflineVoiceCommandService {
   private store = new DurableQueueStore<PendingVoiceCommand>(
     "ouvro_pending_voice_commands",
     "ouvro_voice_commands",
-    "OfflineVoiceCommands"
+    "OfflineVoiceCommands",
   );
   private isInitialized = false;
   private isProcessing = false;
@@ -77,18 +77,24 @@ class OfflineVoiceCommandService {
       await this.persist();
       this.isInitialized = true;
 
-      this.netInfoUnsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-        if (state.isConnected && this.getQueuedCount() > 0 && !this.isProcessing) {
-          // Reconnect revives exhausted retries — a command must never be lost.
-          this.reviveExhausted();
-          this.persist()
-            .then(() => {
-              this.store.emit("stateChanged");
-              return this.processAll();
-            })
-            .catch(() => {});
-        }
-      });
+      this.netInfoUnsubscribe = NetInfo.addEventListener(
+        (state: NetInfoState) => {
+          if (
+            state.isConnected &&
+            this.getQueuedCount() > 0 &&
+            !this.isProcessing
+          ) {
+            // Reconnect revives exhausted retries — a command must never be lost.
+            this.reviveExhausted();
+            this.persist()
+              .then(() => {
+                this.store.emit("stateChanged");
+                return this.processAll();
+              })
+              .catch(() => {});
+          }
+        },
+      );
 
       this.autoRetryTimer = setInterval(() => {
         if (this.getProcessableCount() > 0 && !this.isProcessing) {
@@ -118,7 +124,7 @@ class OfflineVoiceCommandService {
     // (whatever its status — e.g. a cleanup-pending one), and any command
     // left in "processing" was interrupted; both must be reconciled.
     const interrupted = Array.from(this.commands.values()).filter(
-      (c) => c.status === "processing" || c.executionStarted
+      (c) => c.status === "processing" || c.executionStarted,
     );
     if (interrupted.length === 0) return;
 
@@ -202,13 +208,18 @@ class OfflineVoiceCommandService {
   }): Promise<string> {
     const projectId = requireProjectId(params.projectId, "commande vocale");
     const localId = `voicecmd_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
-    const fileName = params.audioUri.split("/").pop() || `voicecmd_${Date.now()}.m4a`;
+    const fileName =
+      params.audioUri.split("/").pop() || `voicecmd_${Date.now()}.m4a`;
     // strict: a copy failure must throw — callers release the recorder file
     // right after add() succeeds, so persisting the original (soon-deleted)
     // URI would silently lose the recording.
-    const durableUri = await this.store.copyToDurableStorage(params.audioUri, fileName, {
-      strict: true,
-    });
+    const durableUri = await this.store.copyToDurableStorage(
+      params.audioUri,
+      fileName,
+      {
+        strict: true,
+      },
+    );
 
     const cmd: PendingVoiceCommand = {
       localId,
@@ -246,7 +257,8 @@ class OfflineVoiceCommandService {
     const cmd = this.commands.get(localId);
     // executionStarted means a record was already created from this command
     // (cleanup pending) — it must never be executable again.
-    if (!cmd || cmd.status === "processing" || cmd.executionStarted) return false;
+    if (!cmd || cmd.status === "processing" || cmd.executionStarted)
+      return false;
     const previousStatus = cmd.status;
     cmd.status = "processing";
     try {
@@ -358,7 +370,8 @@ class OfflineVoiceCommandService {
 
   getCommands(): PendingVoiceCommand[] {
     return Array.from(this.commands.values()).sort(
-      (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
+      (a, b) =>
+        new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime(),
     );
   }
 
@@ -371,13 +384,16 @@ class OfflineVoiceCommandService {
   }
 
   private getQueuedCount(): number {
-    return Array.from(this.commands.values()).filter((c) => c.status === "queued").length;
+    return Array.from(this.commands.values()).filter(
+      (c) => c.status === "queued",
+    ).length;
   }
 
   private getProcessableCount(): number {
     return Array.from(this.commands.values()).filter(
       (c) =>
-        c.status === "queued" && c.retryCount < OfflineVoiceCommandService.MAX_AUTO_RETRIES
+        c.status === "queued" &&
+        c.retryCount < OfflineVoiceCommandService.MAX_AUTO_RETRIES,
     ).length;
   }
 
@@ -408,7 +424,7 @@ class OfflineVoiceCommandService {
         (c) =>
           c.status === "queued" &&
           !c.executionStarted &&
-          c.retryCount < OfflineVoiceCommandService.MAX_AUTO_RETRIES
+          c.retryCount < OfflineVoiceCommandService.MAX_AUTO_RETRIES,
       );
       if (processable.length === 0) return;
 
@@ -416,7 +432,8 @@ class OfflineVoiceCommandService {
       for (const cmd of processable) {
         // May have been removed/handled manually in the meantime.
         const current = this.commands.get(cmd.localId);
-        if (!current || current.status !== "queued" || current.executionStarted) continue;
+        if (!current || current.status !== "queued" || current.executionStarted)
+          continue;
         await this.processOne(cmd);
       }
     } finally {
@@ -445,7 +462,8 @@ class OfflineVoiceCommandService {
     this.store.emit("stateChanged");
 
     try {
-      const transcript = cmd.transcript || (await transcribeVoiceCommand(cmd.audioUri));
+      const transcript =
+        cmd.transcript || (await transcribeVoiceCommand(cmd.audioUri));
       if (!transcript) {
         cmd.status = "not_understood";
         cmd.lastError = "Aucun texte détecté dans l'enregistrement.";
@@ -511,7 +529,8 @@ class OfflineVoiceCommandService {
         // no record was created — safe to clear the execution flag.
         cmd.status = "queued";
         cmd.retryCount += 1;
-        cmd.lastError = error instanceof Error ? error.message : "Erreur inconnue";
+        cmd.lastError =
+          error instanceof Error ? error.message : "Erreur inconnue";
         cmd.executionStarted = false;
       }
       await this.persist();

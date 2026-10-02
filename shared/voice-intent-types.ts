@@ -74,7 +74,10 @@ export function parseVoiceIntent(raw: unknown): VoiceIntent | null {
   const obj = raw as Record<string, unknown>;
 
   const action = obj.action;
-  if (typeof action !== "string" || !(VOICE_ACTIONS as readonly string[]).includes(action)) {
+  if (
+    typeof action !== "string" ||
+    !(VOICE_ACTIONS as readonly string[]).includes(action)
+  ) {
     return null;
   }
 

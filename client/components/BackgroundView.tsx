@@ -16,7 +16,10 @@ export function BackgroundView({
   const { theme, isDark } = useTheme();
 
   return (
-    <View style={[{ backgroundColor: theme.backgroundRoot, flex: 1 }, style]} {...otherProps}>
+    <View
+      style={[{ backgroundColor: theme.backgroundRoot, flex: 1 }, style]}
+      {...otherProps}
+    >
       {showTexture ? (
         <Image
           source={require("../../assets/images/background-texture.png")}

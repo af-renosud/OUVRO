@@ -87,12 +87,12 @@ export type RawDQEItem = {
   stage_code?: string;
   tags?: string[];
   notes?: string;
-  internalNotes?: Array<{ text: string }>;
+  internalNotes?: { text: string }[];
   assignedContractorId?: string | null;
   assigned_contractor_id?: string | null;
   contractorId?: string | null;
   contractor_id?: string | null;
-  attachments?: Array<{
+  attachments?: {
     id: string;
     fileName?: string;
     file_name?: string;
@@ -101,13 +101,13 @@ export type RawDQEItem = {
     file_url?: string;
     url?: string;
     type?: string;
-  }>;
-  projectAttachments?: Array<{
+  }[];
+  projectAttachments?: {
     id: string;
     name?: string;
     url?: string;
     type?: string;
-  }>;
+  }[];
 };
 
 export type DQEAttachment = {
@@ -122,7 +122,7 @@ export type ArchidocProject = {
   clientName: string;
   address: string;
   status: string;
-  clients?: Array<{ id: string; name: string; email: string }>;
+  clients?: { id: string; name: string; email: string }[];
   items?: DQEItem[];
   links?: ProjectLink[];
   lotContractors?: Record<string, string>;
@@ -264,7 +264,13 @@ export type UploadUrlResponse = {
   };
 };
 
-export type AnnotationType = "arrow" | "circle" | "rectangle" | "freehand" | "text" | "measurement";
+export type AnnotationType =
+  | "arrow"
+  | "circle"
+  | "rectangle"
+  | "freehand"
+  | "text"
+  | "measurement";
 
 export type Annotation = {
   id: string;
@@ -297,7 +303,12 @@ export type ArchidocFileResponse = {
   uploaded_at: string;
 };
 
-export const FILE_CATEGORIES: { key: FileCategory; code: string; label: string; icon: FeatherIconName }[] = [
+export const FILE_CATEGORIES: {
+  key: FileCategory;
+  code: string;
+  label: string;
+  icon: FeatherIconName;
+}[] = [
   { key: "00", code: "00", label: "Contrats & Légal", icon: "file-text" },
   { key: "01", code: "01", label: "PLU / Urbanisme", icon: "map" },
   { key: "02", code: "02", label: "État des Lieux", icon: "search" },
@@ -310,8 +321,18 @@ export const FILE_CATEGORIES: { key: FileCategory; code: string; label: string; 
   { key: "general", code: "GEN", label: "Fichiers Généraux", icon: "file" },
   { key: "photos", code: "PHO", label: "Photos", icon: "image" },
   { key: "annotations", code: "ANN", label: "Annotations", icon: "edit-2" },
-  { key: "dqe-items", code: "DQE", label: "Fiche article DQE", icon: "paperclip" },
-  { key: "fixture-spec", code: "FIX", label: "Fiche technique fabricant", icon: "tool" },
+  {
+    key: "dqe-items",
+    code: "DQE",
+    label: "Fiche article DQE",
+    icon: "paperclip",
+  },
+  {
+    key: "fixture-spec",
+    code: "FIX",
+    label: "Fiche technique fabricant",
+    icon: "tool",
+  },
 ];
 
 export const ANNOTATION_COLORS = [

@@ -29,7 +29,13 @@ import { nativeDevTestEnabled } from "../../shared/archidoc-oauth-profile";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { HeaderTitle } from "@/components/HeaderTitle";
-import type { FileCategory, ProjectFile, ProjectLink, DQEItem, DQEQualityTier } from "@/lib/archidoc-api";
+import type {
+  FileCategory,
+  ProjectFile,
+  ProjectLink,
+  DQEItem,
+  DQEQualityTier,
+} from "@/lib/archidoc-api";
 
 export type ShareObservation = {
   id: number;
@@ -52,7 +58,11 @@ export type RootStackParamList = {
   VideoCapture: { projectId: string; projectName?: string };
   AudioCapture: { projectId: string; projectName?: string };
   TaskCapture: { projectId: string; projectName: string };
-  VoiceCommand: { projectId: string; projectName: string; autoProcessCommandId?: string };
+  VoiceCommand: {
+    projectId: string;
+    projectName: string;
+    autoProcessCommandId?: string;
+  };
   DQECapture: { projectId: string; projectName: string };
   DQECaptureReview: {
     projectId: string;
@@ -76,7 +86,11 @@ export type RootStackParamList = {
   };
   ProjectDetail: { projectId: string };
   ProjectAssetHub: { projectId: string };
-  ShareModal: { observation: ShareObservation; projectName: string; contractorName?: string };
+  ShareModal: {
+    observation: ShareObservation;
+    projectName: string;
+    contractorName?: string;
+  };
   FileViewer: { file: ProjectFile; signedUrl: string; projectId?: string };
   Annotation: {
     file: ProjectFile;
@@ -90,7 +104,11 @@ export type RootStackParamList = {
   ProjectFiles: { projectId: string; projectName: string };
   DQEBrowser: { projectId: string; projectName: string };
   SiteReminders: { projectId: string; projectName: string };
-  ProjectLinks: { projectId: string; projectName: string; links: ProjectLink[] };
+  ProjectLinks: {
+    projectId: string;
+    projectName: string;
+    links: ProjectLink[];
+  };
   PlansScreen: { projectId: string; projectName: string };
   DocsScreen: { projectId: string; projectName: string };
   FichesScreen: { projectId: string; projectName: string };
@@ -119,7 +137,10 @@ export default function RootStackNavigator() {
         return {
           ...screenOptions,
           headerTitle: () => (
-            <HeaderTitle projectId={params?.projectId} projectName={params?.projectName} />
+            <HeaderTitle
+              projectId={params?.projectId}
+              projectName={params?.projectName}
+            />
           ),
         };
       }}
@@ -129,7 +150,11 @@ export default function RootStackNavigator() {
         component={MainTabNavigator}
         options={{ headerShown: false }}
       />
-      {nativeDevTestEnabled(process.env.NODE_ENV, process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED, Platform.OS) ? (
+      {nativeDevTestEnabled(
+        process.env.NODE_ENV,
+        process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED,
+        Platform.OS,
+      ) ? (
         <Stack.Screen
           name="ArchidocNativeDevTest"
           component={ArchidocNativeDevTestScreen}
@@ -186,14 +211,8 @@ export default function RootStackNavigator() {
         component={SnagDetailsScreen}
         options={{ presentation: "modal", headerTitle: "Détails" }}
       />
-      <Stack.Screen
-        name="ProjectDetail"
-        component={ProjectDetailScreen}
-      />
-      <Stack.Screen
-        name="ProjectAssetHub"
-        component={ProjectAssetHubScreen}
-      />
+      <Stack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
+      <Stack.Screen name="ProjectAssetHub" component={ProjectAssetHubScreen} />
       <Stack.Screen
         name="ShareModal"
         component={ShareModalScreen}
@@ -209,34 +228,13 @@ export default function RootStackNavigator() {
         component={AnnotationScreen}
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
-      <Stack.Screen
-        name="ProjectFiles"
-        component={ProjectFilesScreen}
-      />
-      <Stack.Screen
-        name="DQEBrowser"
-        component={DQEBrowserScreen}
-      />
-      <Stack.Screen
-        name="SiteReminders"
-        component={SiteRemindersScreen}
-      />
-      <Stack.Screen
-        name="ProjectLinks"
-        component={ProjectLinksScreen}
-      />
-      <Stack.Screen
-        name="PlansScreen"
-        component={PlansScreen}
-      />
-      <Stack.Screen
-        name="DocsScreen"
-        component={DocsScreen}
-      />
-      <Stack.Screen
-        name="FichesScreen"
-        component={FichesScreen}
-      />
+      <Stack.Screen name="ProjectFiles" component={ProjectFilesScreen} />
+      <Stack.Screen name="DQEBrowser" component={DQEBrowserScreen} />
+      <Stack.Screen name="SiteReminders" component={SiteRemindersScreen} />
+      <Stack.Screen name="ProjectLinks" component={ProjectLinksScreen} />
+      <Stack.Screen name="PlansScreen" component={PlansScreen} />
+      <Stack.Screen name="DocsScreen" component={DocsScreen} />
+      <Stack.Screen name="FichesScreen" component={FichesScreen} />
     </Stack.Navigator>
   );
 }

@@ -17,15 +17,14 @@ export function useAudioPlayer(): UseAudioPlayerReturn {
   const currentUriRef = useRef<string | null>(null);
 
   const player = useExpoAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
 
-  useEffect(() => {
-    if (!status.playing && isPlaying && currentUriRef.current && Platform.OS !== "web") {
-      if (status.currentTime > 0 && status.duration > 0 && status.currentTime >= status.duration - 0.5) {
-        setIsPlaying(false);
-      }
-    }
-  }, [status.playing, status.currentTime, status.duration, isPlaying]);
+  const status = useAudioPlayerStatus(player);
+  const [previousStatus, setPreviousStatus] = useState(status);
+  if (previousStatus !== status) {
+    setPreviousStatus(status);
+    if (Platform.OS !== "web" && status.didJustFinish && isPlaying)
+      setIsPlaying(false);
+  }
 
   useEffect(() => {
     return () => {
@@ -78,7 +77,7 @@ export function useAudioPlayer(): UseAudioPlayerReturn {
         setIsPlaying(false);
       }
     },
-    [isPlaying, stop, player]
+    [isPlaying, stop, player],
   );
 
   return {

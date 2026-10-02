@@ -11,10 +11,7 @@ import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
-import {
-  createUploadsRouter,
-  defaultForwardUploadUrl,
-} from "../uploads.ts";
+import { createUploadsRouter, defaultForwardUploadUrl } from "../uploads.ts";
 import type { UploadsRouterDeps } from "../uploads.ts";
 import type { Request, Response, NextFunction } from "express";
 
@@ -57,11 +54,7 @@ async function postUploadUrl(port: number, body: unknown) {
   };
 }
 
-const okValidate = (
-  _req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+const okValidate = (_req: Request, res: Response, next: NextFunction) => {
   res.locals.archidocApiUrl = "https://archidoc.test";
   next();
 };

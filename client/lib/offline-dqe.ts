@@ -1,7 +1,11 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 import { getApiUrl } from "./query-client";
 import { submitDQECapture, DQESubmitError } from "./archidoc-api";
 import { mimeTypeFromUri } from "./video-utils";
@@ -24,7 +28,7 @@ class OfflineDQEService {
   private store = new DurableQueueStore<PendingDQECapture>(
     "ouvro_pending_dqe",
     "ouvro_dqe",
-    "OfflineDQE"
+    "OfflineDQE",
   );
   private isInitialized = false;
   private isSyncing = false;
@@ -56,31 +60,52 @@ class OfflineDQEService {
         this.captures.set(capture.localId, capture);
       });
       this.isInitialized = true;
-      if (__DEV__) console.log("[OfflineDQE] Initialized with", this.captures.size, "captures");
+      if (__DEV__)
+        console.log(
+          "[OfflineDQE] Initialized with",
+          this.captures.size,
+          "captures",
+        );
 
-      this.netInfoUnsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-        if (state.isConnected && this.getPendingCount() > 0 && !this.isSyncing) {
-          if (__DEV__) console.log("[OfflineDQE] Network reconnected, reviving + auto-syncing DQE captures");
-          // Connectivity returned: revive any capture that previously exhausted
-          // its retries (or was marked failed) so it resumes automatically. The
-          // video file is never discarded.
-          this.reviveIncomplete();
-          this.persist()
-            .then(() => {
-              this.emit("stateChanged");
-              return this.syncAllPending();
-            })
-            .catch(() => {});
-        }
-      });
+      this.netInfoUnsubscribe = NetInfo.addEventListener(
+        (state: NetInfoState) => {
+          if (
+            state.isConnected &&
+            this.getPendingCount() > 0 &&
+            !this.isSyncing
+          ) {
+            if (__DEV__)
+              console.log(
+                "[OfflineDQE] Network reconnected, reviving + auto-syncing DQE captures",
+              );
+            // Connectivity returned: revive any capture that previously exhausted
+            // its retries (or was marked failed) so it resumes automatically. The
+            // video file is never discarded.
+            this.reviveIncomplete();
+            this.persist()
+              .then(() => {
+                this.emit("stateChanged");
+                return this.syncAllPending();
+              })
+              .catch(() => {});
+          }
+        },
+      );
 
       this.autoRetryTimer = setInterval(() => {
         if (this.getPendingCount() > 0 && !this.isSyncing) {
           const retriable = Array.from(this.captures.values()).filter(
-            (c) => c.syncState === "pending" && c.retryCount < OfflineDQEService.MAX_AUTO_RETRIES
+            (c) =>
+              c.syncState === "pending" &&
+              c.retryCount < OfflineDQEService.MAX_AUTO_RETRIES,
           );
           if (retriable.length > 0) {
-            if (__DEV__) console.log("[OfflineDQE] Auto-retry:", retriable.length, "captures");
+            if (__DEV__)
+              console.log(
+                "[OfflineDQE] Auto-retry:",
+                retriable.length,
+                "captures",
+              );
             this.syncAllPending().catch(() => {});
           }
         }
@@ -88,7 +113,10 @@ class OfflineDQEService {
 
       const netState = await NetInfo.fetch();
       if (netState.isConnected && this.getPendingCount() > 0) {
-        if (__DEV__) console.log("[OfflineDQE] Network available on init, syncing pending captures");
+        if (__DEV__)
+          console.log(
+            "[OfflineDQE] Network available on init, syncing pending captures",
+          );
         this.syncAllPending().catch(() => {});
       }
     } catch (error) {
@@ -109,7 +137,9 @@ class OfflineDQEService {
   }
 
   subscribe(listener: DQEEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: DQEEventType, data?: DQEEventPayload): void {
@@ -129,12 +159,19 @@ class OfflineDQEService {
     architectNotes?: string;
     capturedBy?: string;
   }): Promise<string> {
-    params = { ...params, projectId: requireProjectId(params.projectId, "DQE") };
+    params = {
+      ...params,
+      projectId: requireProjectId(params.projectId, "DQE"),
+    };
     const localId = `dqe_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const now = new Date().toISOString();
 
-    const fileName = params.videoUri.split("/").pop() || `dqe_${Date.now()}.mp4`;
-    const durableUri = await this.store.copyToDurableStorage(params.videoUri, fileName);
+    const fileName =
+      params.videoUri.split("/").pop() || `dqe_${Date.now()}.mp4`;
+    const durableUri = await this.store.copyToDurableStorage(
+      params.videoUri,
+      fileName,
+    );
 
     let videoFileSize: number | undefined;
     try {
@@ -169,7 +206,13 @@ class OfflineDQEService {
     this.emit("captureAdded", { localId });
     this.emit("stateChanged");
 
-    if (__DEV__) console.log("[OfflineDQE] Added capture:", localId, "video at:", durableUri);
+    if (__DEV__)
+      console.log(
+        "[OfflineDQE] Added capture:",
+        localId,
+        "video at:",
+        durableUri,
+      );
 
     return localId;
   }
@@ -185,7 +228,10 @@ class OfflineDQEService {
   }
 
   /** Repair path: assign a project to a capture stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const capture = this.captures.get(localId);
     if (!capture) return;
     applyProjectAssignment(capture, assignment, new Date().toISOString());
@@ -212,7 +258,10 @@ class OfflineDQEService {
   // pending, clear stale errors. In-flight uploads are left untouched.
   private reviveIncomplete(): void {
     this.captures.forEach((capture) => {
-      if (capture.syncState === "complete" || capture.syncState === "uploading") {
+      if (
+        capture.syncState === "complete" ||
+        capture.syncState === "uploading"
+      ) {
         return;
       }
       capture.syncState = "pending";
@@ -252,7 +301,8 @@ class OfflineDQEService {
 
   getCaptures(): PendingDQECapture[] {
     return Array.from(this.captures.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
@@ -262,7 +312,7 @@ class OfflineDQEService {
 
   getPendingCount(): number {
     return Array.from(this.captures.values()).filter(
-      (c) => c.syncState !== "complete"
+      (c) => c.syncState !== "complete",
     ).length;
   }
 
@@ -291,25 +341,34 @@ class OfflineDQEService {
 
       const videoMimeType = mimeTypeFromUri(capture.videoUri);
 
-      const urlRes = await fetch(new URL("/api/archidoc/upload-url", baseUrl).href, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          fileName: capture.videoFileName,
-          contentType: videoMimeType,
-          assetType: "video",
-        }),
-      });
+      const urlRes = await fetch(
+        new URL("/api/archidoc/upload-url", baseUrl).href,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            fileName: capture.videoFileName,
+            contentType: videoMimeType,
+            assetType: "video",
+          }),
+        },
+      );
 
       if (!urlRes.ok) {
         const errText = await urlRes.text().catch(() => "");
-        throw new Error(`Failed to get upload URL (${urlRes.status}): ${errText}`);
+        throw new Error(
+          `Failed to get upload URL (${urlRes.status}): ${errText}`,
+        );
       }
 
       const { uploadURL, objectPath, publicUrl } = await urlRes.json();
 
-      if (__DEV__) console.log("[OfflineDQE] Uploading video to storage, objectPath:", objectPath);
+      if (__DEV__)
+        console.log(
+          "[OfflineDQE] Uploading video to storage, objectPath:",
+          objectPath,
+        );
 
       const uploadTask = FileSystem.createUploadTask(
         uploadURL,
@@ -322,14 +381,19 @@ class OfflineDQEService {
           // mid-upload ("Upload cancelled").
           sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
           headers: { "Content-Type": videoMimeType },
-        }
+        },
       );
 
       let uploadTimeoutId: ReturnType<typeof setTimeout> | undefined;
       const uploadTimeoutPromise = new Promise<never>((_, reject) => {
         uploadTimeoutId = setTimeout(
-          () => reject(new Error(`GCS upload timed out after ${GCS_UPLOAD_TIMEOUT_MS / 60000} min`)),
-          GCS_UPLOAD_TIMEOUT_MS
+          () =>
+            reject(
+              new Error(
+                `GCS upload timed out after ${GCS_UPLOAD_TIMEOUT_MS / 60000} min`,
+              ),
+            ),
+          GCS_UPLOAD_TIMEOUT_MS,
         );
       });
 
@@ -343,18 +407,30 @@ class OfflineDQEService {
         clearTimeout(uploadTimeoutId);
       }
 
-      if (__DEV__) console.log("[OfflineDQE] GCS upload status:", uploadResult?.status ?? "no-response");
+      if (__DEV__)
+        console.log(
+          "[OfflineDQE] GCS upload status:",
+          uploadResult?.status ?? "no-response",
+        );
 
-      if (!uploadResult || uploadResult.status < 200 || uploadResult.status >= 300) {
+      if (
+        !uploadResult ||
+        uploadResult.status < 200 ||
+        uploadResult.status >= 300
+      ) {
         console.warn(
           "[OfflineDQE] GCS upload failed — status:",
           uploadResult?.status ?? "no-response",
-          "body:", uploadResult?.body ? uploadResult.body.slice(0, 300) : "(empty)"
+          "body:",
+          uploadResult?.body ? uploadResult.body.slice(0, 300) : "(empty)",
         );
-        throw new Error(`Storage upload failed with status ${uploadResult?.status ?? "unknown"}`);
+        throw new Error(
+          `Storage upload failed with status ${uploadResult?.status ?? "unknown"}`,
+        );
       }
 
-      if (__DEV__) console.log("[OfflineDQE] Video uploaded, submitting DQE metadata...");
+      if (__DEV__)
+        console.log("[OfflineDQE] Video uploaded, submitting DQE metadata...");
 
       try {
         const submitResult = await submitDQECapture(baseUrl, {
@@ -362,7 +438,9 @@ class OfflineDQEService {
           projectId: capture.projectId,
           projectName: capture.projectName,
           videoObjectPath: objectPath,
-          ...(typeof publicUrl === "string" && publicUrl ? { videoUrl: publicUrl } : {}),
+          ...(typeof publicUrl === "string" && publicUrl
+            ? { videoUrl: publicUrl }
+            : {}),
           videoMimeType,
           architectNotes: capture.architectNotes,
           videoDuration: capture.videoDuration,
@@ -378,10 +456,18 @@ class OfflineDQEService {
         await this.persist();
         this.emit("captureSynced", { localId });
         this.emit("stateChanged");
-        if (__DEV__) console.log("[OfflineDQE] Capture synced:", localId, "remoteId:", submitResult.archidocDQEId);
+        if (__DEV__)
+          console.log(
+            "[OfflineDQE] Capture synced:",
+            localId,
+            "remoteId:",
+            submitResult.archidocDQEId,
+          );
       } catch (submitErr: unknown) {
-        const errMsg = submitErr instanceof Error ? submitErr.message : "Submit failed";
-        const isPermanent = submitErr instanceof DQESubmitError && submitErr.isPermanent;
+        const errMsg =
+          submitErr instanceof Error ? submitErr.message : "Submit failed";
+        const isPermanent =
+          submitErr instanceof DQESubmitError && submitErr.isPermanent;
         if (isPermanent) {
           capture.syncState = "failed";
           capture.lastSyncError = errMsg;
@@ -389,7 +475,12 @@ class OfflineDQEService {
           await this.persist();
           this.emit("captureFailed", { localId, error: capture.lastSyncError });
           this.emit("stateChanged");
-          if (__DEV__) console.warn("[OfflineDQE] Capture permanently failed:", localId, errMsg);
+          if (__DEV__)
+            console.warn(
+              "[OfflineDQE] Capture permanently failed:",
+              localId,
+              errMsg,
+            );
         } else {
           capture.syncState = "pending";
           capture.retryCount += 1;
@@ -398,36 +489,51 @@ class OfflineDQEService {
           await this.persist();
           this.emit("captureUpdated", { localId });
           this.emit("stateChanged");
-          if (__DEV__) console.warn("[OfflineDQE] Capture transient error, will retry:", localId, errMsg);
+          if (__DEV__)
+            console.warn(
+              "[OfflineDQE] Capture transient error, will retry:",
+              localId,
+              errMsg,
+            );
         }
       }
     } catch (error: unknown) {
       capture.syncState = "pending";
       capture.retryCount += 1;
-      capture.lastSyncError = error instanceof Error ? error.message : "Network error";
+      capture.lastSyncError =
+        error instanceof Error ? error.message : "Network error";
       capture.modifiedAt = new Date().toISOString();
       await this.persist();
       this.emit("captureUpdated", { localId });
       this.emit("stateChanged");
-      if (__DEV__) console.warn("[OfflineDQE] Capture sync error:", localId, error);
+      if (__DEV__)
+        console.warn("[OfflineDQE] Capture sync error:", localId, error);
     }
   }
 
   async syncAllPending(): Promise<void> {
     if (this.isSyncing) {
-      if (__DEV__) console.log("[OfflineDQE] syncAllPending: already syncing, skipping");
+      if (__DEV__)
+        console.log("[OfflineDQE] syncAllPending: already syncing, skipping");
       return;
     }
 
     const pendingCaptures = Array.from(this.captures.values()).filter(
-      (c) => c.syncState === "pending" && c.retryCount < OfflineDQEService.MAX_AUTO_RETRIES
+      (c) =>
+        c.syncState === "pending" &&
+        c.retryCount < OfflineDQEService.MAX_AUTO_RETRIES,
     );
 
     if (pendingCaptures.length === 0) return;
 
     this.isSyncing = true;
     this.emit("stateChanged");
-    if (__DEV__) console.log("[OfflineDQE] syncAllPending:", pendingCaptures.length, "captures");
+    if (__DEV__)
+      console.log(
+        "[OfflineDQE] syncAllPending:",
+        pendingCaptures.length,
+        "captures",
+      );
 
     try {
       for (const capture of pendingCaptures) {

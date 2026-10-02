@@ -10,7 +10,7 @@ export class MissingProjectError extends Error {
   constructor(context: string) {
     super(
       `Aucun projet sélectionné — impossible d'enregistrer (${context}). ` +
-        "Sélectionnez un projet puis réessayez."
+        "Sélectionnez un projet puis réessayez.",
     );
     this.name = "MissingProjectError";
   }
@@ -53,7 +53,10 @@ export function applyProjectAssignment<
     modifiedAt?: string;
   },
 >(item: T, assignment: ProjectAssignment, now: string): T {
-  const projectId = requireProjectId(assignment.projectId, "assignation projet");
+  const projectId = requireProjectId(
+    assignment.projectId,
+    "assignation projet",
+  );
   item.projectId = projectId;
   if ("archidocProjectId" in item && item.archidocProjectId !== undefined) {
     item.archidocProjectId = projectId;

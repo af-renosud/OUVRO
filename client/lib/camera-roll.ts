@@ -19,7 +19,8 @@ export async function saveToCameraRoll(uri: string): Promise<void> {
       perm = await MediaLibrary.requestPermissionsAsync(true);
       if (!perm.granted) {
         deniedOnce = true;
-        if (__DEV__) console.log("[CameraRoll] Permission denied — skipping save");
+        if (__DEV__)
+          console.log("[CameraRoll] Permission denied — skipping save");
         return;
       }
     }

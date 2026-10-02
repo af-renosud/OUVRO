@@ -27,9 +27,12 @@ import type {
   UploadUrlResponse,
 } from "./client/lib/archidoc-types.ts";
 
-const STAGING_URL = required("ARCHIDOC_API_URL");
-const API_KEY = required("OUVRO_API_KEY");
-const PROJECT_ID = required("OUVRO_TEST_PROJECT_ID");
+const STAGING_URL = required("ARCHIDOC_API_URL", process.env.ARCHIDOC_API_URL);
+const API_KEY = required("OUVRO_API_KEY", process.env.OUVRO_API_KEY);
+const PROJECT_ID = required(
+  "OUVRO_TEST_PROJECT_ID",
+  process.env.OUVRO_TEST_PROJECT_ID,
+);
 const BFF_URL = process.env.SMOKE_BFF_URL || "http://localhost:5000";
 const CLIENT_VERSION = process.env.SMOKE_CLIENT_VERSION || "smoke-1.0.0";
 const LOG_DIR = process.env.SMOKE_LOG_DIR || ".local/smoke-logs";
@@ -37,8 +40,7 @@ const INCLUDE_DISABLED = process.argv.includes("--include-disabled");
 
 const BAD_PROJECT_ID = "00000000-0000-0000-0000-000000000000";
 
-function required(name: string): string {
-  const v = process.env[name];
+function required(name: string, v: string | undefined): string {
   if (!v || !v.trim()) {
     console.error(`[smoke] missing required env var: ${name}`);
     process.exit(2);
@@ -74,9 +76,10 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-async function postBffSnag(
-  body: Partial<SnagSubmitParams>,
-): Promise<{ status: number; data: SnagSubmitResponse & Record<string, unknown> }> {
+async function postBffSnag(body: Partial<SnagSubmitParams>): Promise<{
+  status: number;
+  data: SnagSubmitResponse & Record<string, unknown>;
+}> {
   const res = await fetch(`${BFF_URL}/api/snags/submit`, {
     method: "POST",
     headers: {
@@ -93,7 +96,11 @@ async function postBffSnag(
 async function postStagingDirect(
   bearer: string,
   body: Record<string, unknown>,
-): Promise<{ status: number; bodyText: string; json: Record<string, unknown> }> {
+): Promise<{
+  status: number;
+  bodyText: string;
+  json: Record<string, unknown>;
+}> {
   const res = await fetch(`${STAGING_URL}/api/ouvro/snags`, {
     method: "POST",
     headers: {
@@ -113,7 +120,9 @@ async function postStagingDirect(
   return { status: res.status, bodyText: text, json };
 }
 
-async function requestUploadUrl(): Promise<UploadUrlResponse & { fileName: string }> {
+async function requestUploadUrl(): Promise<
+  UploadUrlResponse & { fileName: string }
+> {
   const fileName = `smoke-${Date.now()}.jpg`;
   const res = await fetch(`${STAGING_URL}/api/uploads/request-url`, {
     method: "POST",
@@ -244,13 +253,17 @@ async function scenario2ReplaySameLocalId(localId: string): Promise<void> {
   }
   if (data.duplicate !== true) {
     pass = false;
-    notes.push(`expected duplicate: true on replay, got ${String(data.duplicate)}`);
+    notes.push(
+      `expected duplicate: true on replay, got ${String(data.duplicate)}`,
+    );
   }
   if (!data.archidocSnagId) {
     pass = false;
     notes.push("missing archidocSnagId on replay");
   }
-  notes.push(`archidocSnagId=${data.archidocSnagId} duplicate=${String(data.duplicate)}`);
+  notes.push(
+    `archidocSnagId=${data.archidocSnagId} duplicate=${String(data.duplicate)}`,
+  );
 
   record({
     id: "S2",
@@ -385,7 +398,10 @@ async function scenario6UpstreamValidationPassthrough(): Promise<void> {
     localId: newLocalId("smoke-6-baddesc"),
     media: [],
   });
-  const body: Record<string, unknown> = { ...base, description: { not: "a string" } };
+  const body: Record<string, unknown> = {
+    ...base,
+    description: { not: "a string" },
+  };
   const res = await fetch(`${BFF_URL}/api/snags/submit`, {
     method: "POST",
     headers: {
@@ -447,7 +463,9 @@ async function scenario7BadBearer(): Promise<void> {
   }
   if (typeof json.error !== "string" || !/unauthor/i.test(json.error)) {
     pass = false;
-    notes.push(`expected body.error matching /unauthor/i, got ${bodyText.slice(0, 200)}`);
+    notes.push(
+      `expected body.error matching /unauthor/i, got ${bodyText.slice(0, 200)}`,
+    );
   }
   notes.push(`bodySnippet=${bodyText.slice(0, 120)}`);
 
@@ -514,7 +532,9 @@ async function main(): Promise<void> {
   console.log(`Staging:    ${STAGING_URL}`);
   console.log(`Project:    ${PROJECT_ID}`);
   console.log(`ClientVer:  ${CLIENT_VERSION}`);
-  console.log(`Disabled?:  ${INCLUDE_DISABLED ? "yes (window open)" : "no (skipped)"}`);
+  console.log(
+    `Disabled?:  ${INCLUDE_DISABLED ? "yes (window open)" : "no (skipped)"}`,
+  );
 
   try {
     await warmUp();
@@ -532,7 +552,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const scenarios: Array<{ name: string; fn: () => Promise<void> }> = [];
+  const scenarios: { name: string; fn: () => Promise<void> }[] = [];
   let s1LocalId: string | null = null;
 
   scenarios.push({
@@ -545,7 +565,10 @@ async function main(): Promise<void> {
   scenarios.push({ name: "S3 reserve", fn: scenario3Reserve });
   scenarios.push({ name: "S4 empty media", fn: scenario4EmptyMedia });
   scenarios.push({ name: "S5 bad projectId", fn: scenario5BadProjectId });
-  scenarios.push({ name: "S6 upstream VALIDATION_FAILED passthrough", fn: scenario6UpstreamValidationPassthrough });
+  scenarios.push({
+    name: "S6 upstream VALIDATION_FAILED passthrough",
+    fn: scenario6UpstreamValidationPassthrough,
+  });
   scenarios.push({ name: "S7 bad bearer", fn: scenario7BadBearer });
   scenarios.push({ name: "S8 feature disabled", fn: scenario8FeatureDisabled });
 
@@ -574,7 +597,9 @@ async function persistAndExit(): Promise<void> {
   const failed = total - passed;
 
   console.log(`\n${"=".repeat(70)}`);
-  console.log(`SUMMARY: ${passed}/${total} passed${failed > 0 ? `, ${failed} failed` : ""}`);
+  console.log(
+    `SUMMARY: ${passed}/${total} passed${failed > 0 ? `, ${failed} failed` : ""}`,
+  );
   console.log("=".repeat(70));
   for (const r of results) {
     console.log(`  ${r.pass ? "PASS" : "FAIL"} ${r.id} — ${r.name}`);
@@ -601,7 +626,10 @@ async function persistAndExit(): Promise<void> {
       2,
     ),
   ).catch((e: unknown) => {
-    console.error("[smoke] failed to write log:", e instanceof Error ? e.message : String(e));
+    console.error(
+      "[smoke] failed to write log:",
+      e instanceof Error ? e.message : String(e),
+    );
   });
   console.log(`\nLog written to: ${logPath}`);
 

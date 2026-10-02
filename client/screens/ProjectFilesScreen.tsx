@@ -6,7 +6,12 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import { FILE_CATEGORIES, type FileCategory } from "@/lib/archidoc-api";
 import { ProjectFileBrowser } from "@/components/ProjectFileBrowser";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -17,9 +22,11 @@ export default function ProjectFilesScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "ProjectFiles">>();
   const { projectId, projectName } = route.params;
 
-  const [selectedCategory, setSelectedCategory] = useState<FileCategory | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<FileCategory | null>(
+    null,
+  );
 
-  const renderCategoryTab = (category: typeof FILE_CATEGORIES[0]) => {
+  const renderCategoryTab = (category: (typeof FILE_CATEGORIES)[0]) => {
     const isActive = selectedCategory === category.key;
     return (
       <Pressable

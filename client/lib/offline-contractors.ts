@@ -36,8 +36,7 @@ class OfflineContractorsService {
     if (this.isInitialized) return;
     try {
       const entries = await this.store.load();
-      this.cache =
-        entries.find((e) => e.localId === CACHE_LOCAL_ID) ?? null;
+      this.cache = entries.find((e) => e.localId === CACHE_LOCAL_ID) ?? null;
       this.isInitialized = true;
 
       this.netInfoUnsubscribe = NetInfo.addEventListener(
@@ -100,7 +99,11 @@ class OfflineContractorsService {
     await this.initialize();
     try {
       const fresh = await this.refreshFromServer();
-      return { contractors: fresh, fromCache: false, cachedAt: this.cache?.cachedAt ?? null };
+      return {
+        contractors: fresh,
+        fromCache: false,
+        cachedAt: this.cache?.cachedAt ?? null,
+      };
     } catch (err: unknown) {
       if (this.cache) {
         return {

@@ -2,7 +2,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
-import { projectRoomsRouter } from "../project-rooms.ts";
+import { createOAuthRouter } from "../../oauth/router.ts";
 
 let upstream: http.Server;
 let upstreamPort = 0;
@@ -12,7 +12,9 @@ let receivedCookie: string | undefined;
 
 async function startApp(): Promise<{ server: http.Server; port: number }> {
   const app = express();
-  app.use("/api", projectRoomsRouter);
+  // Exercise the no-configuration boundary without inheriting real workspace
+  // credentials or pilot settings. No upstream transport is enabled.
+  app.use("/api", createOAuthRouter({ config: () => undefined }));
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, resolve));
   return { server, port: (server.address() as { port: number }).port };
@@ -28,7 +30,14 @@ describe("GET /api/project-rooms", () => {
       res.end(
         JSON.stringify({
           projectId: "project-a",
-          rooms: [{ reference: "A-01", name: "Entrée", floor: "RDC", roomNumber: "01" }],
+          rooms: [
+            {
+              reference: "A-01",
+              name: "Entrée",
+              floor: "RDC",
+              roomNumber: "01",
+            },
+          ],
         }),
       );
     });
@@ -56,8 +65,8 @@ describe("GET /api/project-rooms", () => {
         `http://localhost:${port}/api/project-rooms?projectId=project-a`,
       );
       const body = (await response.json()) as { error?: string };
-       assert.equal(response.status, 503);
-       assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
+      assert.equal(response.status, 503);
+      assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
       assert.equal(receivedPath, "");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -69,15 +78,18 @@ describe("GET /api/project-rooms", () => {
       "/confirmed/projects/{projectId}/rooms";
     const { server, port } = await startApp();
     try {
-       const response = await fetch(`http://localhost:${port}/api/project-rooms?projectId=project%20a`, {
-         headers: { Cookie: "connect.sid=untrusted" },
-       });
-       const body = (await response.json()) as { error?: string };
-       assert.equal(response.status, 503);
-       assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
-       assert.equal(receivedPath, "");
-       assert.equal(receivedAuthorization, undefined);
-       assert.equal(receivedCookie, undefined);
+      const response = await fetch(
+        `http://localhost:${port}/api/project-rooms?projectId=project%20a`,
+        {
+          headers: { Cookie: "connect.sid=untrusted" },
+        },
+      );
+      const body = (await response.json()) as { error?: string };
+      assert.equal(response.status, 503);
+      assert.equal(body.error, "ROOM_AUTH_UNAVAILABLE");
+      assert.equal(receivedPath, "");
+      assert.equal(receivedAuthorization, undefined);
+      assert.equal(receivedCookie, undefined);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

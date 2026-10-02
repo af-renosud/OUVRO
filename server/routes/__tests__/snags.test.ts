@@ -71,11 +71,7 @@ async function postSnag(
   };
 }
 
-const okValidate = (
-  _req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+const okValidate = (_req: Request, res: Response, next: NextFunction) => {
   res.locals.archidocApiUrl = "https://archidoc.test";
   next();
 };
@@ -112,7 +108,10 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
         assert.equal("roomSelection" in forwarded, false);
         assert.equal("roomId" in forwarded, false);
         assert.equal("id" in forwarded, false);
-        assert.equal(JSON.stringify(forwarded).includes("room-id-do-not-send"), false);
+        assert.equal(
+          JSON.stringify(forwarded).includes("room-id-do-not-send"),
+          false,
+        );
       });
     });
   }
@@ -128,7 +127,9 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
         receivedUrl = url;
         receivedPayload = payload;
         receivedClientVersion = clientVersion;
-        return { data: { id: "snag-archidoc-xyz", deepLink: "ouvro://snag/xyz" } };
+        return {
+          data: { id: "snag-archidoc-xyz", deepLink: "ouvro://snag/xyz" },
+        };
       },
     };
 
@@ -196,7 +197,10 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
       },
     };
     await withServer(deps, async (port) => {
-      const { status, data } = await postSnag(port, { ...VALID_BODY, media: [] });
+      const { status, data } = await postSnag(port, {
+        ...VALID_BODY,
+        media: [],
+      });
       assert.equal(status, 200, `expected 200, got ${status}: ${data.error}`);
       assert.equal(data.archidocSnagId, "snag-empty-media");
     });
@@ -215,7 +219,11 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
       const body = {
         ...VALID_BODY,
         media: [
-          { type: "photo", objectPath: "ouvro/snags/x.jpg", mimeType: "image/jpeg" },
+          {
+            type: "photo",
+            objectPath: "ouvro/snags/x.jpg",
+            mimeType: "image/jpeg",
+          },
         ],
       };
       const { status, data } = await postSnag(port, body);
@@ -236,7 +244,10 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
       },
     };
     await withServer(deps, async (port) => {
-      const { status, data } = await postSnag(port, { ...VALID_BODY, title: "   " });
+      const { status, data } = await postSnag(port, {
+        ...VALID_BODY,
+        title: "   ",
+      });
       assert.equal(status, 400);
       assert.equal(data.code, "VALIDATION_FAILED");
       assert.match(String(data.error), /title/);
@@ -297,7 +308,11 @@ describe("POST /api/snags/submit — 4xx permanent failure semantics", () => {
       });
       assert.equal(status, 400);
       assert.equal(data.success, false);
-      assert.equal(forwardCalled, false, "forward must not be called on validation failure");
+      assert.equal(
+        forwardCalled,
+        false,
+        "forward must not be called on validation failure",
+      );
     });
   });
 });
@@ -341,7 +356,7 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
         },
       });
       assert.equal(status, 503);
-       assert.equal(data.code, "ROOM_REFERENCE_UNAVAILABLE");
+      assert.equal(data.code, "ROOM_REFERENCE_UNAVAILABLE");
       assert.equal(forwarded, false);
     });
   });
@@ -360,19 +375,22 @@ describe("POST /api/snags/submit — 503 transient failure semantics", () => {
       await withServer(deps, async (port) => {
         const { status } = await postSnag(port, {
           ...VALID_BODY,
-           location: "beside the door",
-           roomSelection: {
+          location: "beside the door",
+          roomSelection: {
             projectId: VALID_BODY.projectId,
             id: "room-7",
-             reference: "RDC.01.Entrée",
+            reference: "RDC.01.Entrée",
             name: "Cuisine",
           },
         });
         assert.equal(status, 200);
-         assert.equal(receivedPayload.location, "RDC.01.Entrée — beside the door");
-         assert.equal(receivedPayload.confirmedRoomKey, undefined);
+        assert.equal(
+          receivedPayload.location,
+          "RDC.01.Entrée — beside the door",
+        );
+        assert.equal(receivedPayload.confirmedRoomKey, undefined);
         assert.equal(receivedPayload.roomSelection, undefined);
-         assert.equal(receivedPayload.roomId, undefined);
+        assert.equal(receivedPayload.roomId, undefined);
       });
     } finally {
       delete process.env.ARCHIDOC_SNAG_ROOM_FIELD;
@@ -385,15 +403,24 @@ describe("POST /api/snags/submit — location validation", () => {
     let forwards = 0;
     const deps: SnagsRouterDeps = {
       validateArchidocUrl: okValidate,
-      forwardToArchidoc: async () => { forwards++; return { data: { id: "unexpected" } }; },
+      forwardToArchidoc: async () => {
+        forwards++;
+        return { data: { id: "unexpected" } };
+      },
     };
     await withServer(deps, async (port) => {
       for (const change of [
         { roomSelection: { projectId: "other", reference: "R" } },
-        { roomSelection: { projectId: VALID_BODY.projectId, reference: "R" }, location: "x".repeat(500) },
+        {
+          roomSelection: { projectId: VALID_BODY.projectId, reference: "R" },
+          location: "x".repeat(500),
+        },
         { location: "😀".repeat(251) },
       ]) {
-        const { status, data } = await postSnag(port, { ...VALID_BODY, ...change });
+        const { status, data } = await postSnag(port, {
+          ...VALID_BODY,
+          ...change,
+        });
         assert.equal(status, 400);
         assert.equal(data.code, "VALIDATION_FAILED");
       }
@@ -401,21 +428,29 @@ describe("POST /api/snags/submit — location validation", () => {
     });
   });
   it("accepts reference-only legacy selections with empty names and leaves dedup response unchanged", async () => {
-    await withServer({
-      validateArchidocUrl: okValidate,
-      forwardToArchidoc: async (_url, payload) => {
-        assert.equal(payload.location, "A-01");
-        assert.equal(payload.roomId, undefined);
-        return { data: { id: "already-created", duplicate: true } };
+    await withServer(
+      {
+        validateArchidocUrl: okValidate,
+        forwardToArchidoc: async (_url, payload) => {
+          assert.equal(payload.location, "A-01");
+          assert.equal(payload.roomId, undefined);
+          return { data: { id: "already-created", duplicate: true } };
+        },
       },
-    }, async (port) => {
-      const { status, data } = await postSnag(port, {
-        ...VALID_BODY,
-        roomSelection: { projectId: VALID_BODY.projectId, id: "legacy", reference: "A-01", name: "" },
-      });
-      assert.equal(status, 200);
-      assert.equal(data.duplicate, true);
-    });
+      async (port) => {
+        const { status, data } = await postSnag(port, {
+          ...VALID_BODY,
+          roomSelection: {
+            projectId: VALID_BODY.projectId,
+            id: "legacy",
+            reference: "A-01",
+            name: "",
+          },
+        });
+        assert.equal(status, 200);
+        assert.equal(data.duplicate, true);
+      },
+    );
   });
 });
 
@@ -501,10 +536,7 @@ describe("defaultForwardToArchidoc — URL, headers, and retry semantics", () =>
       undefined,
       "Authorization header must be absent when OUVRO_API_KEY is unset",
     );
-    assert.equal(
-      capturedHeaders["x-ouvro-client-version"],
-      "3.1.0",
-    );
+    assert.equal(capturedHeaders["x-ouvro-client-version"], "3.1.0");
   });
 
   it("returns 4xx error verbatim (permanent failure, no retry)", async () => {

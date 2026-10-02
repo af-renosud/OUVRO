@@ -1,9 +1,19 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 import { getApiUrl } from "./query-client";
-import type { TaskPriority, TaskClassification, TaskSyncPayload, TaskSyncSuccessResponse, TaskSyncErrorResponse } from "../../shared/task-sync-types";
+import type {
+  TaskPriority,
+  TaskClassification,
+  TaskSyncPayload,
+  TaskSyncSuccessResponse,
+  TaskSyncErrorResponse,
+} from "../../shared/task-sync-types";
 
 export type TaskSyncState =
   | "pending"
@@ -56,7 +66,7 @@ class OfflineTaskService {
   private store = new DurableQueueStore<OfflineTask>(
     "ouvro_pending_tasks",
     "ouvro_tasks",
-    "OfflineTasks"
+    "OfflineTasks",
   );
   private isInitialized = false;
   private isSyncing = false;
@@ -92,14 +102,22 @@ class OfflineTaskService {
         this.tasks.set(task.localId, task);
       });
       this.isInitialized = true;
-      if (__DEV__) console.log("[OfflineTasks] Initialized with", this.tasks.size, "tasks");
+      if (__DEV__)
+        console.log(
+          "[OfflineTasks] Initialized with",
+          this.tasks.size,
+          "tasks",
+        );
 
       this.startNetworkListener();
       this.startAutoRetryTimer();
 
       const netState = await NetInfo.fetch();
       if (netState.isConnected && this.getAcceptedCount() > 0) {
-        if (__DEV__) console.log("[OfflineTasks] Network available on init, syncing accepted tasks");
+        if (__DEV__)
+          console.log(
+            "[OfflineTasks] Network available on init, syncing accepted tasks",
+          );
         this.syncAllPending().catch(() => {});
       }
     } catch (error) {
@@ -108,30 +126,46 @@ class OfflineTaskService {
   }
 
   private startNetworkListener(): void {
-    this.netInfoUnsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-      if (state.isConnected && this.getAcceptedCount() > 0 && !this.isSyncing) {
-        if (__DEV__) console.log("[OfflineTasks] Network reconnected, reviving + auto-syncing tasks");
-        // Revive accepted tasks that exhausted their retries so they resume
-        // automatically. Recorded audio is never discarded.
-        this.reviveIncomplete();
-        this.persist()
-          .then(() => {
-            this.emit("stateChanged");
-            return this.syncAllPending();
-          })
-          .catch(() => {});
-      }
-    });
+    this.netInfoUnsubscribe = NetInfo.addEventListener(
+      (state: NetInfoState) => {
+        if (
+          state.isConnected &&
+          this.getAcceptedCount() > 0 &&
+          !this.isSyncing
+        ) {
+          if (__DEV__)
+            console.log(
+              "[OfflineTasks] Network reconnected, reviving + auto-syncing tasks",
+            );
+          // Revive accepted tasks that exhausted their retries so they resume
+          // automatically. Recorded audio is never discarded.
+          this.reviveIncomplete();
+          this.persist()
+            .then(() => {
+              this.emit("stateChanged");
+              return this.syncAllPending();
+            })
+            .catch(() => {});
+        }
+      },
+    );
   }
 
   private startAutoRetryTimer(): void {
     this.autoRetryTimer = setInterval(() => {
       if (this.getAcceptedCount() > 0 && !this.isSyncing) {
         const retriable = Array.from(this.tasks.values()).filter(
-          (t) => t.syncState === "accepted" && t.retryCount < OfflineTaskService.MAX_AUTO_RETRIES
+          (t) =>
+            t.syncState === "accepted" &&
+            t.retryCount < OfflineTaskService.MAX_AUTO_RETRIES,
         );
         if (retriable.length > 0) {
-          if (__DEV__) console.log("[OfflineTasks] Auto-retry:", retriable.length, "tasks");
+          if (__DEV__)
+            console.log(
+              "[OfflineTasks] Auto-retry:",
+              retriable.length,
+              "tasks",
+            );
           this.syncAllPending().catch(() => {});
         }
       }
@@ -154,7 +188,9 @@ class OfflineTaskService {
   }
 
   subscribe(listener: TaskEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: TaskEventType, data?: unknown): void {
@@ -181,12 +217,19 @@ class OfflineTaskService {
      * hand-off callers never need lenient follow-up updates. */
     acceptedTranscription?: string;
   }): Promise<string> {
-    params = { ...params, projectId: requireProjectId(params.projectId, "tâche") };
+    params = {
+      ...params,
+      projectId: requireProjectId(params.projectId, "tâche"),
+    };
     const localId = `task_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const now = new Date().toISOString();
 
-    const fileName = params.audioUri.split("/").pop() || `task_${Date.now()}.m4a`;
-    const durableUri = await this.store.copyToDurableStorage(params.audioUri, fileName);
+    const fileName =
+      params.audioUri.split("/").pop() || `task_${Date.now()}.m4a`;
+    const durableUri = await this.store.copyToDurableStorage(
+      params.audioUri,
+      fileName,
+    );
 
     let audioFileSize: number | undefined;
     try {
@@ -233,12 +276,23 @@ class OfflineTaskService {
     this.emit("taskAdded", { localId });
     this.emit("stateChanged");
 
-    if (__DEV__) console.log("[OfflineTasks] Added task:", localId, "audio saved at:", durableUri);
+    if (__DEV__)
+      console.log(
+        "[OfflineTasks] Added task:",
+        localId,
+        "audio saved at:",
+        durableUri,
+      );
 
     return localId;
   }
 
-  async updateTask(localId: string, updates: Partial<Pick<OfflineTask, "transcription" | "editedTranscription" | "syncState">>): Promise<void> {
+  async updateTask(
+    localId: string,
+    updates: Partial<
+      Pick<OfflineTask, "transcription" | "editedTranscription" | "syncState">
+    >,
+  ): Promise<void> {
     const task = this.tasks.get(localId);
     if (!task) return;
 
@@ -250,7 +304,11 @@ class OfflineTaskService {
     this.emit("stateChanged");
   }
 
-  async acceptTask(localId: string, finalTranscription: string, options?: { priority?: TaskPriority; classification?: TaskClassification }): Promise<void> {
+  async acceptTask(
+    localId: string,
+    finalTranscription: string,
+    options?: { priority?: TaskPriority; classification?: TaskClassification },
+  ): Promise<void> {
     const task = this.tasks.get(localId);
     if (!task) return;
 
@@ -279,14 +337,20 @@ class OfflineTaskService {
   }
 
   /** Repair path: assign a project to a task stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const task = this.tasks.get(localId);
     if (!task) return;
     applyProjectAssignment(task, assignment, new Date().toISOString());
     // Tasks only sync from the "accepted" state; a repaired task with a
     // transcription must go back to accepted (mirrors retryTask) or it
     // would sit in "pending" with no visible action.
-    if (task.syncState === "pending" && (task.editedTranscription || task.transcription)) {
+    if (
+      task.syncState === "pending" &&
+      (task.editedTranscription || task.transcription)
+    ) {
       task.syncState = "accepted";
     }
     await this.persist();
@@ -351,7 +415,8 @@ class OfflineTaskService {
 
   getTasks(): OfflineTask[] {
     return Array.from(this.tasks.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
@@ -361,13 +426,13 @@ class OfflineTaskService {
 
   getPendingCount(): number {
     return Array.from(this.tasks.values()).filter(
-      (t) => t.syncState !== "complete"
+      (t) => t.syncState !== "complete",
     ).length;
   }
 
   getAcceptedCount(): number {
     return Array.from(this.tasks.values()).filter(
-      (t) => t.syncState === "accepted"
+      (t) => t.syncState === "accepted",
     ).length;
   }
 
@@ -376,7 +441,12 @@ class OfflineTaskService {
     if (!task) return;
 
     if (task.syncState !== "accepted") {
-      if (__DEV__) console.warn("[OfflineTasks] syncTask: task not in accepted state:", localId, task.syncState);
+      if (__DEV__)
+        console.warn(
+          "[OfflineTasks] syncTask: task not in accepted state:",
+          localId,
+          task.syncState,
+        );
       return;
     }
 
@@ -391,7 +461,8 @@ class OfflineTaskService {
       const baseUrl = getApiUrl();
       const url = new URL("/api/tasks/sync", baseUrl);
 
-      const transcriptionText = task.editedTranscription || task.transcription || "";
+      const transcriptionText =
+        task.editedTranscription || task.transcription || "";
 
       let audioBase64: string | undefined;
       if (!transcriptionText && task.audioUri) {
@@ -403,16 +474,27 @@ class OfflineTaskService {
             const fileSizeBytes = "size" in fileInfo ? fileInfo.size : 0;
             const fileSizeMB = fileSizeBytes / (1024 * 1024);
             if (fileSizeMB > 10) {
-              console.warn(`[OfflineTasks] Audio file is large (${fileSizeMB.toFixed(1)}MB), reading may use significant memory`);
+              console.warn(
+                `[OfflineTasks] Audio file is large (${fileSizeMB.toFixed(1)}MB), reading may use significant memory`,
+              );
             }
             audioBase64 = await FileSystem.readAsStringAsync(task.audioUri, {
               encoding: FileSystem.EncodingType.Base64,
             });
-            if (__DEV__) console.log("[OfflineTasks] Read audio base64 for task:", localId, "size:", audioBase64.length);
+            if (__DEV__)
+              console.log(
+                "[OfflineTasks] Read audio base64 for task:",
+                localId,
+                "size:",
+                audioBase64.length,
+              );
           }
         } catch (e: unknown) {
           const errMsg = e instanceof Error ? e.message : String(e);
-          console.warn("[OfflineTasks] Failed to read audio file for base64:", errMsg);
+          console.warn(
+            "[OfflineTasks] Failed to read audio file for base64:",
+            errMsg,
+          );
         }
       }
 
@@ -445,7 +527,13 @@ class OfflineTaskService {
         await this.persist();
         this.emit("taskSynced", { localId });
         this.emit("stateChanged");
-        if (__DEV__) console.log("[OfflineTasks] Task synced:", localId, "remoteId:", data.archidocTaskId);
+        if (__DEV__)
+          console.log(
+            "[OfflineTasks] Task synced:",
+            localId,
+            "remoteId:",
+            data.archidocTaskId,
+          );
       } else if (res.status === 400) {
         const data = (await res.json()) as TaskSyncErrorResponse;
         task.syncState = "failed";
@@ -454,7 +542,12 @@ class OfflineTaskService {
         await this.persist();
         this.emit("taskFailed", { localId, error: task.lastSyncError });
         this.emit("stateChanged");
-        if (__DEV__) console.warn("[OfflineTasks] Task failed (400):", localId, data.error);
+        if (__DEV__)
+          console.warn(
+            "[OfflineTasks] Task failed (400):",
+            localId,
+            data.error,
+          );
       } else {
         let errorMsg = `Server error (${res.status})`;
         try {
@@ -468,7 +561,8 @@ class OfflineTaskService {
         await this.persist();
         this.emit("taskUpdated", { localId });
         this.emit("stateChanged");
-        if (__DEV__) console.warn("[OfflineTasks] Task sync retry:", localId, errorMsg);
+        if (__DEV__)
+          console.warn("[OfflineTasks] Task sync retry:", localId, errorMsg);
       }
     } catch (error: unknown) {
       const errMsg = error instanceof Error ? error.message : "Network error";
@@ -479,25 +573,32 @@ class OfflineTaskService {
       await this.persist();
       this.emit("taskUpdated", { localId });
       this.emit("stateChanged");
-      if (__DEV__) console.warn("[OfflineTasks] Task sync network error:", localId, error);
+      if (__DEV__)
+        console.warn("[OfflineTasks] Task sync network error:", localId, error);
     }
   }
 
   async syncAllPending(): Promise<void> {
     if (this.isSyncing) {
-      if (__DEV__) console.log("[OfflineTasks] syncAllPending: already syncing, skipping");
+      if (__DEV__)
+        console.log("[OfflineTasks] syncAllPending: already syncing, skipping");
       return;
     }
 
     const acceptedTasks = Array.from(this.tasks.values()).filter(
-      (t) => t.syncState === "accepted"
+      (t) => t.syncState === "accepted",
     );
 
     if (acceptedTasks.length === 0) return;
 
     this.isSyncing = true;
     this.emit("stateChanged");
-    if (__DEV__) console.log("[OfflineTasks] syncAllPending:", acceptedTasks.length, "tasks");
+    if (__DEV__)
+      console.log(
+        "[OfflineTasks] syncAllPending:",
+        acceptedTasks.length,
+        "tasks",
+      );
 
     try {
       for (const task of acceptedTasks) {

@@ -291,7 +291,7 @@ export default function ProjectDetailScreen() {
             <ThemedText
               style={[styles.emptySubtext, { color: theme.textTertiary }]}
             >
-              Tap "New Observation" to capture site documentation
+              Tap &quot;New Observation&quot; to capture site documentation
             </ThemedText>
           </View>
         }

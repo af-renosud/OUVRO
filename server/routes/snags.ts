@@ -133,10 +133,7 @@ export async function defaultForwardToArchidoc(
       };
     }
     return {
-      error:
-        parsedMessage ||
-        parsedCode ||
-        "Failed to submit snag to ArchiDoc",
+      error: parsedMessage || parsedCode || "Failed to submit snag to ArchiDoc",
       status: response.status,
       code: parsedCode,
     };
@@ -239,9 +236,12 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
         for (const m of body.media) {
           const err = validateMediaItem(m);
           if (err) {
-            return res
-              .status(400)
-              .json({ success: false, error: err, code: "VALIDATION_FAILED", localId });
+            return res.status(400).json({
+              success: false,
+              error: err,
+              code: "VALIDATION_FAILED",
+              localId,
+            });
           }
         }
         if (body.severity && !ALLOWED_SEVERITIES.has(body.severity)) {
@@ -252,23 +252,42 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
             localId,
           });
         }
-        if (body.roomSelection && (typeof body.roomSelection !== "object" ||
-            Array.isArray(body.roomSelection))) {
-          return res.status(400).json({ success: false, error: "Invalid roomSelection", code: "VALIDATION_FAILED", localId });
+        if (
+          body.roomSelection &&
+          (typeof body.roomSelection !== "object" ||
+            Array.isArray(body.roomSelection))
+        ) {
+          return res.status(400).json({
+            success: false,
+            error: "Invalid roomSelection",
+            code: "VALIDATION_FAILED",
+            localId,
+          });
         }
         let composedLocation: string | undefined;
         try {
-          composedLocation = composeSnagLocation(body.location, body.roomSelection, body.projectId);
+          composedLocation = composeSnagLocation(
+            body.location,
+            body.roomSelection,
+            body.projectId,
+          );
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Invalid location";
-          return res.status(message === "ROOM_REFERENCE_UNAVAILABLE" ? 503 : 400).json({
-            success: false,
-            error: message === "ROOM_REFERENCE_UNAVAILABLE"
-              ? "Queued room selection has no reference; keep capture pending until manually resolved"
-              : message,
-            code: message === "ROOM_REFERENCE_UNAVAILABLE" ? message : "VALIDATION_FAILED",
-            localId,
-          });
+          const message =
+            error instanceof Error ? error.message : "Invalid location";
+          return res
+            .status(message === "ROOM_REFERENCE_UNAVAILABLE" ? 503 : 400)
+            .json({
+              success: false,
+              error:
+                message === "ROOM_REFERENCE_UNAVAILABLE"
+                  ? "Queued room selection has no reference; keep capture pending until manually resolved"
+                  : message,
+              code:
+                message === "ROOM_REFERENCE_UNAVAILABLE"
+                  ? message
+                  : "VALIDATION_FAILED",
+              localId,
+            });
         }
 
         const archidocApiUrl: string = res.locals.archidocApiUrl;
@@ -287,7 +306,9 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           ...(body.description ? { description: body.description } : {}),
           ...(body.severity ? { severity: body.severity } : {}),
           ...(body.contractorId ? { contractorId: body.contractorId } : {}),
-          ...(body.contractorName ? { contractorName: body.contractorName } : {}),
+          ...(body.contractorName
+            ? { contractorName: body.contractorName }
+            : {}),
           ...(composedLocation ? { location: composedLocation } : {}),
         };
 
@@ -315,12 +336,15 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           (result.data?.deepLink as string) ||
           (result.data?.deep_link as string) ||
           undefined;
-        const duplicate: boolean =
-          result.data?.duplicate === true;
+        const duplicate: boolean = result.data?.duplicate === true;
 
-        return res
-          .status(200)
-          .json({ success: true, localId, archidocSnagId, deepLink, duplicate });
+        return res.status(200).json({
+          success: true,
+          localId,
+          archidocSnagId,
+          deepLink,
+          duplicate,
+        });
       } catch (error: unknown) {
         const { status, message } = formatServerError(error, "Snag Submit");
         const responseStatus = status === 503 || status === 504 ? status : 502;

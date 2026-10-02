@@ -3,7 +3,11 @@ import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import * as FileSystem from "expo-file-system/legacy";
 import { apiRequest, getApiUrl } from "./query-client";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 
 const STORAGE_KEYS = {
   PENDING_OBSERVATIONS: "ouvro_pending_observations",
@@ -26,7 +30,7 @@ export interface OfflineMedia {
   remoteUrl?: string;
 }
 
-export type ObservationSyncState = 
+export type ObservationSyncState =
   | "pending"
   | "uploading_metadata"
   | "uploading_media"
@@ -77,7 +81,7 @@ export interface SyncProgress {
   bytesTotal: number;
 }
 
-type SyncEventType = 
+type SyncEventType =
   | "stateChanged"
   | "progressUpdated"
   | "observationSynced"
@@ -100,7 +104,10 @@ const AUTO_RETRY_INTERVAL_MS = 120000;
 const AUTO_RETRY_MAX_ATTEMPTS = 20;
 const AUTO_RETRY_MAX_BACKOFF_MS = 600000;
 
-async function extractApiError(response: Response, fallback: string): Promise<string> {
+async function extractApiError(
+  response: Response,
+  fallback: string,
+): Promise<string> {
   try {
     const text = await response.text();
     try {
@@ -118,18 +125,35 @@ function parseErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     const msg = error.message;
 
-    if (msg.includes("<!DOCTYPE") || msg.includes("<html") || msg.includes("502") || msg.includes("503") || msg.includes("504")) {
-      if (msg.includes("502")) return "Server temporarily unavailable (502). Will retry automatically.";
-      if (msg.includes("503")) return "Server is restarting (503). Will retry automatically.";
-      if (msg.includes("504")) return "Server took too long to respond (504). Will retry automatically.";
+    if (
+      msg.includes("<!DOCTYPE") ||
+      msg.includes("<html") ||
+      msg.includes("502") ||
+      msg.includes("503") ||
+      msg.includes("504")
+    ) {
+      if (msg.includes("502"))
+        return "Server temporarily unavailable (502). Will retry automatically.";
+      if (msg.includes("503"))
+        return "Server is restarting (503). Will retry automatically.";
+      if (msg.includes("504"))
+        return "Server took too long to respond (504). Will retry automatically.";
       return "Server returned an error page. Will retry automatically.";
     }
 
-    if (msg.includes("timed out") || msg.includes("AbortError") || msg.includes("timeout")) {
+    if (
+      msg.includes("timed out") ||
+      msg.includes("AbortError") ||
+      msg.includes("timeout")
+    ) {
       return "Request timed out. Will retry automatically.";
     }
 
-    if (msg.includes("Network request failed") || msg.includes("network") || msg.includes("fetch")) {
+    if (
+      msg.includes("Network request failed") ||
+      msg.includes("network") ||
+      msg.includes("fetch")
+    ) {
       return "No internet connection. Will retry when connected.";
     }
 
@@ -147,7 +171,7 @@ class OfflineSyncService {
   private store = new DurableQueueStore<OfflineObservation>(
     STORAGE_KEYS.PENDING_OBSERVATIONS,
     "ouvro_media",
-    "OfflineSync"
+    "OfflineSync",
   );
   private isInitialized = false;
   private isSyncing = false;
@@ -175,11 +199,14 @@ class OfflineSyncService {
       ]);
 
       parsed.forEach((obs) => {
-        if (obs.syncState === "uploading_metadata" || obs.syncState === "uploading_media") {
+        if (
+          obs.syncState === "uploading_metadata" ||
+          obs.syncState === "uploading_media"
+        ) {
           obs.syncState = "pending";
           obs.lastSyncError = "Upload interrupted - will retry";
         }
-        
+
         obs.media.forEach((media) => {
           if (media.syncState === "uploading") {
             media.syncState = "pending";
@@ -187,7 +214,7 @@ class OfflineSyncService {
             media.lastError = "Upload interrupted - will retry";
           }
         });
-        
+
         this.observations.set(obs.localId, obs);
       });
 
@@ -198,9 +225,9 @@ class OfflineSyncService {
       NetInfo.addEventListener((state) => {
         const wasConnected = this.networkState?.isConnected;
         this.networkState = state;
-        this.emit("networkChanged", { 
-          isConnected: state.isConnected, 
-          isWifi: state.type === "wifi" 
+        this.emit("networkChanged", {
+          isConnected: state.isConnected,
+          isWifi: state.type === "wifi",
         });
 
         if (!wasConnected && state.isConnected) {
@@ -235,8 +262,13 @@ class OfflineSyncService {
 
       this.networkState = await NetInfo.fetch();
       this.isInitialized = true;
-      
-      if (__DEV__) console.log("[OfflineSync] Initialized with", this.observations.size, "pending observations");
+
+      if (__DEV__)
+        console.log(
+          "[OfflineSync] Initialized with",
+          this.observations.size,
+          "pending observations",
+        );
 
       if (this.getPendingCount() > 0 && this.isNetworkAvailable()) {
         this.scheduleAutoRetry();
@@ -247,7 +279,9 @@ class OfflineSyncService {
   }
 
   subscribe(listener: SyncEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: SyncEventType, data?: unknown): void {
@@ -262,7 +296,7 @@ class OfflineSyncService {
     this.settings = { ...this.settings, ...settings };
     await AsyncStorage.setItem(
       STORAGE_KEYS.SYNC_SETTINGS,
-      JSON.stringify(this.settings)
+      JSON.stringify(this.settings),
     );
     this.emit("stateChanged");
   }
@@ -271,15 +305,29 @@ class OfflineSyncService {
     return { ...this.settings };
   }
 
-  async addObservation(observation: Omit<OfflineObservation, "localId" | "syncState" | "retryCount" | "totalMediaSize" | "uploadedMediaSize" | "createdAt" | "modifiedAt">): Promise<string> {
+  async addObservation(
+    observation: Omit<
+      OfflineObservation,
+      | "localId"
+      | "syncState"
+      | "retryCount"
+      | "totalMediaSize"
+      | "uploadedMediaSize"
+      | "createdAt"
+      | "modifiedAt"
+    >,
+  ): Promise<string> {
     const projectId = requireProjectId(observation.projectId, "observation");
     observation = { ...observation, projectId, archidocProjectId: projectId };
     const localId = `obs_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const now = new Date().toISOString();
-    
+
     const durableMedia = await Promise.all(
       observation.media.map(async (m) => {
-        const durableUri = await this.store.copyToDurableStorage(m.localUri, m.fileName);
+        const durableUri = await this.store.copyToDurableStorage(
+          m.localUri,
+          m.fileName,
+        );
         return {
           ...m,
           localUri: durableUri,
@@ -287,11 +335,14 @@ class OfflineSyncService {
           uploadProgress: 0,
           retryCount: 0,
         };
-      })
+      }),
     );
-    
-    const totalMediaSize = durableMedia.reduce((sum, m) => sum + (m.fileSize || 0), 0);
-    
+
+    const totalMediaSize = durableMedia.reduce(
+      (sum, m) => sum + (m.fileSize || 0),
+      0,
+    );
+
     const offlineObs: OfflineObservation = {
       ...observation,
       localId,
@@ -307,20 +358,23 @@ class OfflineSyncService {
     this.observations.set(localId, offlineObs);
     await this.persist();
     this.emit("stateChanged");
-    
+
     if (__DEV__) console.log("[OfflineSync] Added observation:", localId);
-    
+
     if (this.settings.autoSync && this.canSync()) {
       this.startSync();
     } else if (this.canSync()) {
       this.scheduleAutoRetry();
     }
-    
+
     return localId;
   }
 
   /** Repair path: assign a project to an observation stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const obs = this.observations.get(localId);
     if (!obs) return;
     applyProjectAssignment(obs, assignment, new Date().toISOString());
@@ -329,7 +383,15 @@ class OfflineSyncService {
     this.emit("stateChanged");
   }
 
-  async updateObservation(localId: string, updates: Partial<Pick<OfflineObservation, "title" | "description" | "transcription" | "translatedText">>): Promise<void> {
+  async updateObservation(
+    localId: string,
+    updates: Partial<
+      Pick<
+        OfflineObservation,
+        "title" | "description" | "transcription" | "translatedText"
+      >
+    >,
+  ): Promise<void> {
     const obs = this.observations.get(localId);
     if (!obs) return;
 
@@ -351,7 +413,7 @@ class OfflineSyncService {
         await this.store.deleteFile(media.localUri);
       }
     }
-    
+
     this.observations.delete(localId);
     await this.persist();
     this.emit("stateChanged");
@@ -359,7 +421,8 @@ class OfflineSyncService {
 
   getObservations(): OfflineObservation[] {
     return Array.from(this.observations.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
@@ -369,7 +432,7 @@ class OfflineSyncService {
 
   getPendingCount(): number {
     return Array.from(this.observations.values()).filter(
-      (obs) => obs.syncState !== "complete"
+      (obs) => obs.syncState !== "complete",
     ).length;
   }
 
@@ -379,7 +442,8 @@ class OfflineSyncService {
 
   isNetworkAvailable(): boolean {
     if (!this.networkState?.isConnected) return false;
-    if (this.settings.wifiOnly && this.networkState.type !== "wifi") return false;
+    if (this.settings.wifiOnly && this.networkState.type !== "wifi")
+      return false;
     return true;
   }
 
@@ -393,13 +457,13 @@ class OfflineSyncService {
       const url = new URL("/api/health", baseUrl);
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 8000);
-      
-      const response = await fetch(url.toString(), { 
+
+      const response = await fetch(url.toString(), {
         method: "GET",
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      
+
       return response.ok || response.status === 404;
     } catch (error) {
       console.warn("[OfflineSync] Pre-flight check failed:", error);
@@ -413,24 +477,28 @@ class OfflineSyncService {
     }
 
     if (this.autoRetryAttempts >= AUTO_RETRY_MAX_ATTEMPTS) {
-      console.warn("[OfflineSync] Max auto-retry attempts reached. Manual sync required.");
+      console.warn(
+        "[OfflineSync] Max auto-retry attempts reached. Manual sync required.",
+      );
       return;
     }
 
     const backoffMs = Math.min(
       AUTO_RETRY_INTERVAL_MS * Math.pow(1.5, this.autoRetryAttempts),
-      AUTO_RETRY_MAX_BACKOFF_MS
+      AUTO_RETRY_MAX_BACKOFF_MS,
     );
 
     if (__DEV__) {
-      console.log(`[OfflineSync] Scheduling auto-retry #${this.autoRetryAttempts + 1} in ${Math.round(backoffMs / 1000)}s`);
+      console.log(
+        `[OfflineSync] Scheduling auto-retry #${this.autoRetryAttempts + 1} in ${Math.round(backoffMs / 1000)}s`,
+      );
     }
 
     this.autoRetryTimer = setTimeout(async () => {
       if (this.getPendingCount() > 0 && this.canSync()) {
         this.autoRetryAttempts++;
         await this.startSync();
-        
+
         if (this.getPendingCount() > 0) {
           this.scheduleAutoRetry();
         } else {
@@ -457,7 +525,7 @@ class OfflineSyncService {
     // auto-retry scheduler (AUTO_RETRY_MAX_ATTEMPTS), which pauses — it never
     // parks items in an unrecoverable state.
     const pendingObs = this.getObservations().filter(
-      (obs) => obs.syncState !== "complete"
+      (obs) => obs.syncState !== "complete",
     );
 
     if (pendingObs.length === 0) {
@@ -468,7 +536,7 @@ class OfflineSyncService {
     const serverReachable = await this.preflightCheck();
     if (!serverReachable) {
       console.warn("[OfflineSync] Server unreachable, will retry later");
-      pendingObs.forEach(obs => {
+      pendingObs.forEach((obs) => {
         obs.lastSyncError = "Server unreachable. Will retry automatically.";
       });
       await this.persist();
@@ -479,7 +547,7 @@ class OfflineSyncService {
 
     this.isSyncing = true;
     this.currentAbortController = new AbortController();
-    
+
     this.syncProgress = {
       isActive: true,
       overallProgress: 0,
@@ -489,7 +557,7 @@ class OfflineSyncService {
       bytesUploaded: 0,
       bytesTotal: pendingObs.reduce((sum, obs) => sum + obs.totalMediaSize, 0),
     };
-    
+
     this.emit("syncStarted");
     this.emit("progressUpdated", this.syncProgress);
 
@@ -498,14 +566,14 @@ class OfflineSyncService {
     try {
       for (const obs of pendingObs) {
         if (this.currentAbortController.signal.aborted) break;
-        
+
         try {
           await this.syncObservation(obs);
         } catch {
           allSucceeded = false;
         }
       }
-      
+
       this.emit("syncCompleted");
     } catch (error) {
       allSucceeded = false;
@@ -540,7 +608,7 @@ class OfflineSyncService {
     obs.syncState = "pending";
     obs.retryCount = 0;
     obs.lastSyncError = undefined;
-    
+
     obs.media.forEach((m) => {
       if (m.syncState === "failed") {
         m.syncState = "pending";
@@ -551,7 +619,7 @@ class OfflineSyncService {
 
     await this.persist();
     this.emit("stateChanged");
-    
+
     this.autoRetryAttempts = 0;
     if (this.canSync()) {
       this.startSync();
@@ -609,27 +677,33 @@ class OfflineSyncService {
   private async syncObservation(obs: OfflineObservation): Promise<void> {
     const localId = obs.localId;
     this.syncProgress.currentObservationId = localId;
-    
+
     try {
       obs.lastSyncAttempt = new Date().toISOString();
-      
+
       if (!obs.remoteObservationId) {
         obs.syncState = "uploading_metadata";
         this.emit("stateChanged");
         await this.persist();
 
-        const response = await apiRequest("POST", "/api/archidoc/create-observation", {
-          projectId: obs.archidocProjectId,
-          title: obs.title,
-          description: obs.description,
-          transcription: obs.transcription,
-          translatedText: obs.translatedText,
-          contractorName: obs.contractorName,
-          contractorEmail: obs.contractorEmail,
-        });
+        const response = await apiRequest(
+          "POST",
+          "/api/archidoc/create-observation",
+          {
+            projectId: obs.archidocProjectId,
+            title: obs.title,
+            description: obs.description,
+            transcription: obs.transcription,
+            translatedText: obs.translatedText,
+            contractorName: obs.contractorName,
+            contractorEmail: obs.contractorEmail,
+          },
+        );
 
         if (!response.ok) {
-          throw new Error(await extractApiError(response, "Failed to create observation"));
+          throw new Error(
+            await extractApiError(response, "Failed to create observation"),
+          );
         }
 
         const result = await response.json();
@@ -642,7 +716,7 @@ class OfflineSyncService {
       await this.persist();
 
       const pendingMedia = obs.media.filter((m) => m.syncState !== "complete");
-      
+
       for (const media of pendingMedia) {
         if (this.currentAbortController?.signal.aborted) {
           throw new Error("Sync cancelled");
@@ -651,28 +725,36 @@ class OfflineSyncService {
         try {
           await this.uploadMedia(obs, media);
         } catch (mediaError) {
-          console.error(`[OfflineSync] Media ${media.fileName} failed:`, mediaError);
+          console.error(
+            `[OfflineSync] Media ${media.fileName} failed:`,
+            mediaError,
+          );
           media.syncState = "failed";
           media.lastError = parseErrorMessage(mediaError);
         }
       }
 
       const allComplete = obs.media.every((m) => m.syncState === "complete");
-      
+
       if (allComplete) {
         obs.syncState = "complete";
         obs.uploadedMediaSize = obs.totalMediaSize;
         obs.syncCompletedAt = new Date().toISOString();
-        this.emit("observationSynced", { localId, remoteId: obs.remoteObservationId });
+        this.emit("observationSynced", {
+          localId,
+          remoteId: obs.remoteObservationId,
+        });
       } else {
         const someComplete = obs.media.some((m) => m.syncState === "complete");
         obs.syncState = someComplete ? "partial" : "failed";
         obs.retryCount++;
-        const failedFiles = obs.media.filter(m => m.syncState === "failed").map(m => m.fileName).join(", ");
+        const failedFiles = obs.media
+          .filter((m) => m.syncState === "failed")
+          .map((m) => m.fileName)
+          .join(", ");
         obs.lastSyncError = `Failed files: ${failedFiles}. Will retry automatically.`;
         this.emit("observationFailed", { localId, error: obs.lastSyncError });
       }
-
     } catch (error) {
       obs.syncState = "failed";
       obs.retryCount++;
@@ -684,7 +766,10 @@ class OfflineSyncService {
     this.emit("stateChanged");
   }
 
-  private async uploadMedia(obs: OfflineObservation, media: OfflineMedia): Promise<void> {
+  private async uploadMedia(
+    obs: OfflineObservation,
+    media: OfflineMedia,
+  ): Promise<void> {
     if (!obs.remoteObservationId) {
       throw new Error("No remote observation ID");
     }
@@ -705,8 +790,9 @@ class OfflineSyncService {
         throw new Error("File not found: " + media.localUri);
       }
 
-      const fileSize = ("size" in fileInfo ? fileInfo.size : undefined) ?? media.fileSize ?? 0;
-      
+      const fileSize =
+        ("size" in fileInfo ? fileInfo.size : undefined) ?? media.fileSize ?? 0;
+
       media.uploadProgress = 5;
       this.syncProgress.currentFileProgress = 5;
       this.emit("progressUpdated", this.syncProgress);
@@ -720,13 +806,15 @@ class OfflineSyncService {
         contentType: media.contentType,
         assetType: media.type,
       });
-      
+
       if (!urlResponse.ok) {
-        throw new Error(await extractApiError(urlResponse, "Failed to get upload URL"));
+        throw new Error(
+          await extractApiError(urlResponse, "Failed to get upload URL"),
+        );
       }
-      
+
       const { uploadURL, objectPath } = await urlResponse.json();
-      
+
       media.uploadProgress = 10;
       this.syncProgress.currentFileProgress = 10;
       this.emit("progressUpdated", this.syncProgress);
@@ -745,68 +833,91 @@ class OfflineSyncService {
           headers: { "Content-Type": media.contentType },
         },
         (progress) => {
-          const percent = 10 + Math.round((progress.totalBytesSent / progress.totalBytesExpectedToSend) * 80);
+          const percent =
+            10 +
+            Math.round(
+              (progress.totalBytesSent / progress.totalBytesExpectedToSend) *
+                80,
+            );
           media.uploadProgress = percent;
           this.syncProgress.currentFileProgress = percent;
-          
+
           const previousMediaBytes = obs.media
             .filter((m) => m.syncState === "complete")
             .reduce((sum, m) => sum + (m.fileSize || 0), 0);
-          
-          this.syncProgress.bytesUploaded = previousMediaBytes + progress.totalBytesSent;
+
+          this.syncProgress.bytesUploaded =
+            previousMediaBytes + progress.totalBytesSent;
           this.syncProgress.overallProgress = Math.round(
-            (this.syncProgress.bytesUploaded / this.syncProgress.bytesTotal) * 100
+            (this.syncProgress.bytesUploaded / this.syncProgress.bytesTotal) *
+              100,
           );
-          
+
           this.emit("progressUpdated", this.syncProgress);
-        }
+        },
       );
 
       const uploadResult = await uploadTask.uploadAsync();
-      
-      if (!uploadResult || uploadResult.status < 200 || uploadResult.status >= 300) {
-        throw new Error(`Storage upload failed with status ${uploadResult?.status}`);
+
+      if (
+        !uploadResult ||
+        uploadResult.status < 200 ||
+        uploadResult.status >= 300
+      ) {
+        throw new Error(
+          `Storage upload failed with status ${uploadResult?.status}`,
+        );
       }
 
       media.uploadProgress = 95;
       this.syncProgress.currentFileProgress = 95;
       this.emit("progressUpdated", this.syncProgress);
 
-      const registerResponse = await apiRequest("POST", "/api/archidoc/register-asset", {
-        observationId: obs.remoteObservationId,
-        assetType: media.type,
-        objectPath,
-        fileName: media.fileName,
-        mimeType: media.contentType,
-      });
+      const registerResponse = await apiRequest(
+        "POST",
+        "/api/archidoc/register-asset",
+        {
+          observationId: obs.remoteObservationId,
+          assetType: media.type,
+          objectPath,
+          fileName: media.fileName,
+          mimeType: media.contentType,
+        },
+      );
 
       if (!registerResponse.ok) {
-        throw new Error(await extractApiError(registerResponse, "Failed to register asset"));
+        throw new Error(
+          await extractApiError(registerResponse, "Failed to register asset"),
+        );
       }
 
       media.remoteUrl = objectPath;
       media.syncState = "complete";
       media.uploadProgress = 100;
-      
+
       this.syncProgress.filesUploaded++;
       obs.uploadedMediaSize += fileSize;
-      
+
       this.emit("progressUpdated", this.syncProgress);
       await this.persist();
-
     } catch (error) {
       media.syncState = "failed";
       media.retryCount++;
       media.lastError = parseErrorMessage(error);
-      
+
       if (media.retryCount < this.settings.maxRetries) {
-        const backoffMs = this.settings.retryDelayMs * Math.pow(2, Math.min(media.retryCount - 1, 5));
-        if (__DEV__) console.log(`[OfflineSync] Retrying media ${media.fileName} in ${backoffMs}ms (attempt ${media.retryCount}/${this.settings.maxRetries})`);
+        const backoffMs =
+          this.settings.retryDelayMs *
+          Math.pow(2, Math.min(media.retryCount - 1, 5));
+        if (__DEV__)
+          console.log(
+            `[OfflineSync] Retrying media ${media.fileName} in ${backoffMs}ms (attempt ${media.retryCount}/${this.settings.maxRetries})`,
+          );
         await this.delay(backoffMs);
         media.syncState = "pending";
         return this.uploadMedia(obs, media);
       }
-      
+
       throw error;
     }
   }
@@ -816,9 +927,10 @@ class OfflineSyncService {
   }
 
   async clearCompleted(): Promise<void> {
-    const completed = Array.from(this.observations.entries())
-      .filter(([_, obs]) => obs.syncState === "complete");
-    
+    const completed = Array.from(this.observations.entries()).filter(
+      ([_, obs]) => obs.syncState === "complete",
+    );
+
     for (const [id, obs] of completed) {
       for (const media of obs.media) {
         if (media.syncState === "complete" && media.remoteUrl) {
@@ -827,12 +939,16 @@ class OfflineSyncService {
       }
       this.observations.delete(id);
     }
-    
+
     await this.persist();
     this.emit("stateChanged");
   }
 
-  getAutoRetryInfo(): { attempts: number; maxAttempts: number; isScheduled: boolean } {
+  getAutoRetryInfo(): {
+    attempts: number;
+    maxAttempts: number;
+    isScheduled: boolean;
+  } {
     return {
       attempts: this.autoRetryAttempts,
       maxAttempts: AUTO_RETRY_MAX_ATTEMPTS,

@@ -108,10 +108,15 @@ describe("Project Files BFF — list", () => {
   });
 
   it("503s when the ARCHIDOC URL is not configured", async () => {
-    const noUrlValidate = (_req: Request, res: Response, _next: NextFunction) => {
-      res
-        .status(503)
-        .json({ success: false, error: "ARCHIDOC API URL not configured. Service unavailable." });
+    const noUrlValidate = (
+      _req: Request,
+      res: Response,
+      _next: NextFunction,
+    ) => {
+      res.status(503).json({
+        success: false,
+        error: "ARCHIDOC API URL not configured. Service unavailable.",
+      });
     };
     await withServer({ validateArchidocUrl: noUrlValidate }, async (port) => {
       const res = await fetch(
@@ -126,7 +131,9 @@ describe("Project Files BFF — list", () => {
       {
         validateArchidocUrl: okValidate,
         listLive: async () => {
-          throw new Error("ARCHIDOC request timed out after 15s: https://archidoc.test");
+          throw new Error(
+            "ARCHIDOC request timed out after 15s: https://archidoc.test",
+          );
         },
       },
       async (port) => {
@@ -230,7 +237,10 @@ describe("Project Files BFF — download URL", () => {
     await withServer(
       {
         validateArchidocUrl: okValidate,
-        downloadUrlLive: async () => ({ error: "Fichier introuvable", status: 404 }),
+        downloadUrlLive: async () => ({
+          error: "Fichier introuvable",
+          status: 404,
+        }),
       },
       async (port) => {
         const res = await fetch(

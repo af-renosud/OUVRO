@@ -1,12 +1,24 @@
 import React from "react";
-import { View, StyleSheet, Pressable, FlatList, Linking, Alert } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  FlatList,
+  Linking,
+  Alert,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute, RouteProp } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import type { ProjectLink } from "@/lib/archidoc-api";
 import type { FeatherIconName } from "@/lib/types";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -39,7 +51,7 @@ export default function ProjectLinksScreen() {
         Alert.alert(
           "Impossible d'ouvrir le lien",
           `Le lien "${title}" ne peut pas être ouvert sur cet appareil.`,
-          [{ text: "OK" }]
+          [{ text: "OK" }],
         );
       }
     } catch (error) {
@@ -47,7 +59,7 @@ export default function ProjectLinksScreen() {
       Alert.alert(
         "Erreur",
         "Une erreur s'est produite lors de l'ouverture du lien.",
-        [{ text: "OK" }]
+        [{ text: "OK" }],
       );
     }
   };
@@ -57,17 +69,31 @@ export default function ProjectLinksScreen() {
 
     return (
       <Pressable
-        style={[styles.linkItem, { backgroundColor: theme.backgroundSecondary }]}
+        style={[
+          styles.linkItem,
+          { backgroundColor: theme.backgroundSecondary },
+        ]}
         onPress={() => handleOpenLink(item.url, item.title)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: theme.backgroundTertiary }]}>
+        <View
+          style={[
+            styles.linkIcon,
+            { backgroundColor: theme.backgroundTertiary },
+          ]}
+        >
           <Feather name={iconName} size={24} color={BrandColors.primary} />
         </View>
         <View style={styles.linkInfo}>
-          <ThemedText style={[styles.linkTitle, { color: theme.text }]} numberOfLines={1}>
+          <ThemedText
+            style={[styles.linkTitle, { color: theme.text }]}
+            numberOfLines={1}
+          >
             {item.title}
           </ThemedText>
-          <ThemedText style={[styles.linkUrl, { color: theme.textSecondary }]} numberOfLines={1}>
+          <ThemedText
+            style={[styles.linkUrl, { color: theme.textSecondary }]}
+            numberOfLines={1}
+          >
             {item.url}
           </ThemedText>
         </View>
@@ -83,7 +109,7 @@ export default function ProjectLinksScreen() {
         Aucun Lien
       </ThemedText>
       <ThemedText style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Ce projet n'a pas encore de liens externes
+        Ce projet n&apos;a pas encore de liens externes
       </ThemedText>
     </View>
   );

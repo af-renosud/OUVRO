@@ -57,14 +57,19 @@ describe("Site Reminders BFF — mock mode (default)", () => {
       assert.ok(Array.isArray(data.site_reminders));
       assert.ok(data.site_reminders.length >= 3);
       const orders = data.site_reminders.map((r) => r.sort_order);
-      assert.deepEqual(orders, [...orders].sort((a, b) => a - b));
+      assert.deepEqual(
+        orders,
+        [...orders].sort((a, b) => a - b),
+      );
     });
   });
 
   it("GET attachments carry a fresh ephemeral url each call", async () => {
     await withServer({}, async (port) => {
       const first = (await (
-        await fetch(`http://localhost:${port}/api/site-reminders/mock-project-1`)
+        await fetch(
+          `http://localhost:${port}/api/site-reminders/mock-project-1`,
+        )
       ).json()) as { site_reminders: SiteReminderWire[] };
       const withAttach = first.site_reminders.find(
         (r) => r.attachments.length > 0,
@@ -151,7 +156,9 @@ describe("Site Reminders BFF — live mode", () => {
         },
       },
       async (port) => {
-        const res = await fetch(`http://localhost:${port}/api/site-reminders/p1`);
+        const res = await fetch(
+          `http://localhost:${port}/api/site-reminders/p1`,
+        );
         assert.equal(res.status, 200);
         const data = (await res.json()) as {
           site_reminders: SiteReminderWire[];

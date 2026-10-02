@@ -1,7 +1,6 @@
 import type { Response } from "express";
 
-export const IMMUTABLE_CACHE_CONTROL =
-  "public, max-age=31536000, immutable";
+export const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export const MANIFEST_CACHE_CONTROL =
   "public, max-age=300, stale-while-revalidate=2592000";

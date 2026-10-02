@@ -23,7 +23,12 @@ import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { useOfflineTasks } from "@/hooks/useOfflineTasks";
 import { apiRequest } from "@/lib/query-client";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { TaskPriority, TaskClassification } from "@shared/task-sync-types";
 
@@ -47,7 +52,8 @@ export default function TaskCaptureScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "TaskCapture">>();
   const { projectId, projectName } = route.params;
   const { addTask, acceptTask, updateTask } = useOfflineTasks();
@@ -73,7 +79,8 @@ export default function TaskCaptureScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [taskLocalId, setTaskLocalId] = useState<string | null>(null);
   const [priority, setPriority] = useState<TaskPriority>("normal");
-  const [classification, setClassification] = useState<TaskClassification>("general");
+  const [classification, setClassification] =
+    useState<TaskClassification>("general");
 
   const isPhone = width < 500;
   const waveformSize = isPhone ? 100 : 140;
@@ -97,16 +104,18 @@ export default function TaskCaptureScreen() {
 
     setIsSaving(true);
     try {
-      const localId = taskLocalId || await addTask({
-        projectId,
-        projectName,
-        audioUri: recordingUri,
-        audioDuration: recordingDuration,
-        priority,
-        classification,
-        recordedAt: new Date().toISOString(),
-        recordedBy: "OUVRO Field User",
-      });
+      const localId =
+        taskLocalId ||
+        (await addTask({
+          projectId,
+          projectName,
+          audioUri: recordingUri,
+          audioDuration: recordingDuration,
+          priority,
+          classification,
+          recordedAt: new Date().toISOString(),
+          recordedBy: "OUVRO Field User",
+        }));
       setTaskLocalId(localId);
 
       await acceptTask(localId, "", { priority, classification });
@@ -128,24 +137,30 @@ export default function TaskCaptureScreen() {
     setIsTranscribing(true);
     setTranscribeError(null);
 
-    const localId = taskLocalId || await addTask({
-      projectId,
-      projectName,
-      audioUri: recordingUri,
-      audioDuration: recordingDuration,
-      priority,
-      classification,
-      recordedAt: new Date().toISOString(),
-      recordedBy: "OUVRO Field User",
-    });
+    const localId =
+      taskLocalId ||
+      (await addTask({
+        projectId,
+        projectName,
+        audioUri: recordingUri,
+        audioDuration: recordingDuration,
+        priority,
+        classification,
+        recordedAt: new Date().toISOString(),
+        recordedBy: "OUVRO Field User",
+      }));
     setTaskLocalId(localId);
 
     try {
       if (Platform.OS === "web" || recordingUri.startsWith("mock://")) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        const mockText = "This is a placeholder transcription. On a real device, your audio will be transcribed by AI.";
+        const mockText =
+          "This is a placeholder transcription. On a real device, your audio will be transcribed by AI.";
         setTranscription(mockText);
-        await updateTask(localId, { transcription: mockText, syncState: "review" });
+        await updateTask(localId, {
+          transcription: mockText,
+          syncState: "review",
+        });
         setStep("review");
         setIsTranscribing(false);
         return;
@@ -167,10 +182,14 @@ export default function TaskCaptureScreen() {
           if (result.error) throw new Error(result.error);
 
           setTranscription(result.transcription);
-          await updateTask(localId, { transcription: result.transcription, syncState: "review" });
+          await updateTask(localId, {
+            transcription: result.transcription,
+            syncState: "review",
+          });
           setStep("review");
         } catch (error: unknown) {
-          const errMsg = error instanceof Error ? error.message : "Transcription failed";
+          const errMsg =
+            error instanceof Error ? error.message : "Transcription failed";
           setTranscribeError(errMsg);
           setStep("record");
         } finally {
@@ -186,7 +205,8 @@ export default function TaskCaptureScreen() {
 
       reader.readAsDataURL(blob);
     } catch (error: unknown) {
-      const errMsg = error instanceof Error ? error.message : "Failed to process audio";
+      const errMsg =
+        error instanceof Error ? error.message : "Failed to process audio";
       setTranscribeError(errMsg);
       setIsTranscribing(false);
       setStep("record");
@@ -198,7 +218,10 @@ export default function TaskCaptureScreen() {
 
     setIsSaving(true);
     try {
-      await acceptTask(taskLocalId, transcription, { priority, classification });
+      await acceptTask(taskLocalId, transcription, {
+        priority,
+        classification,
+      });
 
       if (navigation.canGoBack()) {
         navigation.popToTop();
@@ -218,7 +241,11 @@ export default function TaskCaptureScreen() {
   if (permissionStatus === "loading") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.centeredContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>
@@ -229,15 +256,26 @@ export default function TaskCaptureScreen() {
   if (permissionStatus === "denied") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.centeredContainer}>
           <Feather name="mic-off" size={64} color={theme.textTertiary} />
-          <ThemedText style={styles.permissionText}>Microphone Access Required</ThemedText>
-          <ThemedText style={[styles.permissionSubtext, { color: theme.textSecondary }]}>
+          <ThemedText style={styles.permissionText}>
+            Microphone Access Required
+          </ThemedText>
+          <ThemedText
+            style={[styles.permissionSubtext, { color: theme.textSecondary }]}
+          >
             Please enable microphone access in your device settings
           </ThemedText>
           <Pressable
-            style={[styles.primaryButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.primaryButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={requestPermission}
           >
             <ThemedText style={styles.primaryButtonText}>Try Again</ThemedText>
@@ -250,11 +288,19 @@ export default function TaskCaptureScreen() {
   if (step === "transcribing") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.centeredContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
-          <ThemedText style={styles.transcribingTitle}>Transcribing your task...</ThemedText>
-          <ThemedText style={[styles.transcribingSubtext, { color: theme.textSecondary }]}>
+          <ThemedText style={styles.transcribingTitle}>
+            Transcribing your task...
+          </ThemedText>
+          <ThemedText
+            style={[styles.transcribingSubtext, { color: theme.textSecondary }]}
+          >
             AI is converting your audio to text
           </ThemedText>
           <View style={styles.stepIndicator}>
@@ -265,9 +311,21 @@ export default function TaskCaptureScreen() {
             <View style={styles.stepDot} />
           </View>
           <View style={styles.stepLabels}>
-            <ThemedText style={[styles.stepLabel, { color: BrandColors.success }]}>Record</ThemedText>
-            <ThemedText style={[styles.stepLabel, { color: BrandColors.primary }]}>Transcribe</ThemedText>
-            <ThemedText style={[styles.stepLabel, { color: theme.textTertiary }]}>Review</ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: BrandColors.success }]}
+            >
+              Record
+            </ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: BrandColors.primary }]}
+            >
+              Transcribe
+            </ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: theme.textTertiary }]}
+            >
+              Review
+            </ThemedText>
           </View>
         </View>
       </View>
@@ -277,7 +335,11 @@ export default function TaskCaptureScreen() {
   if (step === "review") {
     return (
       <View style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <KeyboardAwareScrollViewCompat
           contentContainerStyle={[
             styles.reviewContent,
@@ -292,35 +354,65 @@ export default function TaskCaptureScreen() {
             <View style={[styles.stepDot, styles.stepDotActive]} />
           </View>
           <View style={styles.stepLabels}>
-            <ThemedText style={[styles.stepLabel, { color: BrandColors.success }]}>Record</ThemedText>
-            <ThemedText style={[styles.stepLabel, { color: BrandColors.success }]}>Transcribe</ThemedText>
-            <ThemedText style={[styles.stepLabel, { color: BrandColors.primary }]}>Review</ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: BrandColors.success }]}
+            >
+              Record
+            </ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: BrandColors.success }]}
+            >
+              Transcribe
+            </ThemedText>
+            <ThemedText
+              style={[styles.stepLabel, { color: BrandColors.primary }]}
+            >
+              Review
+            </ThemedText>
           </View>
 
           <Card style={styles.projectCard}>
             <View style={styles.projectCardRow}>
               <Feather name="folder" size={18} color={BrandColors.accent} />
-              <ThemedText style={styles.projectCardText}>{projectName}</ThemedText>
+              <ThemedText style={styles.projectCardText}>
+                {projectName}
+              </ThemedText>
             </View>
           </Card>
 
           <View style={styles.audioPreview}>
             <Pressable
-              style={[styles.miniPlayButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.miniPlayButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={handlePlayPause}
             >
-              <Feather name={isPlaying ? "pause" : "play"} size={18} color="#FFFFFF" />
+              <Feather
+                name={isPlaying ? "pause" : "play"}
+                size={18}
+                color="#FFFFFF"
+              />
             </Pressable>
             <View style={styles.audioPreviewInfo}>
-              <ThemedText style={styles.audioPreviewLabel}>Audio Recording</ThemedText>
-              <ThemedText style={[styles.audioPreviewDuration, { color: theme.textSecondary }]}>
+              <ThemedText style={styles.audioPreviewLabel}>
+                Audio Recording
+              </ThemedText>
+              <ThemedText
+                style={[
+                  styles.audioPreviewDuration,
+                  { color: theme.textSecondary },
+                ]}
+              >
                 {formatDuration(recordingDuration)}
               </ThemedText>
             </View>
           </View>
 
           <View style={styles.reviewSection}>
-            <ThemedText style={styles.reviewLabel}>Task Description (edit if needed)</ThemedText>
+            <ThemedText style={styles.reviewLabel}>
+              Task Description (edit if needed)
+            </ThemedText>
             <TextInput
               style={[
                 styles.transcriptionInput,
@@ -368,7 +460,9 @@ export default function TaskCaptureScreen() {
           </View>
 
           <View style={styles.chipSection}>
-            <ThemedText style={styles.chipSectionLabel}>Classification</ThemedText>
+            <ThemedText style={styles.chipSectionLabel}>
+              Classification
+            </ThemedText>
             <View style={styles.chipRow}>
               {CLASSIFICATIONS.map((c) => (
                 <Pressable
@@ -376,7 +470,10 @@ export default function TaskCaptureScreen() {
                   style={[
                     styles.chip,
                     classification === c.value
-                      ? { backgroundColor: BrandColors.accent, borderColor: BrandColors.accent }
+                      ? {
+                          backgroundColor: BrandColors.accent,
+                          borderColor: BrandColors.accent,
+                        }
                       : { backgroundColor: "#F3F4F6", borderColor: "#E5E7EB" },
                   ]}
                   onPress={() => setClassification(c.value)}
@@ -384,7 +481,10 @@ export default function TaskCaptureScreen() {
                   <ThemedText
                     style={[
                       styles.chipText,
-                      { color: classification === c.value ? "#FFFFFF" : "#374151" },
+                      {
+                        color:
+                          classification === c.value ? "#FFFFFF" : "#374151",
+                      },
                     ]}
                   >
                     {c.label}
@@ -396,16 +496,29 @@ export default function TaskCaptureScreen() {
 
           <View style={styles.reviewActions}>
             <Pressable
-              style={[styles.discardButton, { backgroundColor: theme.backgroundSecondary }]}
+              style={[
+                styles.discardButton,
+                { backgroundColor: theme.backgroundSecondary },
+              ]}
               onPress={() => {
-                Alert.alert("Discard Task", "Are you sure you want to discard this task?", [
-                  { text: "Keep", style: "cancel" },
-                  { text: "Discard", style: "destructive", onPress: handleDiscard },
-                ]);
+                Alert.alert(
+                  "Discard Task",
+                  "Are you sure you want to discard this task?",
+                  [
+                    { text: "Keep", style: "cancel" },
+                    {
+                      text: "Discard",
+                      style: "destructive",
+                      onPress: handleDiscard,
+                    },
+                  ],
+                );
               }}
             >
               <Feather name="trash-2" size={18} color={BrandColors.error} />
-              <ThemedText style={[styles.discardButtonText, { color: BrandColors.error }]}>
+              <ThemedText
+                style={[styles.discardButtonText, { color: BrandColors.error }]}
+              >
                 Discard
               </ThemedText>
             </Pressable>
@@ -424,7 +537,9 @@ export default function TaskCaptureScreen() {
               ) : (
                 <>
                   <Feather name="check" size={18} color="#FFFFFF" />
-                  <ThemedText style={styles.acceptButtonText}>Accept Task</ThemedText>
+                  <ThemedText style={styles.acceptButtonText}>
+                    Accept Task
+                  </ThemedText>
                 </>
               )}
             </Pressable>
@@ -433,7 +548,8 @@ export default function TaskCaptureScreen() {
           <View style={styles.infoCard}>
             <Feather name="info" size={18} color={BrandColors.info} />
             <ThemedText style={styles.infoText}>
-              Review and edit the transcription above. Once accepted, this task will be saved to your queue and synced to ARCHIDOC when connected.
+              Review and edit the transcription above. Once accepted, this task
+              will be saved to your queue and synced to ARCHIDOC when connected.
             </ThemedText>
           </View>
         </KeyboardAwareScrollViewCompat>
@@ -443,7 +559,11 @@ export default function TaskCaptureScreen() {
 
   return (
     <View style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+      <OuvroScreenHeader
+        onBack={() => navigation.goBack()}
+        projectId={projectId}
+        projectName={projectName}
+      />
       <ScrollView
         contentContainerStyle={[
           styles.recordContent,
@@ -458,15 +578,25 @@ export default function TaskCaptureScreen() {
           <View style={styles.stepDot} />
         </View>
         <View style={styles.stepLabels}>
-          <ThemedText style={[styles.stepLabel, { color: BrandColors.primary }]}>Record</ThemedText>
-          <ThemedText style={[styles.stepLabel, { color: theme.textTertiary }]}>Transcribe</ThemedText>
-          <ThemedText style={[styles.stepLabel, { color: theme.textTertiary }]}>Review</ThemedText>
+          <ThemedText
+            style={[styles.stepLabel, { color: BrandColors.primary }]}
+          >
+            Record
+          </ThemedText>
+          <ThemedText style={[styles.stepLabel, { color: theme.textTertiary }]}>
+            Transcribe
+          </ThemedText>
+          <ThemedText style={[styles.stepLabel, { color: theme.textTertiary }]}>
+            Review
+          </ThemedText>
         </View>
 
         <Card style={styles.projectCard}>
           <View style={styles.projectCardRow}>
             <Feather name="folder" size={18} color={BrandColors.accent} />
-            <ThemedText style={styles.projectCardText}>{projectName}</ThemedText>
+            <ThemedText style={styles.projectCardText}>
+              {projectName}
+            </ThemedText>
           </View>
         </Card>
 
@@ -490,7 +620,8 @@ export default function TaskCaptureScreen() {
                       styles.waveBar,
                       {
                         backgroundColor: BrandColors.primary,
-                        height: 15 + Math.random() * (isPhone ? 35 : 50),
+                        height:
+                          15 + (((i * 7) % 13) / 13) * (isPhone ? 35 : 50),
                       },
                     ]}
                   />
@@ -504,7 +635,9 @@ export default function TaskCaptureScreen() {
               />
             )}
           </View>
-          <ThemedText style={[styles.durationText, isPhone && styles.durationTextPhone]}>
+          <ThemedText
+            style={[styles.durationText, isPhone && styles.durationTextPhone]}
+          >
             {formatDuration(recordingDuration)}
           </ThemedText>
         </View>
@@ -553,15 +686,22 @@ export default function TaskCaptureScreen() {
             {isRecording
               ? "Describe your task, then tap to stop"
               : recordingUri
-              ? "Tap play to review, then accept or transcribe"
-              : "Tap to record your task description"}
+                ? "Tap play to review, then accept or transcribe"
+                : "Tap to record your task description"}
           </ThemedText>
         </View>
 
         {transcribeError ? (
-          <View style={[styles.errorBanner, { backgroundColor: `${BrandColors.error}15` }]}>
+          <View
+            style={[
+              styles.errorBanner,
+              { backgroundColor: `${BrandColors.error}15` },
+            ]}
+          >
             <Feather name="alert-circle" size={18} color={BrandColors.error} />
-            <ThemedText style={[styles.errorText, { color: BrandColors.error }]}>
+            <ThemedText
+              style={[styles.errorText, { color: BrandColors.error }]}
+            >
               {transcribeError}
             </ThemedText>
           </View>
@@ -570,7 +710,10 @@ export default function TaskCaptureScreen() {
         {recordingUri ? (
           <View style={styles.recordActionsColumn}>
             <Pressable
-              style={[styles.quickAcceptButton, { backgroundColor: BrandColors.success }]}
+              style={[
+                styles.quickAcceptButton,
+                { backgroundColor: BrandColors.success },
+              ]}
               onPress={handleQuickAccept}
               disabled={isSaving}
             >
@@ -579,24 +722,39 @@ export default function TaskCaptureScreen() {
               ) : (
                 <>
                   <Feather name="check-circle" size={20} color="#FFFFFF" />
-                  <ThemedText style={styles.quickAcceptButtonText}>Accept & Save</ThemedText>
+                  <ThemedText style={styles.quickAcceptButtonText}>
+                    Accept & Save
+                  </ThemedText>
                 </>
               )}
             </Pressable>
 
             <View style={styles.recordActions}>
               <Pressable
-                style={[styles.discardButton, { backgroundColor: theme.backgroundSecondary }]}
+                style={[
+                  styles.discardButton,
+                  { backgroundColor: theme.backgroundSecondary },
+                ]}
                 onPress={handleDiscard}
               >
                 <Feather name="trash-2" size={18} color={BrandColors.error} />
-                <ThemedText style={[styles.discardButtonText, { color: BrandColors.error }]}>
+                <ThemedText
+                  style={[
+                    styles.discardButtonText,
+                    { color: BrandColors.error },
+                  ]}
+                >
                   Re-record
                 </ThemedText>
               </Pressable>
               <Pressable
-                style={[styles.transcribeButton, { backgroundColor: BrandColors.primary }]}
-                onPress={transcribeError ? handleRetryTranscription : handleTranscribe}
+                style={[
+                  styles.transcribeButton,
+                  { backgroundColor: BrandColors.primary },
+                ]}
+                onPress={
+                  transcribeError ? handleRetryTranscription : handleTranscribe
+                }
               >
                 <Feather name="cpu" size={18} color="#FFFFFF" />
                 <ThemedText style={styles.transcribeButtonText}>
@@ -610,7 +768,8 @@ export default function TaskCaptureScreen() {
         <View style={styles.infoCard}>
           <Feather name="info" size={18} color={BrandColors.info} />
           <ThemedText style={styles.infoText}>
-            Tap Accept & Save to capture your task immediately. Use Transcribe First if you want to review the text before saving.
+            Tap Accept & Save to capture your task immediately. Use Transcribe
+            First if you want to review the text before saving.
           </ThemedText>
         </View>
       </ScrollView>

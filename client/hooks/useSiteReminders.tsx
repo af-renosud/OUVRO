@@ -84,8 +84,7 @@ export function SiteRemindersProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshFromServer = useCallback(
-    (projectId: string) =>
-      offlineRemindersService.refreshFromServer(projectId),
+    (projectId: string) => offlineRemindersService.refreshFromServer(projectId),
     [],
   );
 

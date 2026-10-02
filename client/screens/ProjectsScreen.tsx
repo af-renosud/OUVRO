@@ -22,7 +22,13 @@ import { BackgroundView } from "@/components/BackgroundView";
 import { Card } from "@/components/Card";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import { useTheme } from "@/hooks/useTheme";
-import { Colors, Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Colors,
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { fetchArchidocProjects, type MappedProject } from "@/lib/archidoc-api";
 import { useProjectLock } from "@/hooks/useProjectLock";
@@ -38,120 +44,148 @@ export default function ProjectsScreen() {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const { lockedProject, isLocked, lockProject, unlockProject } = useProjectLock();
+  const { lockedProject, isLocked, lockProject, unlockProject } =
+    useProjectLock();
 
-  const { data: projects = [], isLoading, isError, error, refetch, isRefetching } = useQuery<MappedProject[]>({
+  const {
+    data: projects = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useQuery<MappedProject[]>({
     queryKey: ["archidoc-projects"],
     queryFn: fetchArchidocProjects,
   });
 
   const filteredProjects = useMemo(() => {
     return projects.filter((project) => {
-      const matchesSearch = 
+      const matchesSearch =
         project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.clientName?.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       if (!matchesSearch) return false;
-      
+
       const isArchived = isArchivedStatus(project.status);
-      
+
       if (statusFilter === "active") return !isArchived;
       if (statusFilter === "archived") return isArchived;
       return true;
     });
   }, [projects, searchQuery, statusFilter]);
 
-  const handleToggleLock = useCallback((projectId: string, projectName: string) => {
-    const isLockedToThis = lockedProject?.id === projectId;
-    if (isLockedToThis) {
-      Alert.alert(
-        "Unlock Project",
-        `Stop locking captures to "${projectName}"?`,
-        [
-          { text: "Keep Locked", style: "cancel" },
-          {
-            text: "Unlock",
-            onPress: () => {
-              unlockProject();
-              if (Platform.OS !== "web") {
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              }
+  const handleToggleLock = useCallback(
+    (projectId: string, projectName: string) => {
+      const isLockedToThis = lockedProject?.id === projectId;
+      if (isLockedToThis) {
+        Alert.alert(
+          "Unlock Project",
+          `Stop locking captures to "${projectName}"?`,
+          [
+            { text: "Keep Locked", style: "cancel" },
+            {
+              text: "Unlock",
+              onPress: () => {
+                unlockProject();
+                if (Platform.OS !== "web") {
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                  );
+                }
+              },
             },
-          },
-        ]
-      );
-    } else if (isLocked) {
-      Alert.alert(
-        "Switch Project",
-        `Switch lock from "${lockedProject!.name}" to "${projectName}"?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Switch",
-            onPress: () => {
-              lockProject(projectId, projectName);
-              if (Platform.OS !== "web") {
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              }
+          ],
+        );
+      } else if (isLocked) {
+        Alert.alert(
+          "Switch Project",
+          `Switch lock from "${lockedProject!.name}" to "${projectName}"?`,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Switch",
+              onPress: () => {
+                lockProject(projectId, projectName);
+                if (Platform.OS !== "web") {
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                  );
+                }
+              },
             },
-          },
-        ]
-      );
-    } else {
-      lockProject(projectId, projectName);
-      if (Platform.OS !== "web") {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          ],
+        );
+      } else {
+        lockProject(projectId, projectName);
+        if (Platform.OS !== "web") {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
       }
-    }
-  }, [lockedProject, isLocked, lockProject, unlockProject]);
+    },
+    [lockedProject, isLocked, lockProject, unlockProject],
+  );
 
   const renderProject = ({ item }: { item: MappedProject }) => {
     const isLockedToThis = lockedProject?.id === item.id;
 
     return (
-    <Card 
-      style={styles.projectCard}
-      onPress={() => navigation.navigate("ProjectAssetHub", { projectId: item.id })}
-    >
-      <Pressable
-        style={[
-          styles.projectThumbnail,
-          isLockedToThis && styles.projectThumbnailLocked,
-        ]}
-        onPress={() => handleToggleLock(item.id, item.name)}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      <Card
+        style={styles.projectCard}
+        onPress={() =>
+          navigation.navigate("ProjectAssetHub", { projectId: item.id })
+        }
       >
-        <Feather
-          name={isLockedToThis ? "lock" : "unlock"}
-          size={28}
-          color={isLockedToThis ? "#FFFFFF" : BrandColors.primary}
-        />
-      </Pressable>
-      <View style={styles.projectInfo}>
-        <ThemedText style={styles.projectName}>{item.name}</ThemedText>
-        {item.clientName ? (
-          <View style={styles.clientChip}>
-            <ThemedText style={[styles.clientName, { color: BrandColors.info }]}>
-              {item.clientName}
+        <Pressable
+          style={[
+            styles.projectThumbnail,
+            isLockedToThis && styles.projectThumbnailLocked,
+          ]}
+          onPress={() => handleToggleLock(item.id, item.name)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Feather
+            name={isLockedToThis ? "lock" : "unlock"}
+            size={28}
+            color={isLockedToThis ? "#FFFFFF" : BrandColors.primary}
+          />
+        </Pressable>
+        <View style={styles.projectInfo}>
+          <ThemedText style={styles.projectName}>{item.name}</ThemedText>
+          {item.clientName ? (
+            <View style={styles.clientChip}>
+              <ThemedText
+                style={[styles.clientName, { color: BrandColors.info }]}
+              >
+                {item.clientName}
+              </ThemedText>
+            </View>
+          ) : null}
+          {item.location ? (
+            <ThemedText
+              style={[styles.projectLocation, { color: theme.textTertiary }]}
+              numberOfLines={1}
+            >
+              {item.location}
+            </ThemedText>
+          ) : null}
+          <View
+            style={[
+              styles.statusBadge,
+              { backgroundColor: getStatusColor(item.status) },
+            ]}
+          >
+            <ThemedText style={styles.statusText}>
+              {item.status || "Active"}
             </ThemedText>
           </View>
-        ) : null}
-        {item.location ? (
-          <ThemedText style={[styles.projectLocation, { color: theme.textTertiary }]} numberOfLines={1}>
-            {item.location}
-          </ThemedText>
-        ) : null}
-        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-          <ThemedText style={styles.statusText}>
-            {item.status || "Active"}
-          </ThemedText>
         </View>
-      </View>
-      <Feather name="chevron-right" size={24} color={theme.textTertiary} />
-    </Card>
+        <Feather name="chevron-right" size={24} color={theme.textTertiary} />
+      </Card>
     );
   };
 
@@ -173,7 +207,12 @@ export default function ProjectsScreen() {
     <BackgroundView style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
         <HeaderTitle />
-        <View style={[styles.searchContainer, { backgroundColor: theme.backgroundSecondary }]}>
+        <View
+          style={[
+            styles.searchContainer,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
           <Feather name="search" size={20} color={theme.textTertiary} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
@@ -248,21 +287,39 @@ export default function ProjectsScreen() {
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>
       ) : isError ? (
-        <View style={[styles.emptyContainer, { paddingHorizontal: Spacing.lg }]}>
+        <View
+          style={[styles.emptyContainer, { paddingHorizontal: Spacing.lg }]}
+        >
           <Feather name="alert-circle" size={40} color={theme.textSecondary} />
-          <ThemedText style={styles.projectName}>Unable to load projects</ThemedText>
-          <ThemedText accessibilityRole="alert" style={{ color: theme.textSecondary, textAlign: "center" }}>
-            {error?.message === "ARCHIDOC is taking too long to respond. Please try again."
+          <ThemedText style={styles.projectName}>
+            Unable to load projects
+          </ThemedText>
+          <ThemedText
+            accessibilityRole="alert"
+            style={{ color: theme.textSecondary, textAlign: "center" }}
+          >
+            {error?.message ===
+            "ARCHIDOC is taking too long to respond. Please try again."
               ? error.message
               : "The ARCHIDOC project list could not be loaded. Check your connection and try again."}
           </ThemedText>
           <Pressable
             accessibilityRole="button"
             disabled={isRefetching}
-            style={[styles.syncButton, { backgroundColor: BrandColors.primary, opacity: isRefetching ? 0.6 : 1 }]}
-            onPress={() => { void refetch(); }}
+            style={[
+              styles.syncButton,
+              {
+                backgroundColor: BrandColors.primary,
+                opacity: isRefetching ? 0.6 : 1,
+              },
+            ]}
+            onPress={() => {
+              void refetch();
+            }}
           >
-            <ThemedText style={styles.syncButtonText}>{isRefetching ? "Retrying…" : "Retry"}</ThemedText>
+            <ThemedText style={styles.syncButtonText}>
+              {isRefetching ? "Retrying…" : "Retry"}
+            </ThemedText>
           </Pressable>
         </View>
       ) : (
@@ -281,14 +338,21 @@ export default function ProjectsScreen() {
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Feather name="folder" size={64} color={theme.textTertiary} />
-              <ThemedText style={[styles.emptyText, { color: theme.textSecondary }]}>
+              <ThemedText
+                style={[styles.emptyText, { color: theme.textSecondary }]}
+              >
                 No projects found
               </ThemedText>
               <Pressable
-                style={[styles.syncButton, { backgroundColor: BrandColors.primary }]}
+                style={[
+                  styles.syncButton,
+                  { backgroundColor: BrandColors.primary },
+                ]}
                 onPress={() => refetch()}
               >
-                <ThemedText style={styles.syncButtonText}>Sync Projects</ThemedText>
+                <ThemedText style={styles.syncButtonText}>
+                  Sync Projects
+                </ThemedText>
               </Pressable>
             </View>
           }

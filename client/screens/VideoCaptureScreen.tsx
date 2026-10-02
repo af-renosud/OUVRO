@@ -1,10 +1,20 @@
 import { saveToCameraRoll } from "@/lib/camera-roll";
 import React, { useState, useRef, useEffect } from "react";
-import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import {
+  CameraView,
+  useCameraPermissions,
+  useMicrophonePermissions,
+} from "expo-camera";
 import { Feather } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import { ThemedText } from "@/components/ThemedText";
@@ -20,7 +30,8 @@ export default function VideoCaptureScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "VideoCapture">>();
   const { projectId, projectName } = route.params;
 
@@ -77,7 +88,7 @@ export default function VideoCaptureScreen() {
         durationRef.current += 1;
         setRecordingDuration((d) => d + 1);
       }, 1000);
-      
+
       try {
         const video = await cameraRef.current.recordAsync({
           maxDuration: 120,
@@ -108,12 +119,24 @@ export default function VideoCaptureScreen() {
   const handleUseVideo = () => {
     if (capturedVideoUri) {
       const mediaItems = [
-        { type: "video" as const, uri: capturedVideoUri, duration: finalDuration },
+        {
+          type: "video" as const,
+          uri: capturedVideoUri,
+          duration: finalDuration,
+        },
       ];
       if (isSnagMode) {
-        navigation.navigate("SnagDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("SnagDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       } else {
-        navigation.navigate("ObservationDetails", { projectId, projectName, mediaItems });
+        navigation.navigate("ObservationDetails", {
+          projectId,
+          projectName,
+          mediaItems,
+        });
       }
     }
   };
@@ -146,20 +169,27 @@ export default function VideoCaptureScreen() {
           {needsCamera && needsMic
             ? "Camera & Microphone Access Required"
             : needsCamera
-            ? "Camera Access Required"
-            : "Microphone Access Required"}
+              ? "Camera Access Required"
+              : "Microphone Access Required"}
         </ThemedText>
-        <ThemedText style={[styles.permissionSubtext, { color: theme.textSecondary }]}>
+        <ThemedText
+          style={[styles.permissionSubtext, { color: theme.textSecondary }]}
+        >
           We need these permissions to record site videos
         </ThemedText>
         <Pressable
-          style={[styles.permissionButton, { backgroundColor: BrandColors.primary }]}
+          style={[
+            styles.permissionButton,
+            { backgroundColor: BrandColors.primary },
+          ]}
           onPress={async () => {
             if (needsCamera) await requestCameraPermission();
             if (needsMic) await requestMicPermission();
           }}
         >
-          <ThemedText style={styles.permissionButtonText}>Grant Permission</ThemedText>
+          <ThemedText style={styles.permissionButtonText}>
+            Grant Permission
+          </ThemedText>
         </Pressable>
       </ThemedView>
     );
@@ -169,18 +199,28 @@ export default function VideoCaptureScreen() {
     if (isLandscape) {
       return (
         <View style={styles.landscapeContainer}>
-          <View style={[styles.landscapeTopBar, { paddingTop: insets.top + Spacing.sm, paddingLeft: insets.left + Spacing.md }]}>
+          <View
+            style={[
+              styles.landscapeTopBar,
+              {
+                paddingTop: insets.top + Spacing.sm,
+                paddingLeft: insets.left + Spacing.md,
+              },
+            ]}
+          >
             <Pressable style={styles.closeButton} onPress={handleClose}>
               <Feather name="x" size={28} color="#FFFFFF" />
             </Pressable>
-            <View style={[styles.recordingIndicator, { marginLeft: Spacing.md }]}>
+            <View
+              style={[styles.recordingIndicator, { marginLeft: Spacing.md }]}
+            >
               <Feather name="film" size={14} color="#FFFFFF" />
               <ThemedText style={styles.recordingTime}>
                 {formatDuration(finalDuration)}
               </ThemedText>
             </View>
           </View>
-          
+
           <View style={styles.landscapeMain}>
             <VideoView
               style={styles.camera}
@@ -190,15 +230,26 @@ export default function VideoCaptureScreen() {
             />
           </View>
 
-          <View style={[styles.landscapeSideControls, { paddingRight: insets.right + Spacing.md }]}>
+          <View
+            style={[
+              styles.landscapeSideControls,
+              { paddingRight: insets.right + Spacing.md },
+            ]}
+          >
             <Pressable
-              style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: "rgba(255,255,255,0.2)" },
+              ]}
               onPress={handleDiscard}
             >
               <Feather name="trash-2" size={22} color="#FFFFFF" />
             </Pressable>
             <Pressable
-              style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={handleUseVideo}
             >
               <Feather name="check" size={22} color="#FFFFFF" />
@@ -216,7 +267,12 @@ export default function VideoCaptureScreen() {
           contentFit="contain"
           nativeControls={false}
         />
-        <View style={[styles.previewOverlay, { paddingTop: insets.top + Spacing.md }]}>
+        <View
+          style={[
+            styles.previewOverlay,
+            { paddingTop: insets.top + Spacing.md },
+          ]}
+        >
           <Pressable style={styles.closeButton} onPress={handleClose}>
             <Feather name="x" size={28} color="#FFFFFF" />
           </Pressable>
@@ -237,14 +293,20 @@ export default function VideoCaptureScreen() {
           ]}
         >
           <Pressable
-            style={[styles.actionButton, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: "rgba(255,255,255,0.2)" },
+            ]}
             onPress={handleDiscard}
           >
             <Feather name="trash-2" size={22} color="#FFFFFF" />
             <ThemedText style={styles.actionButtonText}>Discard</ThemedText>
           </Pressable>
           <Pressable
-            style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={handleUseVideo}
           >
             <Feather name="check" size={22} color="#FFFFFF" />
@@ -258,12 +320,22 @@ export default function VideoCaptureScreen() {
   if (isLandscape) {
     return (
       <View style={styles.landscapeContainer}>
-        <View style={[styles.landscapeTopBar, { paddingTop: insets.top + Spacing.sm, paddingLeft: insets.left + Spacing.md }]}>
+        <View
+          style={[
+            styles.landscapeTopBar,
+            {
+              paddingTop: insets.top + Spacing.sm,
+              paddingLeft: insets.left + Spacing.md,
+            },
+          ]}
+        >
           <Pressable style={styles.closeButton} onPress={handleClose}>
             <Feather name="x" size={28} color="#FFFFFF" />
           </Pressable>
           {isRecording ? (
-            <View style={[styles.recordingIndicator, { marginLeft: Spacing.md }]}>
+            <View
+              style={[styles.recordingIndicator, { marginLeft: Spacing.md }]}
+            >
               <View style={styles.recordingDot} />
               <ThemedText style={styles.recordingTime}>
                 {formatDuration(recordingDuration)}
@@ -271,12 +343,19 @@ export default function VideoCaptureScreen() {
             </View>
           ) : null}
         </View>
-        
+
         <View style={styles.landscapeMain}>
           {Platform.OS === "web" ? (
-            <View style={[styles.webPlaceholder, { backgroundColor: theme.backgroundSecondary }]}>
+            <View
+              style={[
+                styles.webPlaceholder,
+                { backgroundColor: theme.backgroundSecondary },
+              ]}
+            >
               <Feather name="video" size={64} color={theme.textTertiary} />
-              <ThemedText style={[styles.webText, { color: theme.textSecondary }]}>
+              <ThemedText
+                style={[styles.webText, { color: theme.textSecondary }]}
+              >
                 Video recording is available on Expo Go
               </ThemedText>
             </View>
@@ -294,12 +373,14 @@ export default function VideoCaptureScreen() {
           )}
         </View>
 
-        <View style={[styles.landscapeSideControls, { paddingRight: insets.right + Spacing.md }]}>
+        <View
+          style={[
+            styles.landscapeSideControls,
+            { paddingRight: insets.right + Spacing.md },
+          ]}
+        >
           {!isRecording ? (
-            <Pressable
-              style={styles.flipButton}
-              onPress={flipFacing}
-            >
+            <Pressable style={styles.flipButton} onPress={flipFacing}>
               <Feather name="refresh-cw" size={24} color="#FFFFFF" />
             </Pressable>
           ) : null}
@@ -327,13 +408,21 @@ export default function VideoCaptureScreen() {
   return (
     <View style={styles.container}>
       {Platform.OS === "web" ? (
-        <View style={[styles.webPlaceholder, { backgroundColor: theme.backgroundSecondary }]}>
+        <View
+          style={[
+            styles.webPlaceholder,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
           <Feather name="video" size={64} color={theme.textTertiary} />
           <ThemedText style={[styles.webText, { color: theme.textSecondary }]}>
             Video recording is available on Expo Go
           </ThemedText>
           <Pressable
-            style={[styles.goBackButton, { backgroundColor: BrandColors.primary }]}
+            style={[
+              styles.goBackButton,
+              { backgroundColor: BrandColors.primary },
+            ]}
             onPress={() => navigation.goBack()}
           >
             <ThemedText style={styles.goBackText}>Go Back</ThemedText>
@@ -352,7 +441,9 @@ export default function VideoCaptureScreen() {
         </GestureDetector>
       )}
 
-      <View style={[styles.topControls, { paddingTop: insets.top + Spacing.md }]}>
+      <View
+        style={[styles.topControls, { paddingTop: insets.top + Spacing.md }]}
+      >
         <Pressable style={styles.closeButton} onPress={handleClose}>
           <Feather name="x" size={28} color="#FFFFFF" />
         </Pressable>
@@ -364,10 +455,7 @@ export default function VideoCaptureScreen() {
             </ThemedText>
           </View>
         ) : (
-          <Pressable
-            style={styles.flipButton}
-            onPress={flipFacing}
-          >
+          <Pressable style={styles.flipButton} onPress={flipFacing}>
             <Feather name="refresh-cw" size={24} color="#FFFFFF" />
           </Pressable>
         )}

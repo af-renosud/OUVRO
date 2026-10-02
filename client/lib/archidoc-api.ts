@@ -3,6 +3,34 @@ import { Platform } from "react-native";
 import { withRequestTimeout } from "./request-timeout";
 import { parseProjectRooms } from "../../shared/project-rooms";
 
+import {
+  FILE_CATEGORIES as FILE_CATEGORIES_DATA,
+  type RawExternalLinks,
+  type RawProject,
+  type RawDQEItem,
+  type DQEAttachment,
+  type MappedProject,
+  type DQEItem,
+  type RawContractor,
+  type ContractorListResponse,
+  type Contractor,
+  type FileCategory,
+  type ProjectFile,
+  type FileDownloadResponse,
+  type UploadUrlResponse,
+  type ArchidocFileResponse,
+  type DQECaptureSubmitParams,
+  type DQECaptureSubmitResult,
+  type SnagSubmitParams,
+  type SnagSubmitResponse,
+  type RawSiteReminder,
+  type RawSiteReminderAttachment,
+  type SiteReminderListResponse,
+  type SiteReminder,
+  type SiteReminderAttachment,
+  type ProjectRoom,
+} from "./archidoc-types";
+
 export type {
   RawExternalLinks,
   RawProject,
@@ -49,42 +77,12 @@ export type {
   RoomSelection,
 } from "./archidoc-types";
 
-export {
-  FILE_CATEGORIES,
-  ANNOTATION_COLORS,
-} from "./archidoc-types";
-
-import {
-  FILE_CATEGORIES as FILE_CATEGORIES_DATA,
-  type RawExternalLinks,
-  type RawProject,
-  type RawDQEItem,
-  type DQEAttachment,
-  type MappedProject,
-  type DQEItem,
-  type RawContractor,
-  type ContractorListResponse,
-  type Contractor,
-  type FileCategory,
-  type ProjectFile,
-  type FileDownloadResponse,
-  type UploadUrlResponse,
-  type ArchidocFileResponse,
-  type DQECaptureSubmitParams,
-  type DQECaptureSubmitResult,
-  type SnagSubmitParams,
-  type SnagSubmitResponse,
-  type RawSiteReminder,
-  type RawSiteReminderAttachment,
-  type SiteReminderListResponse,
-  type SiteReminder,
-  type SiteReminderAttachment,
-  type ProjectRoom,
-} from "./archidoc-types";
+export { FILE_CATEGORIES, ANNOTATION_COLORS } from "./archidoc-types";
 
 const ARCHIDOC_API_URL = process.env.EXPO_PUBLIC_ARCHIDOC_API_URL;
 
-if (__DEV__) console.log("[ARCHIDOC] API URL configured:", ARCHIDOC_API_URL || "NOT SET");
+if (__DEV__)
+  console.log("[ARCHIDOC] API URL configured:", ARCHIDOC_API_URL || "NOT SET");
 
 async function requireWebProjectBoundary(): Promise<void> {
   if (Platform.OS !== "web" || process.env.NODE_ENV !== "production") return;
@@ -95,16 +93,21 @@ async function requireWebProjectBoundary(): Promise<void> {
   });
   // Only a definitive response from our BFF can authorize a direct upstream
   // read. An absent signal or failed health check cannot bypass the pilot.
-  if (!response.ok || response.headers.get("X-Ouvro-Pilot-Boundary") !== "false")
+  if (
+    !response.ok ||
+    response.headers.get("X-Ouvro-Pilot-Boundary") !== "false"
+  )
     throw new Error("Direct ARCHIDOC project access is unavailable.");
 }
 
 async function archidocApiFetch(
   path: string,
-  options: RequestInit & { allowNotFound?: boolean } = {}
+  options: RequestInit & { allowNotFound?: boolean } = {},
 ): Promise<Response> {
   if (!ARCHIDOC_API_URL) {
-    throw new Error("ARCHIDOC API URL is not configured. Please set EXPO_PUBLIC_ARCHIDOC_API_URL.");
+    throw new Error(
+      "ARCHIDOC API URL is not configured. Please set EXPO_PUBLIC_ARCHIDOC_API_URL.",
+    );
   }
 
   const { allowNotFound, ...fetchOptions } = options;
@@ -116,10 +119,13 @@ async function archidocApiFetch(
 
   if (!response.ok) {
     if (allowNotFound && response.status === 404) return response;
-    if (response.status === 401) throw new Error("Session expired. Please re-authenticate.");
+    if (response.status === 401)
+      throw new Error("Session expired. Please re-authenticate.");
     if (response.status === 403) throw new Error("No access to this project.");
     const errorText = await response.text().catch(() => "Unknown error");
-    throw new Error(`ARCHIDOC request failed (${response.status}): ${errorText}`);
+    throw new Error(
+      `ARCHIDOC request failed (${response.status}): ${errorText}`,
+    );
   }
 
   return response;
@@ -130,19 +136,20 @@ function mapDQEItem(raw: RawDQEItem): DQEItem {
   const projectAttachments = raw.projectAttachments || [];
 
   const allAttachments: DQEAttachment[] = [
-    ...rawAttachments.map(att => ({
+    ...rawAttachments.map((att) => ({
       id: att.id,
       fileName: att.fileName || att.file_name || att.name || "",
       fileUrl: att.fileUrl || att.file_url || att.url || "",
     })),
-    ...projectAttachments.map(att => ({
+    ...projectAttachments.map((att) => ({
       id: att.id,
       fileName: att.name || "",
       fileUrl: att.url || "",
     })),
-  ].filter(att => att.id && (att.fileName || att.fileUrl));
+  ].filter((att) => att.id && (att.fileName || att.fileUrl));
 
-  const lotCode = raw.lotCode || raw.lotNumber || raw.lot_code || raw.lot_number || "";
+  const lotCode =
+    raw.lotCode || raw.lotNumber || raw.lot_code || raw.lot_number || "";
 
   return {
     id: raw.id,
@@ -153,8 +160,13 @@ function mapDQEItem(raw: RawDQEItem): DQEItem {
     zone: raw.zone || raw.category,
     stageCode: raw.stageCode || raw.stage_code,
     tags: raw.tags,
-    notes: raw.notes || (raw.internalNotes?.map(n => n.text).join("\n")),
-    assignedContractorId: raw.assignedContractorId || raw.assigned_contractor_id || raw.contractorId || raw.contractor_id || null,
+    notes: raw.notes || raw.internalNotes?.map((n) => n.text).join("\n"),
+    assignedContractorId:
+      raw.assignedContractorId ||
+      raw.assigned_contractor_id ||
+      raw.contractorId ||
+      raw.contractor_id ||
+      null,
     attachments: allAttachments,
   };
 }
@@ -166,31 +178,55 @@ function resolveExternalLinks(source: RawProject): {
   googleDriveUrl?: string;
 } {
   const linksObj = !Array.isArray(source.links) ? source.links : undefined;
-  const ext: RawExternalLinks = source.externalLinks ?? source.external_links ?? linksObj ?? {};
+  const ext: RawExternalLinks =
+    source.externalLinks ?? source.external_links ?? linksObj ?? {};
 
   return {
-    photosUrl: source.photosUrl || source.photos_url ||
-      source.photoUrl || source.photo_url ||
-      ext.photosUrl || ext.photos_url ||
-      ext.photos || ext.photo,
+    photosUrl:
+      source.photosUrl ||
+      source.photos_url ||
+      source.photoUrl ||
+      source.photo_url ||
+      ext.photosUrl ||
+      ext.photos_url ||
+      ext.photos ||
+      ext.photo,
 
-    model3dUrl: source.model3dUrl || source.model_3d_url ||
-      source.modelUrl || source.model_url ||
-      source["3dModelUrl"] || source["3d_model_url"] ||
-      ext.model3dUrl || ext.model_3d_url ||
-      ext.model3d || ext["3dModel"],
+    model3dUrl:
+      source.model3dUrl ||
+      source.model_3d_url ||
+      source.modelUrl ||
+      source.model_url ||
+      source["3dModelUrl"] ||
+      source["3d_model_url"] ||
+      ext.model3dUrl ||
+      ext.model_3d_url ||
+      ext.model3d ||
+      ext["3dModel"],
 
-    tour3dUrl: source.tour3dUrl || source.tour_3d_url ||
-      source.tourUrl || source.tour_url ||
-      source.virtualTourUrl || source.virtual_tour_url ||
-      ext.tour3dUrl || ext.tour_3d_url ||
-      ext.tour3d || ext.virtualTour,
+    tour3dUrl:
+      source.tour3dUrl ||
+      source.tour_3d_url ||
+      source.tourUrl ||
+      source.tour_url ||
+      source.virtualTourUrl ||
+      source.virtual_tour_url ||
+      ext.tour3dUrl ||
+      ext.tour_3d_url ||
+      ext.tour3d ||
+      ext.virtualTour,
 
-    googleDriveUrl: source.googleDriveUrl || source.google_drive_url ||
-      source.driveUrl || source.drive_url ||
-      source.gdriveUrl || source.gdrive_url ||
-      ext.googleDriveUrl || ext.google_drive_url ||
-      ext.googleDrive || ext.drive,
+    googleDriveUrl:
+      source.googleDriveUrl ||
+      source.google_drive_url ||
+      source.driveUrl ||
+      source.drive_url ||
+      source.gdriveUrl ||
+      source.gdrive_url ||
+      ext.googleDriveUrl ||
+      ext.google_drive_url ||
+      ext.googleDrive ||
+      ext.drive,
   };
 }
 
@@ -213,8 +249,10 @@ function mapRawProject(raw: RawProject): MappedProject {
 export function getFileIcon(contentType: string): FeatherIconName {
   if (contentType.includes("pdf")) return "file-text";
   if (contentType.includes("image")) return "image";
-  if (contentType.includes("word") || contentType.includes("document")) return "file-text";
-  if (contentType.includes("excel") || contentType.includes("spreadsheet")) return "grid";
+  if (contentType.includes("word") || contentType.includes("document"))
+    return "file-text";
+  if (contentType.includes("excel") || contentType.includes("spreadsheet"))
+    return "grid";
   return "file";
 }
 
@@ -254,9 +292,11 @@ export async function fetchContractors(): Promise<Contractor[]> {
   const url = new URL("/api/contractors", getApiUrl()).toString();
   const response = await fetch(url, { method: "GET", credentials: "include" });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     throw new Error(
-      body.error || `Failed to load contractors (${response.status})`
+      body.error || `Failed to load contractors (${response.status})`,
     );
   }
   const data = (await response.json()) as ContractorListResponse;
@@ -264,23 +304,36 @@ export async function fetchContractors(): Promise<Contractor[]> {
 }
 
 export class ProjectRoomsApiError extends Error {
-  constructor(message: string, public readonly status: number, public readonly code?: string) {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
     super(message);
     this.name = "ProjectRoomsApiError";
   }
 }
 
-export async function fetchProjectRooms(projectId: string): Promise<ProjectRoom[]> {
+export async function fetchProjectRooms(
+  projectId: string,
+): Promise<ProjectRoom[]> {
   const { getApiUrl } = await import("./query-client");
   const { nativeRoomHeaders, safeFetch } = await import("./archidoc-auth");
   const url = new URL("/api/project-rooms", getApiUrl());
   url.searchParams.set("projectId", projectId);
-  const response = await safeFetch(url.toString(), { method: "GET", credentials: "include", headers: await nativeRoomHeaders(projectId) });
-  const body = (await response.json().catch(() => ({}))) as
-    { error?: string; code?: string };
+  const response = await safeFetch(url.toString(), {
+    method: "GET",
+    credentials: "include",
+    headers: await nativeRoomHeaders(projectId),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+  };
   if (!response.ok) {
     throw new ProjectRoomsApiError(
-      ("error" in body && body.error) || `Impossible de charger les pièces (${response.status})`,
+      ("error" in body && body.error) ||
+        `Impossible de charger les pièces (${response.status})`,
       response.status,
       body.error || body.code,
     );
@@ -292,10 +345,15 @@ export type DevCaptureReport = {
   destination: string;
   readback: "pending";
   captures: {
-    localId: string; type: "reserve" | "defaut"; location: string; capturedAt: string;
-    httpStatus: number | null; archidocSnagId: string | null;
+    localId: string;
+    type: "reserve" | "defaut";
+    location: string;
+    capturedAt: string;
+    httpStatus: number | null;
+    archidocSnagId: string | null;
     phase: "pending" | "uncertain" | "failed" | "success";
-    error: string | null; replay: "not_requested" | "uncertain" | "failed" | "verified";
+    error: string | null;
+    replay: "not_requested" | "uncertain" | "failed" | "verified";
     replayHttpStatus: number | null;
   }[];
 };
@@ -308,17 +366,32 @@ export async function devCaptureRequest(
 ): Promise<DevCaptureReport> {
   const { getApiUrl } = await import("./query-client");
   const { nativeRoomHeaders, safeFetch } = await import("./archidoc-auth");
-  const path = action === "status" ? "/api/dev-captures" : `/api/dev-captures/${type}/${action}`;
+  const path =
+    action === "status"
+      ? "/api/dev-captures"
+      : `/api/dev-captures/${type}/${action}`;
   const response = await safeFetch(new URL(path, getApiUrl()).toString(), {
     method: action === "status" ? "GET" : "POST",
-    headers: { ...await nativeRoomHeaders(projectId), ...(action === "status" ? {} : { "Content-Type": "application/json" }) },
+    headers: {
+      ...(await nativeRoomHeaders(projectId)),
+      ...(action === "status" ? {} : { "Content-Type": "application/json" }),
+    },
     credentials: "omit",
     ...(action === "status" ? {} : { body: "{}" }),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ProjectRoomsApiError("Dev capture request rejected", response.status, data?.error);
+  if (!response.ok)
+    throw new ProjectRoomsApiError(
+      "Dev capture request rejected",
+      response.status,
+      data?.error,
+    );
   if (!data || !Array.isArray(data.captures) || data.readback !== "pending")
-    throw new ProjectRoomsApiError("Invalid dev capture report", 502, "INVALID_REPORT");
+    throw new ProjectRoomsApiError(
+      "Invalid dev capture report",
+      502,
+      "INVALID_REPORT",
+    );
   return data as DevCaptureReport;
 }
 
@@ -330,28 +403,46 @@ export async function fetchArchidocProjects(): Promise<MappedProject[]> {
   });
 
   if (__DEV__) {
-    console.log("[ARCHIDOC] Raw projects response:", JSON.stringify(data).substring(0, 500));
+    console.log(
+      "[ARCHIDOC] Raw projects response:",
+      JSON.stringify(data).substring(0, 500),
+    );
   }
 
   const projects = data.projects;
 
   if (!Array.isArray(projects)) {
-    console.warn("[ARCHIDOC] Unexpected response format - expected { projects: [...] }, got:", typeof data);
-    throw new Error("ARCHIDOC returned an invalid project list. Please try again.");
+    console.warn(
+      "[ARCHIDOC] Unexpected response format - expected { projects: [...] }, got:",
+      typeof data,
+    );
+    throw new Error(
+      "ARCHIDOC returned an invalid project list. Please try again.",
+    );
   }
 
   return projects.map(mapRawProject);
 }
 
-export async function fetchProjectById(projectId: string): Promise<MappedProject | null> {
+export async function fetchProjectById(
+  projectId: string,
+): Promise<MappedProject | null> {
   await requireWebProjectBoundary();
-  const response = await archidocApiFetch(`/api/ouvro/projects/${projectId}`, { allowNotFound: true });
+  const response = await archidocApiFetch(`/api/ouvro/projects/${projectId}`, {
+    allowNotFound: true,
+  });
 
   if (response.status === 404) return null;
 
   const rawData = await response.json();
 
-  if (__DEV__) console.log("[ARCHIDOC] Project", projectId, "keys:", Object.keys(rawData).join(", "));
+  if (__DEV__)
+    console.log(
+      "[ARCHIDOC] Project",
+      projectId,
+      "keys:",
+      Object.keys(rawData).join(", "),
+    );
 
   return mapRawProject(rawData);
 }
@@ -372,14 +463,16 @@ async function bffFilesFetch(path: string): Promise<Response> {
     } catch {
       message = await response.text().catch(() => "");
     }
-    throw new Error(message || `Impossible de charger les fichiers (${response.status})`);
+    throw new Error(
+      message || `Impossible de charger les fichiers (${response.status})`,
+    );
   }
   return response;
 }
 
 export async function fetchProjectFiles(
   projectId: string,
-  category?: FileCategory
+  category?: FileCategory,
 ): Promise<ProjectFile[]> {
   let path = `/api/project-files?projectId=${encodeURIComponent(projectId)}`;
   if (category) {
@@ -410,18 +503,22 @@ export async function fetchProjectFiles(
  */
 export const FICHE_CATEGORIES: FileCategory[] = ["dqe-items", "fixture-spec"];
 
-export async function fetchFicheFiles(projectId: string): Promise<ProjectFile[]> {
+export async function fetchFicheFiles(
+  projectId: string,
+): Promise<ProjectFile[]> {
   const lists = await Promise.all(
-    FICHE_CATEGORIES.map((category) => fetchProjectFiles(projectId, category))
+    FICHE_CATEGORIES.map((category) => fetchProjectFiles(projectId, category)),
   );
   return lists
     .flat()
     .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
 }
 
-export async function getFileDownloadUrl(objectId: string): Promise<FileDownloadResponse> {
+export async function getFileDownloadUrl(
+  objectId: string,
+): Promise<FileDownloadResponse> {
   const response = await bffFilesFetch(
-    `/api/project-files/${encodeURIComponent(objectId)}/download-url`
+    `/api/project-files/${encodeURIComponent(objectId)}/download-url`,
   );
   return response.json();
 }
@@ -429,21 +526,27 @@ export async function getFileDownloadUrl(objectId: string): Promise<FileDownload
 export async function requestUploadUrl(
   fileName: string,
   contentType: string,
-  size: number
+  size: number,
 ): Promise<UploadUrlResponse> {
   const { getApiUrl } = await import("./query-client");
   const baseUrl = getApiUrl();
-  const response = await fetch(new URL("/api/uploads/request-url", baseUrl).toString(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: fileName, contentType, size }),
-    credentials: "include",
-  });
+  const response = await fetch(
+    new URL("/api/uploads/request-url", baseUrl).toString(),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: fileName, contentType, size }),
+      credentials: "include",
+    },
+  );
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "Unknown error");
-    if (response.status === 401) throw new Error("Session expired. Please re-authenticate.");
-    throw new Error(`Upload URL request failed (${response.status}): ${errorText}`);
+    if (response.status === 401)
+      throw new Error("Session expired. Please re-authenticate.");
+    throw new Error(
+      `Upload URL request failed (${response.status}): ${errorText}`,
+    );
   }
 
   return response.json() as Promise<UploadUrlResponse>;
@@ -452,7 +555,7 @@ export async function requestUploadUrl(
 export async function uploadFileToSignedUrl(
   uploadUrl: string,
   fileBlob: Blob,
-  contentType: string
+  contentType: string,
 ): Promise<void> {
   const response = await fetch(uploadUrl, {
     method: "PUT",
@@ -495,7 +598,7 @@ export function filterItemsByLot(items: DQEItem[], lotCode: string): DQEItem[] {
 export class DQESubmitError extends Error {
   constructor(
     message: string,
-    public readonly httpStatus: number
+    public readonly httpStatus: number,
   ) {
     super(message);
     this.name = "DQESubmitError";
@@ -508,7 +611,7 @@ export class DQESubmitError extends Error {
 
 export async function submitDQECapture(
   apiBaseUrl: string,
-  params: DQECaptureSubmitParams
+  params: DQECaptureSubmitParams,
 ): Promise<DQECaptureSubmitResult> {
   const url = new URL("/api/dqe/submit", apiBaseUrl).href;
   const response = await fetch(url, {
@@ -517,11 +620,13 @@ export async function submitDQECapture(
     credentials: "include",
     body: JSON.stringify(params),
   });
-  const data = (await response.json()) as { error?: string } & DQECaptureSubmitResult;
+  const data = (await response.json()) as {
+    error?: string;
+  } & DQECaptureSubmitResult;
   if (!response.ok) {
     throw new DQESubmitError(
       data.error || `DQE submit failed with status ${response.status}`,
-      response.status
+      response.status,
     );
   }
   return data;
@@ -531,7 +636,7 @@ export class SnagSubmitError extends Error {
   constructor(
     message: string,
     public readonly httpStatus: number,
-    public readonly code?: string
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "SnagSubmitError";
@@ -550,7 +655,7 @@ export class SnagSubmitError extends Error {
 export async function submitSnagCapture(
   apiBaseUrl: string,
   params: SnagSubmitParams,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
 ): Promise<SnagSubmitResponse> {
   const url = new URL("/api/snags/submit", apiBaseUrl).href;
   const headers: Record<string, string> = {
@@ -568,7 +673,7 @@ export async function submitSnagCapture(
     throw new SnagSubmitError(
       data.error || `Snag submit failed with status ${response.status}`,
       response.status,
-      data.code
+      data.code,
     );
   }
   return data;
@@ -579,7 +684,7 @@ export async function submitSnagCapture(
 export class SiteReminderApiError extends Error {
   constructor(
     message: string,
-    public readonly httpStatus: number
+    public readonly httpStatus: number,
   ) {
     super(message);
     this.name = "SiteReminderApiError";
@@ -593,14 +698,19 @@ export class SiteReminderApiError extends Error {
 }
 
 function mapSiteReminderAttachment(
-  raw: RawSiteReminderAttachment
+  raw: RawSiteReminderAttachment,
 ): SiteReminderAttachment | null {
   const objectPath = raw.object_path ?? raw.objectPath;
   if (!objectPath) return null;
   return {
     objectPath,
-    fileName: raw.file_name ?? raw.fileName ?? objectPath.split("/").pop() ?? objectPath,
-    contentType: raw.content_type ?? raw.contentType ?? "application/octet-stream",
+    fileName:
+      raw.file_name ??
+      raw.fileName ??
+      objectPath.split("/").pop() ??
+      objectPath,
+    contentType:
+      raw.content_type ?? raw.contentType ?? "application/octet-stream",
     url: raw.url,
   };
 }
@@ -627,25 +737,28 @@ export function mapSiteReminder(raw: RawSiteReminder): SiteReminder {
  * Bearer auth lives server-side, so we never call ARCHIDOC directly).
  */
 export async function fetchSiteReminders(
-  projectId: string
+  projectId: string,
 ): Promise<SiteReminder[]> {
   const { getApiUrl } = await import("./query-client");
   const url = new URL(
     `/api/site-reminders/${encodeURIComponent(projectId)}`,
-    getApiUrl()
+    getApiUrl(),
   ).toString();
   let response: Response;
   try {
     response = await fetch(url, { method: "GET", credentials: "include" });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Network request failed";
+    const message =
+      error instanceof Error ? error.message : "Network request failed";
     throw new SiteReminderApiError(message, 0);
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     throw new SiteReminderApiError(
       body.error || `Failed to load site reminders (${response.status})`,
-      response.status
+      response.status,
     );
   }
   const data = (await response.json()) as SiteReminderListResponse;
@@ -661,12 +774,12 @@ export async function fetchSiteReminders(
 export async function patchSiteReminderDone(
   projectId: string,
   reminderId: string,
-  isDone: boolean
+  isDone: boolean,
 ): Promise<SiteReminder> {
   const { getApiUrl } = await import("./query-client");
   const url = new URL(
     `/api/site-reminders/${encodeURIComponent(projectId)}/${encodeURIComponent(reminderId)}`,
-    getApiUrl()
+    getApiUrl(),
   ).toString();
   let response: Response;
   try {
@@ -677,14 +790,17 @@ export async function patchSiteReminderDone(
       body: JSON.stringify({ is_done: isDone }),
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Network request failed";
+    const message =
+      error instanceof Error ? error.message : "Network request failed";
     throw new SiteReminderApiError(message, 0);
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     throw new SiteReminderApiError(
       body.error || `Failed to update site reminder (${response.status})`,
-      response.status
+      response.status,
     );
   }
   const data = (await response.json()) as RawSiteReminder;

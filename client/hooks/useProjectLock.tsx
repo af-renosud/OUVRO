@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const STORAGE_KEY = "ouvro_locked_project";
@@ -17,8 +23,14 @@ type ProjectLockContextType = {
 
 const ProjectLockContext = createContext<ProjectLockContextType | null>(null);
 
-export function ProjectLockProvider({ children }: { children: React.ReactNode }) {
-  const [lockedProject, setLockedProject] = useState<LockedProject | null>(null);
+export function ProjectLockProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [lockedProject, setLockedProject] = useState<LockedProject | null>(
+    null,
+  );
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {

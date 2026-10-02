@@ -20,10 +20,15 @@ export function parseProjectRooms(
   const seen = new Set<string>();
   const rooms: ProjectRoomReference[] = [];
   for (const room of body.rooms) {
-    if (!room || typeof room !== "object" ||
-        typeof room.reference !== "string" || !room.reference.trim() ||
-        typeof room.name !== "string" || typeof room.floor !== "string" ||
-        typeof room.roomNumber !== "string") {
+    if (
+      !room ||
+      typeof room !== "object" ||
+      typeof room.reference !== "string" ||
+      !room.reference.trim() ||
+      typeof room.name !== "string" ||
+      typeof room.floor !== "string" ||
+      typeof room.roomNumber !== "string"
+    ) {
       throw new Error("Invalid ARCHIDOC room item");
     }
     if (!seen.has(room.reference)) {

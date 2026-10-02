@@ -73,7 +73,14 @@ test("uncachable fallback for arbitrary file", () => {
 test("express.static serves bundle.js with immutable Cache-Control", async () => {
   const root = mkdtempSync(join(tmpdir(), "ouvro-cache-headers-"));
   try {
-    const bundleDir = join(root, "1730000000000", "_expo", "static", "js", "ios");
+    const bundleDir = join(
+      root,
+      "1730000000000",
+      "_expo",
+      "static",
+      "js",
+      "ios",
+    );
     mkdirSync(bundleDir, { recursive: true });
     writeFileSync(join(bundleDir, "bundle.js"), "// fake bundle\n");
 
@@ -85,12 +92,12 @@ test("express.static serves bundle.js with immutable Cache-Control", async () =>
     );
 
     const app = express();
-    app.use(
-      express.static(root, { setHeaders: applyExpoStaticCacheHeaders }),
-    );
+    app.use(express.static(root, { setHeaders: applyExpoStaticCacheHeaders }));
 
     const server = createServer(app);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     const { port } = server.address() as AddressInfo;
     const base = `http://127.0.0.1:${port}`;
 
@@ -107,7 +114,8 @@ test("express.static serves bundle.js with immutable Cache-Control", async () =>
 
       const manifestRes = await fetch(`${base}/ios/manifest.json`);
       assert.equal(manifestRes.status, 200);
-      const manifestCacheControl = manifestRes.headers.get("cache-control") ?? "";
+      const manifestCacheControl =
+        manifestRes.headers.get("cache-control") ?? "";
       assert.equal(manifestCacheControl, MANIFEST_CACHE_CONTROL);
       assert.match(
         manifestCacheControl,

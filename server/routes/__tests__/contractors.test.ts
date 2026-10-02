@@ -94,7 +94,10 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
     await withServer(
       {
         validateArchidocUrl: okValidate,
-        listLive: async () => ({ error: "Failed to load contractors", status: 404 }),
+        listLive: async () => ({
+          error: "Failed to load contractors",
+          status: 404,
+        }),
       },
       async (port) => {
         const res = await fetch(`http://localhost:${port}/api/contractors`);
@@ -107,23 +110,29 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
   });
 
   it("returns 503 (no mock fallback) when ARCHIDOC URL is not configured", async () => {
-    const noUrlValidate = (_req: Request, res: Response, _next: NextFunction) => {
-      res
-        .status(503)
-        .json({ success: false, error: "ARCHIDOC API URL not configured. Service unavailable." });
+    const noUrlValidate = (
+      _req: Request,
+      res: Response,
+      _next: NextFunction,
+    ) => {
+      res.status(503).json({
+        success: false,
+        error: "ARCHIDOC API URL not configured. Service unavailable.",
+      });
     };
-    await withServer(
-      { validateArchidocUrl: noUrlValidate },
-      async (port) => {
-        const res = await fetch(`http://localhost:${port}/api/contractors`);
-        assert.equal(res.status, 503);
-      },
-    );
+    await withServer({ validateArchidocUrl: noUrlValidate }, async (port) => {
+      const res = await fetch(`http://localhost:${port}/api/contractors`);
+      assert.equal(res.status, 503);
+    });
   });
 
   it("invokes the ARCHIDOC URL guard in auto mode but skips it in mock mode", async () => {
     let guardCalls = 0;
-    const countingValidate = (_req: Request, res: Response, next: NextFunction) => {
+    const countingValidate = (
+      _req: Request,
+      res: Response,
+      next: NextFunction,
+    ) => {
       guardCalls += 1;
       res.locals.archidocApiUrl = "https://archidoc.test";
       next();
@@ -152,7 +161,10 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
     await withServer(
       {
         validateArchidocUrl: okValidate,
-        listLive: async () => ({ error: "Failed to load contractors", status: 502 }),
+        listLive: async () => ({
+          error: "Failed to load contractors",
+          status: 502,
+        }),
       },
       async (port) => {
         const res = await fetch(`http://localhost:${port}/api/contractors`);
@@ -198,7 +210,10 @@ describe("Contractors BFF — live mode", () => {
     await withServer(
       {
         validateArchidocUrl: okValidate,
-        listLive: async () => ({ error: "Failed to load contractors", status: 502 }),
+        listLive: async () => ({
+          error: "Failed to load contractors",
+          status: 502,
+        }),
       },
       async (port) => {
         const res = await fetch(`http://localhost:${port}/api/contractors`);
@@ -210,18 +225,20 @@ describe("Contractors BFF — live mode", () => {
   });
 
   it("returns 503 when ARCHIDOC URL is not configured", async () => {
-    const noUrlValidate = (_req: Request, res: Response, _next: NextFunction) => {
-      res
-        .status(503)
-        .json({ success: false, error: "ARCHIDOC API URL not configured. Service unavailable." });
+    const noUrlValidate = (
+      _req: Request,
+      res: Response,
+      _next: NextFunction,
+    ) => {
+      res.status(503).json({
+        success: false,
+        error: "ARCHIDOC API URL not configured. Service unavailable.",
+      });
     };
-    await withServer(
-      { validateArchidocUrl: noUrlValidate },
-      async (port) => {
-        const res = await fetch(`http://localhost:${port}/api/contractors`);
-        assert.equal(res.status, 503);
-      },
-    );
+    await withServer({ validateArchidocUrl: noUrlValidate }, async (port) => {
+      const res = await fetch(`http://localhost:${port}/api/contractors`);
+      assert.equal(res.status, 503);
+    });
   });
 
   it("injects Authorization: Bearer OUVRO_API_KEY on the outbound ARCHIDOC request", async () => {
@@ -249,16 +266,16 @@ describe("Contractors BFF — live mode", () => {
       });
     }) as typeof fetch;
     try {
-      await withServer(
-        { validateArchidocUrl: okValidate },
-        async (port) => {
-          const res = await fetch(`http://localhost:${port}/api/contractors`);
-          assert.equal(res.status, 200);
-          assert.equal(capturedUrl, "https://archidoc.test/api/ouvro/contractors");
-          assert.equal(capturedAuth, "Bearer test-secret-key");
-          assert.equal(capturedContentType, "application/json");
-        },
-      );
+      await withServer({ validateArchidocUrl: okValidate }, async (port) => {
+        const res = await fetch(`http://localhost:${port}/api/contractors`);
+        assert.equal(res.status, 200);
+        assert.equal(
+          capturedUrl,
+          "https://archidoc.test/api/ouvro/contractors",
+        );
+        assert.equal(capturedAuth, "Bearer test-secret-key");
+        assert.equal(capturedContentType, "application/json");
+      });
     } finally {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) delete process.env.OUVRO_API_KEY;
@@ -283,17 +300,16 @@ describe("Contractors BFF — live mode", () => {
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
     try {
-      await withServer(
-        { validateArchidocUrl: okValidate },
-        async (port) => {
-          const res = await originalFetch(`http://localhost:${port}/api/contractors`);
-          assert.equal(res.status, 500);
-          const data = (await res.json()) as { error: string };
-          assert.match(data.error, /misconfigured/i);
-          assert.match(data.error, /OUVRO_API_KEY/);
-          assert.equal(outboundCalled, false);
-        },
-      );
+      await withServer({ validateArchidocUrl: okValidate }, async (port) => {
+        const res = await originalFetch(
+          `http://localhost:${port}/api/contractors`,
+        );
+        assert.equal(res.status, 500);
+        const data = (await res.json()) as { error: string };
+        assert.match(data.error, /misconfigured/i);
+        assert.match(data.error, /OUVRO_API_KEY/);
+        assert.equal(outboundCalled, false);
+      });
     } finally {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) delete process.env.OUVRO_API_KEY;
@@ -306,7 +322,9 @@ describe("Contractors BFF — live mode", () => {
       {
         validateArchidocUrl: okValidate,
         listLive: async () => {
-          throw new Error("ARCHIDOC request timed out after 15s: https://archidoc.test/api/ouvro/contractors");
+          throw new Error(
+            "ARCHIDOC request timed out after 15s: https://archidoc.test/api/ouvro/contractors",
+          );
         },
       },
       async (port) => {

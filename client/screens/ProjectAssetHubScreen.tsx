@@ -11,15 +11,27 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
+import type {
+  NativeStackNavigationProp,
+  NativeStackScreenProps,
+} from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
-import { fetchArchidocProjects, fetchProjectById, type MappedProject } from "@/lib/archidoc-api";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
+import {
+  fetchArchidocProjects,
+  fetchProjectById,
+  type MappedProject,
+} from "@/lib/archidoc-api";
 import { useProjectLock } from "@/hooks/useProjectLock";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
@@ -42,13 +54,55 @@ const BUTTON_ICON_COLOR = "#F8FAFC";
 const BUTTON_TEXT_COLOR = "#7E7F83";
 
 const assetButtons: AssetButtonConfig[] = [
-  { id: "plans", label: "PLANS", icon: "map", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "dqe", label: "DQE", icon: "list", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "docs", label: "DOCS", icon: "file-text", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "links", label: "LINKS", icon: "link", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "fiches", label: "FICHES", icon: "paperclip", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "reminders", label: "POINTS", icon: "check-square", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
-  { id: "drive", label: "DRIVE", icon: "hard-drive", color: BUTTON_ICON_COLOR, bgColor: BUTTON_BG_COLOR },
+  {
+    id: "plans",
+    label: "PLANS",
+    icon: "map",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "dqe",
+    label: "DQE",
+    icon: "list",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "docs",
+    label: "DOCS",
+    icon: "file-text",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "links",
+    label: "LINKS",
+    icon: "link",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "fiches",
+    label: "FICHES",
+    icon: "paperclip",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "reminders",
+    label: "POINTS",
+    icon: "check-square",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
+    id: "drive",
+    label: "DRIVE",
+    icon: "hard-drive",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
 ];
 
 type LinksDropdownItem = {
@@ -63,11 +117,13 @@ export default function ProjectAssetHubScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const { width, height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<Props["route"]>();
   const { projectId } = route.params;
   const [linksModalVisible, setLinksModalVisible] = useState(false);
-  const { lockedProject, isLocked, lockProject, unlockProject } = useProjectLock();
+  const { lockedProject, isLocked, lockProject, unlockProject } =
+    useProjectLock();
   const isLockedToThis = isLocked && lockedProject?.id === projectId;
 
   // Fetch basic project list for fallback
@@ -77,30 +133,40 @@ export default function ProjectAssetHubScreen() {
   });
 
   // Fetch full project data with DQE items
-  const { data: fullProject, isLoading: isLoadingProject } = useQuery<MappedProject | null>({
-    queryKey: ["archidoc-project", projectId],
-    queryFn: () => fetchProjectById(projectId),
-    enabled: !!projectId,
-  });
+  const { data: fullProject, isLoading: isLoadingProject } =
+    useQuery<MappedProject | null>({
+      queryKey: ["archidoc-project", projectId],
+      queryFn: () => fetchProjectById(projectId),
+      enabled: !!projectId,
+    });
 
   // Use full project data if available, fallback to list data
   const listProject = projects.find((p) => p.id === projectId);
   const project = fullProject || listProject;
-  
+
   // Debug logging for button states
   if (__DEV__ && project) {
-    console.log("[ProjectAssetHub] Project data received:", JSON.stringify({
-      id: project.id,
-      name: project.name,
-      itemsCount: project.items?.length ?? 0,
-      photosUrl: project.photosUrl,
-      model3dUrl: project.model3dUrl,
-      tour3dUrl: project.tour3dUrl,
-      googleDriveUrl: project.googleDriveUrl,
-      hasAnyLink: !!(project.photosUrl || project.model3dUrl || project.tour3dUrl),
-      hasGoogleDrive: !!project.googleDriveUrl,
-      itemsWithAttachments: (project.items || []).filter(item => item.attachments && item.attachments.length > 0).length,
-    }));
+    console.log(
+      "[ProjectAssetHub] Project data received:",
+      JSON.stringify({
+        id: project.id,
+        name: project.name,
+        itemsCount: project.items?.length ?? 0,
+        photosUrl: project.photosUrl,
+        model3dUrl: project.model3dUrl,
+        tour3dUrl: project.tour3dUrl,
+        googleDriveUrl: project.googleDriveUrl,
+        hasAnyLink: !!(
+          project.photosUrl ||
+          project.model3dUrl ||
+          project.tour3dUrl
+        ),
+        hasGoogleDrive: !!project.googleDriveUrl,
+        itemsWithAttachments: (project.items || []).filter(
+          (item) => item.attachments && item.attachments.length > 0,
+        ).length,
+      }),
+    );
   }
 
   // Grid must fit ALL buttons above the fold: 2 columns => ceil(n/2) rows.
@@ -125,7 +191,10 @@ export default function ProjectAssetHubScreen() {
       if (canOpen) {
         await Linking.openURL(url);
       } else {
-        Alert.alert("Impossible d'ouvrir", "Ce lien ne peut pas être ouvert sur cet appareil.");
+        Alert.alert(
+          "Impossible d'ouvrir",
+          "Ce lien ne peut pas être ouvert sur cet appareil.",
+        );
       }
     } catch {
       Alert.alert("Erreur", "Impossible d'ouvrir le lien.");
@@ -135,9 +204,24 @@ export default function ProjectAssetHubScreen() {
   const getLinksDropdownItems = (): LinksDropdownItem[] => {
     if (!project) return [];
     return [
-      { key: "photos", label: "Photos du Site", icon: "camera", link: project.photosUrl },
-      { key: "models3d", label: "Modèles 3D", icon: "box", link: project.model3dUrl },
-      { key: "scan3d", label: "Visite 3D", icon: "home", link: project.tour3dUrl },
+      {
+        key: "photos",
+        label: "Photos du Site",
+        icon: "camera",
+        link: project.photosUrl,
+      },
+      {
+        key: "models3d",
+        label: "Modèles 3D",
+        icon: "box",
+        link: project.model3dUrl,
+      },
+      {
+        key: "scan3d",
+        label: "Visite 3D",
+        icon: "home",
+        link: project.tour3dUrl,
+      },
     ];
   };
 
@@ -146,7 +230,10 @@ export default function ProjectAssetHubScreen() {
     if (item.link) {
       openExternalLink(item.link);
     } else {
-      Alert.alert("Lien non configuré", `Le lien "${item.label}" n'est pas configuré pour ce projet.`);
+      Alert.alert(
+        "Lien non configuré",
+        `Le lien "${item.label}" n'est pas configuré pour ce projet.`,
+      );
     }
   };
 
@@ -191,7 +278,10 @@ export default function ProjectAssetHubScreen() {
         if (project.googleDriveUrl) {
           openExternalLink(project.googleDriveUrl);
         } else {
-          Alert.alert("Lien non configuré", "Le lien Google Drive n'est pas configuré pour ce projet.");
+          Alert.alert(
+            "Lien non configuré",
+            "Le lien Google Drive n'est pas configuré pour ce projet.",
+          );
         }
         break;
     }
@@ -232,14 +322,22 @@ export default function ProjectAssetHubScreen() {
           style={styles.modalOverlay}
           onPress={() => setLinksModalVisible(false)}
         >
-          <View style={[styles.modalContent, { backgroundColor: theme.backgroundSecondary }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: theme.backgroundSecondary },
+            ]}
+          >
             <ThemedText style={[styles.modalTitle, { color: theme.text }]}>
               Liens Externes
             </ThemedText>
             {items.map((item) => (
               <Pressable
                 key={item.key}
-                style={[styles.modalItem, !item.link && styles.modalItemDisabled]}
+                style={[
+                  styles.modalItem,
+                  !item.link && styles.modalItemDisabled,
+                ]}
                 onPress={() => handleLinksItemPress(item)}
                 disabled={!item.link}
               >
@@ -264,10 +362,15 @@ export default function ProjectAssetHubScreen() {
               </Pressable>
             ))}
             <Pressable
-              style={[styles.modalCloseButton, { backgroundColor: theme.backgroundTertiary }]}
+              style={[
+                styles.modalCloseButton,
+                { backgroundColor: theme.backgroundTertiary },
+              ]}
               onPress={() => setLinksModalVisible(false)}
             >
-              <ThemedText style={[styles.modalCloseText, { color: theme.text }]}>
+              <ThemedText
+                style={[styles.modalCloseText, { color: theme.text }]}
+              >
                 Fermer
               </ThemedText>
             </Pressable>
@@ -281,7 +384,9 @@ export default function ProjectAssetHubScreen() {
     return (
       <BackgroundView style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ThemedText style={{ color: theme.textSecondary }}>Loading project...</ThemedText>
+          <ThemedText style={{ color: theme.textSecondary }}>
+            Loading project...
+          </ThemedText>
         </View>
       </BackgroundView>
     );
@@ -289,9 +394,20 @@ export default function ProjectAssetHubScreen() {
 
   return (
     <BackgroundView style={styles.container}>
-      <View style={[styles.content, { paddingTop: headerHeight + Spacing.md, paddingBottom: insets.bottom + Spacing.md }]}>
+      <View
+        style={[
+          styles.content,
+          {
+            paddingTop: headerHeight + Spacing.md,
+            paddingBottom: insets.bottom + Spacing.md,
+          },
+        ]}
+      >
         <View style={styles.headerRow}>
-          <ThemedText style={[styles.projectName, { color: theme.text }]} numberOfLines={1}>
+          <ThemedText
+            style={[styles.projectName, { color: theme.text }]}
+            numberOfLines={1}
+          >
             {project.name}
           </ThemedText>
         </View>
@@ -311,7 +427,7 @@ export default function ProjectAssetHubScreen() {
                 [
                   { text: "Keep Locked", style: "cancel" },
                   { text: "Unlock", onPress: () => unlockProject() },
-                ]
+                ],
               );
             } else if (isLocked) {
               Alert.alert(
@@ -319,8 +435,11 @@ export default function ProjectAssetHubScreen() {
                 `Currently locked to "${lockedProject!.name}". Switch to "${project.name}"?`,
                 [
                   { text: "Cancel", style: "cancel" },
-                  { text: "Switch", onPress: () => lockProject(project.id, project.name) },
-                ]
+                  {
+                    text: "Switch",
+                    onPress: () => lockProject(project.id, project.name),
+                  },
+                ],
               );
             } else {
               lockProject(project.id, project.name);
@@ -341,8 +460,8 @@ export default function ProjectAssetHubScreen() {
             {isLockedToThis
               ? "Project Locked"
               : isLocked
-              ? `Locked: ${lockedProject!.name}`
-              : "Lock to This Project"}
+                ? `Locked: ${lockedProject!.name}`
+                : "Lock to This Project"}
           </ThemedText>
         </Pressable>
 
@@ -370,7 +489,10 @@ export default function ProjectAssetHubScreen() {
                   {isDrive ? (
                     <Image
                       source={googleDriveLogo}
-                      style={{ width: buttonSize * 0.6, height: buttonSize * 0.6 }}
+                      style={{
+                        width: buttonSize * 0.6,
+                        height: buttonSize * 0.6,
+                      }}
                       contentFit="contain"
                     />
                   ) : (

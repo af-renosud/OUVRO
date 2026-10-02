@@ -12,7 +12,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import {
+  CameraView,
+  useCameraPermissions,
+  useMicrophonePermissions,
+} from "expo-camera";
 import type { CameraRecordingOptions } from "expo-camera";
 import { Feather } from "@expo/vector-icons";
 import { Spacing, BorderRadius } from "@/constants/theme";
@@ -97,10 +101,10 @@ function isWideLens(name: string): boolean {
   return l.includes("wide") && !l.includes("ultra");
 }
 
-
 export default function DQECaptureScreen() {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "DQECapture">>();
   const { projectId, projectName } = route.params;
 
@@ -112,8 +116,12 @@ export default function DQECaptureScreen() {
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [wideLens, setWideLens] = useState<string | undefined>(undefined);
-  const [ultraWideLens, setUltraWideLens] = useState<string | undefined>(undefined);
-  const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
+  const [ultraWideLens, setUltraWideLens] = useState<string | undefined>(
+    undefined,
+  );
+  const [selectedLens, setSelectedLens] = useState<string | undefined>(
+    undefined,
+  );
   const [cameraKey, setCameraKey] = useState(0);
 
   const cameraRef = useRef<CameraView>(null);
@@ -122,17 +130,24 @@ export default function DQECaptureScreen() {
   const { zoom, pinchGesture, resetZoom } = useCameraZoom();
 
   const isPad = (Platform as { isPad?: boolean }).isPad === true;
-  const availableConfigs = QUALITY_CONFIGS.filter(
-    (q) => !q.ipadOnly || isPad
-  );
-  const currentConfig = availableConfigs.find((q) => q.tier === qualityTier) || availableConfigs[1] || availableConfigs[0];
+  const availableConfigs = QUALITY_CONFIGS.filter((q) => !q.ipadOnly || isPad);
+  const currentConfig =
+    availableConfigs.find((q) => q.tier === qualityTier) ||
+    availableConfigs[1] ||
+    availableConfigs[0];
 
   useEffect(() => {
-    AsyncStorage.getItem(DQE_QUALITY_STORAGE_KEY).then((stored) => {
-      if (stored === "efficient" || stored === "standard" || (stored === "maximum" && isPad)) {
-        setQualityTier(stored);
-      }
-    }).catch(() => {});
+    AsyncStorage.getItem(DQE_QUALITY_STORAGE_KEY)
+      .then((stored) => {
+        if (
+          stored === "efficient" ||
+          stored === "standard" ||
+          (stored === "maximum" && isPad)
+        ) {
+          setQualityTier(stored);
+        }
+      })
+      .catch(() => {});
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
@@ -233,9 +248,11 @@ export default function DQECaptureScreen() {
       <View style={styles.permissionContainer}>
         <Text style={styles.permissionTitle}>Accès Caméra Requis</Text>
         <Text style={styles.permissionSubtitle}>
-          L'enregistrement vidéo DQE nécessite l'accès à la caméra et au microphone.
+          L&apos;enregistrement vidéo DQE nécessite l&apos;accès à la caméra et
+          au microphone.
         </Text>
-        {cameraPermission.status === "denied" && !cameraPermission.canAskAgain ? null : (
+        {cameraPermission.status === "denied" &&
+        !cameraPermission.canAskAgain ? null : (
           <Pressable
             style={styles.permissionButton}
             onPress={async () => {
@@ -255,11 +272,18 @@ export default function DQECaptureScreen() {
       <View style={styles.permissionContainer}>
         <Text style={styles.permissionTitle}>Accès Microphone Requis</Text>
         <Text style={styles.permissionSubtitle}>
-          L'enregistrement vidéo DQE nécessite l'accès au microphone pour la narration vocale.
+          L&apos;enregistrement vidéo DQE nécessite l&apos;accès au microphone
+          pour la narration vocale.
         </Text>
-        {micPermission?.status === "denied" && !micPermission?.canAskAgain ? null : (
-          <Pressable style={styles.permissionButton} onPress={requestMicPermission}>
-            <Text style={styles.permissionButtonText}>Activer le Microphone</Text>
+        {micPermission?.status === "denied" &&
+        !micPermission?.canAskAgain ? null : (
+          <Pressable
+            style={styles.permissionButton}
+            onPress={requestMicPermission}
+          >
+            <Text style={styles.permissionButtonText}>
+              Activer le Microphone
+            </Text>
           </Pressable>
         )}
       </View>
@@ -292,7 +316,12 @@ export default function DQECaptureScreen() {
 
       {isRecording ? (
         <View style={[styles.progressBar, { top: 0 }]}>
-          <View style={[styles.progressFill, { width: `${progressFraction * 100}%` }]} />
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${progressFraction * 100}%` },
+            ]}
+          />
         </View>
       ) : null}
 
@@ -335,17 +364,29 @@ export default function DQECaptureScreen() {
         </View>
       </View>
 
-      <View style={[styles.sideControls, { right: insets.right + Spacing.md, bottom: 140 + insets.bottom }]}>
+      <View
+        style={[
+          styles.sideControls,
+          { right: insets.right + Spacing.md, bottom: 140 + insets.bottom },
+        ]}
+      >
         <Pressable
           style={[styles.sideButton, torchEnabled && styles.sideButtonActive]}
           onPress={() => setTorchEnabled((t) => !t)}
         >
-          <Feather name={torchEnabled ? "zap" : "zap-off"} size={22} color="#FFFFFF" />
+          <Feather
+            name={torchEnabled ? "zap" : "zap-off"}
+            size={22}
+            color="#FFFFFF"
+          />
         </Pressable>
 
         {canToggleLens ? (
           <Pressable
-            style={[styles.sideButton, isRecording && styles.sideButtonDisabled]}
+            style={[
+              styles.sideButton,
+              isRecording && styles.sideButtonDisabled,
+            ]}
             onPress={handleToggleLens}
             disabled={isRecording}
           >
@@ -356,7 +397,12 @@ export default function DQECaptureScreen() {
         ) : null}
       </View>
 
-      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + Spacing.lg }]}>
+      <View
+        style={[
+          styles.bottomBar,
+          { paddingBottom: insets.bottom + Spacing.lg },
+        ]}
+      >
         <View style={styles.projectBadge}>
           <Feather name="map-pin" size={12} color={DQE_AMBER} />
           <Text style={styles.projectBadgeText} numberOfLines={1}>
@@ -369,11 +415,17 @@ export default function DQECaptureScreen() {
             {isRecording ? (
               <>
                 <View style={styles.recordingDot} />
-                <Text style={styles.timerText}>{formatDuration(recordingDuration)}</Text>
-                <Text style={styles.timerRemaining}>/{formatDuration(MAX_DURATION_SECONDS)}</Text>
+                <Text style={styles.timerText}>
+                  {formatDuration(recordingDuration)}
+                </Text>
+                <Text style={styles.timerRemaining}>
+                  /{formatDuration(MAX_DURATION_SECONDS)}
+                </Text>
               </>
             ) : (
-              <Text style={styles.timerHint}>Max {formatDuration(MAX_DURATION_SECONDS)}</Text>
+              <Text style={styles.timerHint}>
+                Max {formatDuration(MAX_DURATION_SECONDS)}
+              </Text>
             )}
           </View>
 

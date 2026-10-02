@@ -20,17 +20,27 @@ import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { DictationButton } from "@/components/DictationButton";
 import { useTheme } from "@/hooks/useTheme";
-import { Colors, Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Colors,
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { useOfflineSync, createOfflineMedia } from "@/hooks/useOfflineSync";
-import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
+import type {
+  RootStackParamList,
+  MediaItem,
+} from "@/navigation/RootStackNavigator";
 import type { ProjectFile } from "@/lib/archidoc-api";
 
 export default function ObservationDetailsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "ObservationDetails">>();
   const projectId = route.params.projectId || "";
   const projectName = route.params.projectName || "Unknown Project";
@@ -48,73 +58,107 @@ export default function ObservationDetailsScreen() {
   const [isTranslating, setIsTranslating] = useState(false);
 
   const annotatedMedia = route.params.annotatedMedia;
+  const [appliedAnnotation, setAppliedAnnotation] =
+    useState<typeof annotatedMedia>();
+  if (appliedAnnotation !== annotatedMedia) {
+    setAppliedAnnotation(annotatedMedia);
+    if (annotatedMedia)
+      setMediaItems((current) =>
+        current.map((item, index) =>
+          index === annotatedMedia.index
+            ? { ...item, uri: annotatedMedia.uri }
+            : item,
+        ),
+      );
+  }
   useEffect(() => {
-    if (!annotatedMedia) return;
-    setMediaItems((current) =>
-      current.map((item, index) =>
-        index === annotatedMedia.index
-          ? { ...item, uri: annotatedMedia.uri }
-          : item,
-      ),
-    );
-    navigation.setParams({ annotatedMedia: undefined });
+    if (annotatedMedia) navigation.setParams({ annotatedMedia: undefined });
   }, [annotatedMedia, navigation]);
-  
+
   const lastTitleRef = useRef("");
   const lastDescriptionRef = useRef("");
 
-  const detectAndRemoveDuplication = useCallback((text: string, prev: string): string => {
-    const trimmedText = text.trim();
-    if (trimmedText.length < 6) return text;
-    
-    const words = trimmedText.split(/\s+/);
-    if (words.length < 2) return text;
-    
-    for (let splitPoint = Math.ceil(words.length / 2); splitPoint < words.length; splitPoint++) {
-      const firstPart = words.slice(0, splitPoint).join(" ").toLowerCase();
-      const secondPart = words.slice(splitPoint).join(" ").toLowerCase();
-      
-      if (firstPart.startsWith(secondPart) || secondPart.startsWith(firstPart.split(" ").slice(0, words.length - splitPoint).join(" "))) {
-        return words.slice(0, splitPoint).join(" ");
+  const detectAndRemoveDuplication = useCallback(
+    (text: string, prev: string): string => {
+      const trimmedText = text.trim();
+      if (trimmedText.length < 6) return text;
+
+      const words = trimmedText.split(/\s+/);
+      if (words.length < 2) return text;
+
+      for (
+        let splitPoint = Math.ceil(words.length / 2);
+        splitPoint < words.length;
+        splitPoint++
+      ) {
+        const firstPart = words.slice(0, splitPoint).join(" ").toLowerCase();
+        const secondPart = words.slice(splitPoint).join(" ").toLowerCase();
+
+        if (
+          firstPart.startsWith(secondPart) ||
+          secondPart.startsWith(
+            firstPart
+              .split(" ")
+              .slice(0, words.length - splitPoint)
+              .join(" "),
+          )
+        ) {
+          return words.slice(0, splitPoint).join(" ");
+        }
       }
-    }
-    
-    const trimmedPrev = prev.trim();
-    if (trimmedPrev.length >= 3) {
-      if (trimmedText === trimmedPrev + " " + trimmedPrev || trimmedText === trimmedPrev + trimmedPrev) {
-        return trimmedPrev;
-      }
-      
-      if (trimmedText.startsWith(trimmedPrev + " ")) {
-        const remainder = trimmedText.slice(trimmedPrev.length + 1).trim();
-        const prevWords = trimmedPrev.toLowerCase().split(/\s+/);
-        const remainderWords = remainder.toLowerCase().split(/\s+/);
-        
-        if (remainderWords.length > 0 && remainderWords.length <= prevWords.length) {
-          const matchCount = remainderWords.filter((word, i) => prevWords[i] === word).length;
-          if (matchCount >= remainderWords.length * 0.6) {
-            return trimmedPrev;
+
+      const trimmedPrev = prev.trim();
+      if (trimmedPrev.length >= 3) {
+        if (
+          trimmedText === trimmedPrev + " " + trimmedPrev ||
+          trimmedText === trimmedPrev + trimmedPrev
+        ) {
+          return trimmedPrev;
+        }
+
+        if (trimmedText.startsWith(trimmedPrev + " ")) {
+          const remainder = trimmedText.slice(trimmedPrev.length + 1).trim();
+          const prevWords = trimmedPrev.toLowerCase().split(/\s+/);
+          const remainderWords = remainder.toLowerCase().split(/\s+/);
+
+          if (
+            remainderWords.length > 0 &&
+            remainderWords.length <= prevWords.length
+          ) {
+            const matchCount = remainderWords.filter(
+              (word, i) => prevWords[i] === word,
+            ).length;
+            if (matchCount >= remainderWords.length * 0.6) {
+              return trimmedPrev;
+            }
           }
         }
       }
-    }
-    
-    return text;
-  }, []);
 
-  const handleTitleChange = useCallback((text: string) => {
-    const prev = lastTitleRef.current;
-    const cleaned = detectAndRemoveDuplication(text, prev);
-    lastTitleRef.current = cleaned;
-    setTitle(cleaned);
-  }, [detectAndRemoveDuplication]);
+      return text;
+    },
+    [],
+  );
 
-  const handleDescriptionChange = useCallback((text: string) => {
-    const prev = lastDescriptionRef.current;
-    const cleaned = detectAndRemoveDuplication(text, prev);
-    lastDescriptionRef.current = cleaned;
-    setDescription(cleaned);
-  }, [detectAndRemoveDuplication]);
+  const handleTitleChange = useCallback(
+    (text: string) => {
+      const prev = lastTitleRef.current;
+      const cleaned = detectAndRemoveDuplication(text, prev);
+      lastTitleRef.current = cleaned;
+      setTitle(cleaned);
+    },
+    [detectAndRemoveDuplication],
+  );
+
+  const handleDescriptionChange = useCallback(
+    (text: string) => {
+      const prev = lastDescriptionRef.current;
+      const cleaned = detectAndRemoveDuplication(text, prev);
+      lastDescriptionRef.current = cleaned;
+      setDescription(cleaned);
+    },
+    [detectAndRemoveDuplication],
+  );
 
   const appendDescription = useCallback((text: string) => {
     setDescription((prev) => {
@@ -132,14 +176,14 @@ export default function ObservationDetailsScreen() {
           let fileSize: number | undefined;
           try {
             const fileInfo = await FileSystem.getInfoAsync(media.uri);
-            if (fileInfo.exists && 'size' in fileInfo) {
+            if (fileInfo.exists && "size" in fileInfo) {
               fileSize = fileInfo.size;
             }
           } catch (e) {
             if (__DEV__) console.warn("Could not get file size:", e);
           }
           return createOfflineMedia(media.type, media.uri, fileSize);
-        })
+        }),
       );
 
       await addObservation({
@@ -180,14 +224,14 @@ export default function ObservationDetailsScreen() {
       const response = await fetch(audioItem.uri);
       const blob = await response.blob();
       const reader = new FileReader();
-      
+
       reader.onloadend = async () => {
         const base64 = (reader.result as string).split(",")[1];
-        
+
         try {
-          const res = await apiRequest("POST", "/api/transcribe", { 
+          const res = await apiRequest("POST", "/api/transcribe", {
             audioBase64: base64,
-            mimeType: "audio/mp4"
+            mimeType: "audio/mp4",
           });
           const result = await res.json();
           if (result.error) {
@@ -195,14 +239,17 @@ export default function ObservationDetailsScreen() {
           }
           setTranscription(result.transcription);
         } catch (error: unknown) {
-          const errMsg = error instanceof Error ? error.message : "Failed to transcribe audio";
+          const errMsg =
+            error instanceof Error
+              ? error.message
+              : "Failed to transcribe audio";
           Alert.alert("Transcription Error", errMsg);
           console.error("Transcription error:", error);
         } finally {
           setIsTranscribing(false);
         }
       };
-      
+
       reader.readAsDataURL(blob);
     } catch (error) {
       setIsTranscribing(false);
@@ -219,7 +266,10 @@ export default function ObservationDetailsScreen() {
 
     setIsTranslating(true);
     try {
-      const res = await apiRequest("POST", "/api/translate", { text: textToTranslate, targetLanguage: "French" });
+      const res = await apiRequest("POST", "/api/translate", {
+        text: textToTranslate,
+        targetLanguage: "French",
+      });
       const result = await res.json();
       setTranslatedText(result.translation);
     } catch (error) {
@@ -232,7 +282,10 @@ export default function ObservationDetailsScreen() {
 
   const handleSave = () => {
     if (!title.trim()) {
-      Alert.alert("Title Required", "Please enter a title for this observation");
+      Alert.alert(
+        "Title Required",
+        "Please enter a title for this observation",
+      );
       return;
     }
     saveToOfflineQueue();
@@ -263,7 +316,7 @@ export default function ObservationDetailsScreen() {
       category: "photos",
       createdAt: new Date().toISOString(),
     };
-    
+
     navigation.navigate("Annotation", {
       file,
       signedUrl: item.uri,
@@ -282,7 +335,7 @@ export default function ObservationDetailsScreen() {
       <KeyboardAwareScrollViewCompat
         contentContainerStyle={[
           styles.content,
-          { 
+          {
             paddingTop: headerHeight + Spacing.lg,
             paddingBottom: insets.bottom + Spacing.xl,
           },
@@ -334,30 +387,52 @@ export default function ObservationDetailsScreen() {
         {mediaItems.length > 0 ? (
           <View style={styles.section}>
             <ThemedText style={styles.label}>Attached Media</ThemedText>
-            <ThemedText style={[styles.mediaHint, { color: theme.textSecondary }]}>
+            <ThemedText
+              style={[styles.mediaHint, { color: theme.textSecondary }]}
+            >
               Tap photos to annotate
             </ThemedText>
             <View style={styles.mediaGrid}>
               {mediaItems.map((item: MediaItem, index: number) => (
                 <Pressable
                   key={index}
-                  style={[styles.mediaThumbnail, { backgroundColor: theme.backgroundSecondary }]}
-                  onPress={item.type === "photo" ? () => handleAnnotatePhoto(item, index) : undefined}
+                  style={[
+                    styles.mediaThumbnail,
+                    { backgroundColor: theme.backgroundSecondary },
+                  ]}
+                  onPress={
+                    item.type === "photo"
+                      ? () => handleAnnotatePhoto(item, index)
+                      : undefined
+                  }
                   disabled={item.type !== "photo"}
                 >
                   {item.type === "photo" ? (
                     <>
-                      <Image source={{ uri: item.uri }} style={styles.thumbnailImage} />
+                      <Image
+                        source={{ uri: item.uri }}
+                        style={styles.thumbnailImage}
+                      />
                       <View style={styles.annotationOverlay}>
                         <Feather name="edit-2" size={16} color="#FFFFFF" />
                       </View>
                     </>
                   ) : (
                     <View style={styles.mediaIconContainer}>
-                      <Feather name={getMediaIcon(item.type)} size={32} color={BrandColors.primary} />
+                      <Feather
+                        name={getMediaIcon(item.type)}
+                        size={32}
+                        color={BrandColors.primary}
+                      />
                       {item.duration ? (
-                        <ThemedText style={[styles.duration, { color: theme.textSecondary }]}>
-                          {Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, "0")}
+                        <ThemedText
+                          style={[
+                            styles.duration,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          {Math.floor(item.duration / 60)}:
+                          {(item.duration % 60).toString().padStart(2, "0")}
                         </ThemedText>
                       ) : null}
                     </View>
@@ -373,7 +448,10 @@ export default function ObservationDetailsScreen() {
             <View style={styles.sectionHeader}>
               <ThemedText style={styles.label}>Transcription</ThemedText>
               <Pressable
-                style={[styles.actionButton, { backgroundColor: BrandColors.primary }]}
+                style={[
+                  styles.actionButton,
+                  { backgroundColor: BrandColors.primary },
+                ]}
                 onPress={handleTranscribe}
                 disabled={isTranscribing}
               >
@@ -382,18 +460,24 @@ export default function ObservationDetailsScreen() {
                 ) : (
                   <>
                     <Feather name="mic" size={16} color="#FFFFFF" />
-                    <ThemedText style={styles.actionButtonText}>Transcribe</ThemedText>
+                    <ThemedText style={styles.actionButtonText}>
+                      Transcribe
+                    </ThemedText>
                   </>
                 )}
               </Pressable>
             </View>
             {transcription ? (
               <Card style={styles.transcriptionCard}>
-                <ThemedText style={styles.transcriptionText}>{transcription}</ThemedText>
+                <ThemedText style={styles.transcriptionText}>
+                  {transcription}
+                </ThemedText>
               </Card>
             ) : (
-              <ThemedText style={[styles.placeholder, { color: theme.textTertiary }]}>
-                Tap "Transcribe" to convert your audio to text
+              <ThemedText
+                style={[styles.placeholder, { color: theme.textTertiary }]}
+              >
+                Tap &quot;Transcribe&quot; to convert your audio to text
               </ThemedText>
             )}
           </View>
@@ -403,7 +487,10 @@ export default function ObservationDetailsScreen() {
           <View style={styles.sectionHeader}>
             <ThemedText style={styles.label}>French Translation</ThemedText>
             <Pressable
-              style={[styles.actionButton, { backgroundColor: BrandColors.accent }]}
+              style={[
+                styles.actionButton,
+                { backgroundColor: BrandColors.accent },
+              ]}
               onPress={handleTranslate}
               disabled={isTranslating || (!transcription && !description)}
             >
@@ -412,18 +499,24 @@ export default function ObservationDetailsScreen() {
               ) : (
                 <>
                   <Feather name="globe" size={16} color="#FFFFFF" />
-                  <ThemedText style={styles.actionButtonText}>Translate</ThemedText>
+                  <ThemedText style={styles.actionButtonText}>
+                    Translate
+                  </ThemedText>
                 </>
               )}
             </Pressable>
           </View>
           {translatedText ? (
             <Card style={styles.translationCard}>
-              <ThemedText style={styles.translationText}>{translatedText}</ThemedText>
+              <ThemedText style={styles.translationText}>
+                {translatedText}
+              </ThemedText>
             </Card>
           ) : (
-            <ThemedText style={[styles.placeholder, { color: theme.textTertiary }]}>
-              Tap "Translate" to convert to French for contractors
+            <ThemedText
+              style={[styles.placeholder, { color: theme.textTertiary }]}
+            >
+              Tap &quot;Translate&quot; to convert to French for contractors
             </ThemedText>
           )}
         </View>
@@ -442,7 +535,9 @@ export default function ObservationDetailsScreen() {
           ) : (
             <>
               <Feather name="save" size={20} color="#FFFFFF" />
-              <ThemedText style={styles.saveButtonText}>Save to Queue</ThemedText>
+              <ThemedText style={styles.saveButtonText}>
+                Save to Queue
+              </ThemedText>
             </>
           )}
         </Pressable>

@@ -87,12 +87,22 @@ mock.module(lib("voice-agent.ts"), {
 // ── Non-task target services mocked (unused by the task intent) ──────────────
 mock.module(lib("offline-snags.ts"), {
   namedExports: {
-    offlineSnagService: { initialize: async () => {}, getCaptures: () => [], addCapture: async () => "x", syncAllPending: async () => {} },
+    offlineSnagService: {
+      initialize: async () => {},
+      getCaptures: () => [],
+      addCapture: async () => "x",
+      syncAllPending: async () => {},
+    },
   },
 });
 mock.module(lib("offline-notes.ts"), {
   namedExports: {
-    offlineNoteService: { initialize: async () => {}, getNotes: () => [], addNote: async () => "x", syncAllPending: async () => {} },
+    offlineNoteService: {
+      initialize: async () => {},
+      getNotes: () => [],
+      addNote: async () => "x",
+      syncAllPending: async () => {},
+    },
   },
 });
 
@@ -115,7 +125,9 @@ let voiceSvc: any;
 let taskSvc: any;
 async function services() {
   if (!voiceSvc) {
-    ({ offlineVoiceCommandService: voiceSvc } = await import(lib("offline-voice-commands.ts")));
+    ({ offlineVoiceCommandService: voiceSvc } = await import(
+      lib("offline-voice-commands.ts")
+    ));
     ({ offlineTaskService: taskSvc } = await import(lib("offline-tasks.ts")));
   }
   return { voiceSvc, taskSvc };
@@ -163,14 +175,23 @@ const voiceTasks = () =>
 test("task intent happy path: exactly one accepted task with marker, command removed", async () => {
   await reset();
   await voiceSvc.initialize();
-  await voiceSvc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 4 });
+  await voiceSvc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 4,
+  });
   await waitUntil(() => voiceSvc.getCommands().length === 0);
 
   const tasks = voiceTasks();
   assert.equal(tasks.length, 1, "exactly one task created");
   const task = tasks[0];
   assert.equal(task.transcription, "commander les fenêtres du R+1");
-  assert.ok(task.editedTranscription.includes("⚠ Créé par commande vocale — à vérifier"));
+  assert.ok(
+    task.editedTranscription.includes(
+      "⚠ Créé par commande vocale — à vérifier",
+    ),
+  );
   // Finalized in a single durable write — never a half-finalized "pending".
   assert.notEqual(task.syncState, "pending");
   // Persisted durably, not just in memory.
@@ -185,16 +206,23 @@ test("task persistence fails at creation: full rollback, command stays queued, n
   await voiceSvc.initialize();
   // Fail the strict addTask persist (single atomic write incl. acceptance).
   failSetItemForKey = TASKS_KEY;
-  const id = await voiceSvc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 4 });
+  const id = await voiceSvc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 4,
+  });
   await waitUntil(() => {
     const c = voiceSvc.getCommand(id);
     return !!c && c.status === "queued" && c.retryCount > 0;
   });
   assert.equal(voiceTasks().length, 0, "no in-memory orphan task");
   assert.equal(
-    JSON.parse(storage.get(TASKS_KEY) || "[]").filter((t: any) => t.sourceVoiceCommandId).length,
+    JSON.parse(storage.get(TASKS_KEY) || "[]").filter(
+      (t: any) => t.sourceVoiceCommandId,
+    ).length,
     0,
-    "no persisted orphan task"
+    "no persisted orphan task",
   );
   const cmd = voiceSvc.getCommand(id);
   assert.equal(cmd.executionStarted, false, "retryable after rollback");
@@ -212,7 +240,12 @@ test("crash between task commit and source removal: restart reconciles, no dupli
   // then re-inserting the source command into storage as if the app died
   // right before its removal was persisted.
   await voiceSvc.initialize();
-  const id = await voiceSvc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 4 });
+  const id = await voiceSvc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 4,
+  });
   await waitUntil(() => voiceSvc.getCommands().length === 0);
   assert.equal(voiceTasks().length, 1);
 
@@ -231,7 +264,7 @@ test("crash between task commit and source removal: restart reconciles, no dupli
         retryCount: 0,
         executionStarted: true,
       },
-    ])
+    ]),
   );
 
   // First restart: the reconciliation's strict removal persist FAILS —
@@ -242,17 +275,32 @@ test("crash between task commit and source removal: restart reconciles, no dupli
   const retained = voiceSvc.getCommand(id);
   assert.ok(retained, "command retained when reconciliation persist fails");
   assert.equal(retained.executionStarted, true, "still parked, non-executable");
-  assert.ok(files.has(crashAudio), "audio file NOT deleted before durable removal");
+  assert.ok(
+    files.has(crashAudio),
+    "audio file NOT deleted before durable removal",
+  );
   assert.equal(voiceTasks().length, 1, "no duplicate execution");
   await voiceSvc.processAll();
-  assert.equal(voiceTasks().length, 1, "worker never touches the parked command");
+  assert.equal(
+    voiceTasks().length,
+    1,
+    "worker never touches the parked command",
+  );
 
   // Second restart: storage healthy — reconciliation completes the cleanup.
   simulateRestart();
   await voiceSvc.initialize();
   await taskSvc.initialize();
-  assert.equal(voiceSvc.getCommands().length, 0, "source command cleaned up on restart");
-  assert.equal(voiceTasks().length, 1, "exactly one task after restart — no duplicate");
+  assert.equal(
+    voiceSvc.getCommands().length,
+    0,
+    "source command cleaned up on restart",
+  );
+  assert.equal(
+    voiceTasks().length,
+    1,
+    "exactly one task after restart — no duplicate",
+  );
   assert.ok(!files.has(crashAudio), "audio deleted only after durable removal");
   voiceSvc.destroy();
   taskSvc.destroy?.();

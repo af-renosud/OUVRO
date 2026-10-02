@@ -19,35 +19,51 @@ export function annotationReturnAction(
   uri: string,
 ) {
   const { returnScreen, returnRouteKey, mediaIndex, projectId } = context;
-  if (returnScreen === undefined && returnRouteKey === undefined && mediaIndex === undefined) {
+  if (
+    returnScreen === undefined &&
+    returnRouteKey === undefined &&
+    mediaIndex === undefined
+  ) {
     return null;
   }
   const current = state.routes[state.index];
   const caller = state.routes[state.index - 1];
   if (
-    !returnScreen || !returnRouteKey ||
-    current?.key !== annotationRouteKey || current.name !== "Annotation" ||
-    caller?.key !== returnRouteKey || caller.name !== returnScreen ||
+    !returnScreen ||
+    !returnRouteKey ||
+    current?.key !== annotationRouteKey ||
+    current.name !== "Annotation" ||
+    caller?.key !== returnRouteKey ||
+    caller.name !== returnScreen ||
     !projectId?.trim() ||
-    (caller.params as { projectId?: string } | undefined)?.projectId !== projectId
+    (caller.params as { projectId?: string } | undefined)?.projectId !==
+      projectId
   ) {
-    throw new Error("The original form is no longer available. Go back and reopen the photo from your form to annotate it.");
+    throw new Error(
+      "The original form is no longer available. Go back and reopen the photo from your form to annotate it.",
+    );
   }
   if (returnScreen !== "PhotoCapture") {
-    const items = (caller.params as { mediaItems?: { type: string }[] }).mediaItems;
+    const items = (caller.params as { mediaItems?: { type: string }[] })
+      .mediaItems;
     if (
-      !Number.isInteger(mediaIndex) || mediaIndex! < 0 ||
-      !items || items[mediaIndex!]?.type !== "photo"
+      !Number.isInteger(mediaIndex) ||
+      mediaIndex! < 0 ||
+      !items ||
+      items[mediaIndex!]?.type !== "photo"
     ) {
-      throw new Error("The original photo is no longer available. Go back and select the photo again.");
+      throw new Error(
+        "The original photo is no longer available. Go back and select the photo again.",
+      );
     }
   }
   return {
     ...CommonActions.navigate({
       name: returnScreen,
-      params: returnScreen === "PhotoCapture"
-        ? { annotatedPhoto: uri }
-        : { annotatedMedia: { index: mediaIndex!, uri } },
+      params:
+        returnScreen === "PhotoCapture"
+          ? { annotatedPhoto: uri }
+          : { annotatedMedia: { index: mediaIndex!, uri } },
       merge: true,
       pop: true,
     }),

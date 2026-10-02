@@ -143,7 +143,11 @@ export function createUploadsRouter(deps: UploadsRouterDeps = {}): Router {
             code: "VALIDATION_FAILED",
           });
         }
-        if (typeof body.size !== "number" || !Number.isFinite(body.size) || body.size < 0) {
+        if (
+          typeof body.size !== "number" ||
+          !Number.isFinite(body.size) ||
+          body.size < 0
+        ) {
           return res.status(400).json({
             error: "size must be a non-negative number",
             code: "VALIDATION_FAILED",

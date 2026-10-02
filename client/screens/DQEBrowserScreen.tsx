@@ -1,5 +1,12 @@
 import React, { useState, useMemo } from "react";
-import { View, StyleSheet, Pressable, FlatList, ActivityIndicator, ScrollView } from "react-native";
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  FlatList,
+  ActivityIndicator,
+  ScrollView,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -8,7 +15,12 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, Typography, BrandColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  BrandColors,
+} from "@/constants/theme";
 import {
   fetchProjectById,
   getUniqueLotCodes,
@@ -27,16 +39,24 @@ export default function DQEBrowserScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "DQEBrowser">>();
   const { projectId, projectName } = route.params;
 
   const [selectedLot, setSelectedLot] = useState<string | null>(null);
-  const [selectedContractor, setSelectedContractor] = useState<string | null>(null);
+  const [selectedContractor, setSelectedContractor] = useState<string | null>(
+    null,
+  );
   const [activeFilter, setActiveFilter] = useState<FilterType>("lot");
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
 
-  const { data: project, isLoading, error, refetch } = useQuery({
+  const {
+    data: project,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["/api/projects", projectId],
     queryFn: () => fetchProjectById(projectId),
     staleTime: 1000 * 60 * 5,
@@ -62,9 +82,9 @@ export default function DQEBrowserScreen() {
 
   const items = project?.items || [];
   const lotCodes = useMemo(() => getUniqueLotCodes(items), [items]);
-  
+
   const lotContractors = project?.lotContractors || {};
-  
+
   const getContractorForItem = (item: DQEItem): string | null => {
     if (item.assignedContractorId) return item.assignedContractorId;
     return lotContractors[item.lotCode] || null;
@@ -87,7 +107,9 @@ export default function DQEBrowserScreen() {
       result = result.filter((item) => item.lotCode === selectedLot);
     }
     if (activeFilter === "contractor" && selectedContractor) {
-      result = result.filter((item) => getContractorForItem(item) === selectedContractor);
+      result = result.filter(
+        (item) => getContractorForItem(item) === selectedContractor,
+      );
     }
     return result;
   }, [items, selectedLot, selectedContractor, lotContractors, activeFilter]);
@@ -181,28 +203,60 @@ export default function DQEBrowserScreen() {
 
     return (
       <Pressable
-        style={[styles.itemCard, { backgroundColor: theme.backgroundSecondary }]}
+        style={[
+          styles.itemCard,
+          { backgroundColor: theme.backgroundSecondary },
+        ]}
         onPress={() => setExpandedItemId(isExpanded ? null : item.id)}
       >
         <View style={styles.itemHeader}>
-          <View style={[styles.itemNumberBadge, { backgroundColor: theme.backgroundTertiary }]}>
-            <ThemedText style={[styles.itemNumberText, { color: theme.textSecondary }]}>
+          <View
+            style={[
+              styles.itemNumberBadge,
+              { backgroundColor: theme.backgroundTertiary },
+            ]}
+          >
+            <ThemedText
+              style={[styles.itemNumberText, { color: theme.textSecondary }]}
+            >
               {itemNumber}
             </ThemedText>
           </View>
           <View style={styles.itemTitleContainer}>
-            <ThemedText style={[styles.itemTitle, { color: theme.text }]} numberOfLines={isExpanded ? undefined : 1}>
-              {isExpanded ? item.description : truncateText(item.description, 45)}
+            <ThemedText
+              style={[styles.itemTitle, { color: theme.text }]}
+              numberOfLines={isExpanded ? undefined : 1}
+            >
+              {isExpanded
+                ? item.description
+                : truncateText(item.description, 45)}
             </ThemedText>
             {!isExpanded ? (
               <View style={styles.compactMeta}>
                 {showLotBadge ? (
-                  <View style={[styles.metaBadge, { backgroundColor: BrandColors.primary }]}>
-                    <ThemedText style={styles.metaBadgeText}>{item.lotCode}</ThemedText>
+                  <View
+                    style={[
+                      styles.metaBadge,
+                      { backgroundColor: BrandColors.primary },
+                    ]}
+                  >
+                    <ThemedText style={styles.metaBadgeText}>
+                      {item.lotCode}
+                    </ThemedText>
                   </View>
                 ) : null}
-                <View style={[styles.metaBadge, { backgroundColor: theme.backgroundTertiary }]}>
-                  <ThemedText style={[styles.metaBadgeTextDark, { color: theme.textSecondary }]}>
+                <View
+                  style={[
+                    styles.metaBadge,
+                    { backgroundColor: theme.backgroundTertiary },
+                  ]}
+                >
+                  <ThemedText
+                    style={[
+                      styles.metaBadgeTextDark,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
                     {item.quantity} {item.unit}
                   </ThemedText>
                 </View>
@@ -215,24 +269,40 @@ export default function DQEBrowserScreen() {
             color={theme.textTertiary}
           />
         </View>
-        
+
         {isExpanded ? (
           <View style={styles.itemDetails}>
             <View style={styles.expandedMetaRow}>
               {showLotBadge ? (
-                <View style={[styles.metaBadgeLarge, { backgroundColor: BrandColors.primary }]}>
-                  <ThemedText style={styles.metaBadgeText}>{item.lotCode}</ThemedText>
+                <View
+                  style={[
+                    styles.metaBadgeLarge,
+                    { backgroundColor: BrandColors.primary },
+                  ]}
+                >
+                  <ThemedText style={styles.metaBadgeText}>
+                    {item.lotCode}
+                  </ThemedText>
                 </View>
               ) : null}
-              <View style={[styles.metaBadgeLarge, { backgroundColor: theme.backgroundTertiary }]}>
-                <ThemedText style={[styles.metaBadgeTextDark, { color: theme.text }]}>
+              <View
+                style={[
+                  styles.metaBadgeLarge,
+                  { backgroundColor: theme.backgroundTertiary },
+                ]}
+              >
+                <ThemedText
+                  style={[styles.metaBadgeTextDark, { color: theme.text }]}
+                >
                   {item.quantity} {item.unit}
                 </ThemedText>
               </View>
             </View>
             {item.zone ? (
               <View style={styles.detailRow}>
-                <ThemedText style={[styles.detailLabel, { color: theme.textSecondary }]}>
+                <ThemedText
+                  style={[styles.detailLabel, { color: theme.textSecondary }]}
+                >
                   Zone:
                 </ThemedText>
                 <ThemedText style={[styles.detailValue, { color: theme.text }]}>
@@ -242,7 +312,9 @@ export default function DQEBrowserScreen() {
             ) : null}
             {item.stageCode ? (
               <View style={styles.detailRow}>
-                <ThemedText style={[styles.detailLabel, { color: theme.textSecondary }]}>
+                <ThemedText
+                  style={[styles.detailLabel, { color: theme.textSecondary }]}
+                >
                   Étape:
                 </ThemedText>
                 <ThemedText style={[styles.detailValue, { color: theme.text }]}>
@@ -251,16 +323,28 @@ export default function DQEBrowserScreen() {
               </View>
             ) : null}
             <View style={styles.detailRow}>
-              <ThemedText style={[styles.detailLabel, { color: theme.textSecondary }]}>
+              <ThemedText
+                style={[styles.detailLabel, { color: theme.textSecondary }]}
+              >
                 Entreprise:
               </ThemedText>
-              <ThemedText style={[styles.detailValue, { color: theme.text, fontStyle: contractorId ? "normal" : "italic" }]}>
+              <ThemedText
+                style={[
+                  styles.detailValue,
+                  {
+                    color: theme.text,
+                    fontStyle: contractorId ? "normal" : "italic",
+                  },
+                ]}
+              >
                 {getContractorDisplayName(contractorId)}
               </ThemedText>
             </View>
             {item.notes ? (
               <View style={styles.notesContainer}>
-                <ThemedText style={[styles.detailLabel, { color: theme.textSecondary }]}>
+                <ThemedText
+                  style={[styles.detailLabel, { color: theme.textSecondary }]}
+                >
                   Notes:
                 </ThemedText>
                 <ThemedText style={[styles.notesText, { color: theme.text }]}>
@@ -291,14 +375,21 @@ export default function DQEBrowserScreen() {
   if (error) {
     return (
       <BackgroundView style={styles.container}>
-        <View style={[styles.content, { paddingTop: headerHeight + Spacing.md }]}>
+        <View
+          style={[styles.content, { paddingTop: headerHeight + Spacing.md }]}
+        >
           <View style={styles.errorContainer}>
             <Feather name="alert-circle" size={64} color={theme.textTertiary} />
-            <ThemedText style={[styles.errorText, { color: theme.textSecondary }]}>
+            <ThemedText
+              style={[styles.errorText, { color: theme.textSecondary }]}
+            >
               {(error as Error).message || "Échec du chargement"}
             </ThemedText>
             <Pressable
-              style={[styles.retryButton, { backgroundColor: BrandColors.primary }]}
+              style={[
+                styles.retryButton,
+                { backgroundColor: BrandColors.primary },
+              ]}
               onPress={() => refetch()}
             >
               <ThemedText style={styles.retryText}>Réessayer</ThemedText>
@@ -314,7 +405,11 @@ export default function DQEBrowserScreen() {
       <View style={[styles.content, { paddingTop: headerHeight + Spacing.sm }]}>
         <View style={styles.filterRow}>
           {renderFilterTab("lot", "Lot", lotCodes.length)}
-          {renderFilterTab("contractor", "Entreprise", uniqueContractors.length)}
+          {renderFilterTab(
+            "contractor",
+            "Entreprise",
+            uniqueContractors.length,
+          )}
         </View>
 
         {activeFilter === "lot" && lotCodes.length > 0 ? (
@@ -341,7 +436,9 @@ export default function DQEBrowserScreen() {
 
         {activeFilter === "contractor" && uniqueContractors.length === 0 ? (
           <View style={styles.noFilterData}>
-            <ThemedText style={[styles.noFilterText, { color: theme.textSecondary }]}>
+            <ThemedText
+              style={[styles.noFilterText, { color: theme.textSecondary }]}
+            >
               Aucune entreprise assignée
             </ThemedText>
           </View>
@@ -349,16 +446,21 @@ export default function DQEBrowserScreen() {
 
         {activeFilter === "contractor" && contractorsFromCache ? (
           <View style={styles.noFilterData}>
-            <ThemedText style={[styles.noFilterText, { color: theme.textSecondary }]}>
-              Noms d'entreprises hors ligne (dernière synchro connue).
+            <ThemedText
+              style={[styles.noFilterText, { color: theme.textSecondary }]}
+            >
+              Noms d&apos;entreprises hors ligne (dernière synchro connue).
             </ThemedText>
           </View>
         ) : null}
 
         {activeFilter === "contractor" && contractorsError ? (
           <View style={styles.noFilterData}>
-            <ThemedText style={[styles.noFilterText, { color: theme.textSecondary }]}>
-              Impossible de charger les noms des entreprises — vérifiez la connexion.
+            <ThemedText
+              style={[styles.noFilterText, { color: theme.textSecondary }]}
+            >
+              Impossible de charger les noms des entreprises — vérifiez la
+              connexion.
             </ThemedText>
           </View>
         ) : null}
@@ -366,7 +468,9 @@ export default function DQEBrowserScreen() {
         {isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={BrandColors.primary} />
-            <ThemedText style={[styles.loadingText, { color: theme.textSecondary }]}>
+            <ThemedText
+              style={[styles.loadingText, { color: theme.textSecondary }]}
+            >
               Chargement DQE...
             </ThemedText>
           </View>

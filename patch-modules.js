@@ -16,9 +16,7 @@ const TARGETS = [
   "node_modules/@react-native/assets-registry/registry.js",
 ];
 
-const TS_TARGETS = [
-  "node_modules/@react-native/babel-plugin-codegen/index.js",
-];
+const TS_TARGETS = ["node_modules/@react-native/babel-plugin-codegen/index.js"];
 
 let patched = 0;
 let skipped = 0;

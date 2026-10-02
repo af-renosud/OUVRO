@@ -41,7 +41,10 @@ import type {
   ProjectRoom,
   RoomSelection,
 } from "@/lib/archidoc-types";
-import type { RootStackParamList, MediaItem } from "@/navigation/RootStackNavigator";
+import type {
+  RootStackParamList,
+  MediaItem,
+} from "@/navigation/RootStackNavigator";
 import { composeSnagLocation } from "../../shared/snag-location";
 
 const SEVERITY_OPTIONS: { value: SnagSeverity; label: string }[] = [
@@ -66,7 +69,8 @@ function formatDuration(seconds?: number): string {
 export default function SnagDetailsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "SnagDetails">>();
   const { projectId, projectName, mediaItems } = route.params;
 
@@ -101,53 +105,77 @@ export default function SnagDetailsScreen() {
     retry: false,
   });
   const [roomsAccessLost, setRoomsAccessLost] = useState(false);
-  useEffect(() => {
+  const [previousRoomsUpdate, setPreviousRoomsUpdate] =
+    useState(roomsUpdatedAt);
+  if (previousRoomsUpdate !== roomsUpdatedAt) {
+    setPreviousRoomsUpdate(roomsUpdatedAt);
     if (roomsResult && !roomsError) setRoomsAccessLost(false);
-  }, [roomsUpdatedAt, roomsResult, roomsError]);
-  const rooms = roomsError || roomsAccessLost ? [] : roomsResult?.rooms ?? [];
-  const roomErrorLabel = roomsFailure instanceof ProjectRoomsApiError
-    ? roomsFailure.code === "INVALID_INTEGRATION_CREDENTIAL"
-      ? "Configuration ARCHIDOC indisponible — contactez l’administrateur (connexion conservée)"
-      : roomsFailure.code === "ROOM_AUTH_UNAVAILABLE" || roomsFailure.status === 401
-      ? "Authentification des pièces indisponible"
-      : roomsFailure.status === 403
-        ? "Accès aux pièces de ce projet refusé"
-        : roomsFailure.status === 404
-          ? "Projet introuvable dans ARCHIDOC"
-          : "Liste des pièces indisponible"
-    : "Liste des pièces indisponible";
+  }
+  const rooms = roomsError || roomsAccessLost ? [] : (roomsResult?.rooms ?? []);
+  const roomErrorLabel =
+    roomsFailure instanceof ProjectRoomsApiError
+      ? roomsFailure.code === "INVALID_INTEGRATION_CREDENTIAL"
+        ? "Configuration ARCHIDOC indisponible — contactez l’administrateur (connexion conservée)"
+        : roomsFailure.code === "ROOM_AUTH_UNAVAILABLE" ||
+            roomsFailure.status === 401
+          ? "Authentification des pièces indisponible"
+          : roomsFailure.status === 403
+            ? "Accès aux pièces de ce projet refusé"
+            : roomsFailure.status === 404
+              ? "Projet introuvable dans ARCHIDOC"
+              : "Liste des pièces indisponible"
+      : "Liste des pièces indisponible";
 
   const sortedContractors = useMemo(
     () => [...contractors].sort((a, b) => a.name.localeCompare(b.name)),
-    [contractors]
+    [contractors],
   );
 
   const [media, setMedia] = useState<MediaItem[]>(mediaItems);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [severity, setSeverity] = useState<SnagSeverity | undefined>(undefined);
-  const [contractorId, setContractorId] = useState<string | undefined>(undefined);
+  const [contractorId, setContractorId] = useState<string | undefined>(
+    undefined,
+  );
   const [contractorName, setContractorName] = useState("");
-  const [roomSelection, setRoomSelection] = useState<RoomSelection | undefined>();
-  useEffect(() => onRoomAccessLoss(p => {
-    if (!p || p === projectId) { setRoomSelection(undefined); setShowRoomPicker(false); setRoomsAccessLost(true); }
-  }), [projectId]);
-  useEffect(() => { if (roomsError) setRoomSelection(undefined); }, [roomsError]);
-  const connectedRooms = useCallback(() => { void refetchRooms(); }, [refetchRooms]);
-  const [location, setLocation] = useState("");
+  const [roomSelection, setRoomSelection] = useState<
+    RoomSelection | undefined
+  >();
   const [showRoomPicker, setShowRoomPicker] = useState(false);
+  useEffect(
+    () =>
+      onRoomAccessLoss((p) => {
+        if (!p || p === projectId) {
+          setRoomSelection(undefined);
+          setShowRoomPicker(false);
+          setRoomsAccessLost(true);
+        }
+      }),
+    [projectId],
+  );
+  if (roomsError && roomSelection) setRoomSelection(undefined);
+  const connectedRooms = useCallback(() => {
+    void refetchRooms();
+  }, [refetchRooms]);
+  const [location, setLocation] = useState("");
   const [showContractorPicker, setShowContractorPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const annotatedMedia = route.params.annotatedMedia;
+  const [appliedAnnotation, setAppliedAnnotation] =
+    useState<typeof annotatedMedia>();
+  if (appliedAnnotation !== annotatedMedia) {
+    setAppliedAnnotation(annotatedMedia);
+    if (annotatedMedia)
+      setMedia((prev) =>
+        prev.map((m, i) =>
+          i === annotatedMedia.index ? { ...m, uri: annotatedMedia.uri } : m,
+        ),
+      );
+  }
   useEffect(() => {
-    if (!annotatedMedia) return;
-    setMedia((prev) =>
-      prev.map((m, i) =>
-        i === annotatedMedia.index ? { ...m, uri: annotatedMedia.uri } : m
-      )
-    );
-    navigation.setParams({ annotatedMedia: undefined });
+    if (annotatedMedia) navigation.setParams({ annotatedMedia: undefined });
   }, [annotatedMedia, navigation]);
 
   const handleAnnotatePhoto = useCallback(
@@ -172,13 +200,17 @@ export default function SnagDetailsScreen() {
         mediaIndex: index,
       });
     },
-    [navigation, projectId, projectName, route.key]
+    [navigation, projectId, projectName, route.key],
   );
 
   if (!mode) {
     return (
       <ThemedView style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.emptyContainer}>
           <ThemedText>No active capture mode</ThemedText>
         </View>
@@ -189,7 +221,11 @@ export default function SnagDetailsScreen() {
   if (!mediaItems || mediaItems.length === 0) {
     return (
       <ThemedView style={styles.container}>
-        <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+        <OuvroScreenHeader
+          onBack={() => navigation.goBack()}
+          projectId={projectId}
+          projectName={projectName}
+        />
         <View style={styles.emptyContainer}>
           <ThemedText>No media captured</ThemedText>
         </View>
@@ -266,13 +302,17 @@ export default function SnagDetailsScreen() {
             navigation.popToTop();
           },
         },
-      ]
+      ],
     );
   };
 
   return (
     <ThemedView style={styles.container}>
-      <OuvroScreenHeader onBack={() => navigation.goBack()} projectId={projectId} projectName={projectName} />
+      <OuvroScreenHeader
+        onBack={() => navigation.goBack()}
+        projectId={projectId}
+        projectName={projectName}
+      />
       <KeyboardAwareScrollViewCompat
         bottomOffset={Spacing.xl}
         contentContainerStyle={[
@@ -305,7 +345,8 @@ export default function SnagDetailsScreen() {
         </View>
 
         <ThemedText style={styles.sectionTitle}>
-          {media.length} média{media.length > 1 ? "s" : ""} capturé{media.length > 1 ? "s" : ""}
+          {media.length} média{media.length > 1 ? "s" : ""} capturé
+          {media.length > 1 ? "s" : ""}
         </ThemedText>
         <ScrollView
           horizontal
@@ -317,7 +358,11 @@ export default function SnagDetailsScreen() {
             const inner = (
               <>
                 {m.type === "photo" || m.type === "video" ? (
-                  <Image source={{ uri: m.uri }} style={styles.mediaPreviewImage} resizeMode="cover" />
+                  <Image
+                    source={{ uri: m.uri }}
+                    style={styles.mediaPreviewImage}
+                    resizeMode="cover"
+                  />
                 ) : (
                   <View style={styles.audioPreviewBox}>
                     <Feather name="mic" size={28} color={BrandColors.primary} />
@@ -327,26 +372,38 @@ export default function SnagDetailsScreen() {
                   <View style={styles.mediaOverlay}>
                     <Feather name="play-circle" size={22} color="#FFFFFF" />
                     {m.duration ? (
-                      <ThemedText style={styles.mediaOverlayText}>{formatDuration(m.duration)}</ThemedText>
+                      <ThemedText style={styles.mediaOverlayText}>
+                        {formatDuration(m.duration)}
+                      </ThemedText>
                     ) : null}
                   </View>
                 ) : null}
                 {m.type === "audio" && m.duration ? (
-                  <ThemedText style={[styles.audioDuration, { color: theme.textSecondary }]}>
+                  <ThemedText
+                    style={[
+                      styles.audioDuration,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
                     {formatDuration(m.duration)}
                   </ThemedText>
                 ) : null}
                 {isPhoto ? (
                   <View style={styles.annotateBadge}>
                     <Feather name="edit-2" size={11} color="#FFFFFF" />
-                    <ThemedText style={styles.annotateBadgeText}>Annoter</ThemedText>
+                    <ThemedText style={styles.annotateBadgeText}>
+                      Annoter
+                    </ThemedText>
                   </View>
                 ) : null}
               </>
             );
             const previewStyle = [
               styles.mediaPreview,
-              { backgroundColor: theme.backgroundSecondary, borderColor: theme.border },
+              {
+                backgroundColor: theme.backgroundSecondary,
+                borderColor: theme.border,
+              },
             ];
             return isPhoto ? (
               <Pressable
@@ -366,7 +423,10 @@ export default function SnagDetailsScreen() {
 
         <ThemedText style={styles.label}>Titre</ThemedText>
         <TextInput
-          style={[styles.input, { color: theme.text, borderColor: theme.border }]}
+          style={[
+            styles.input,
+            { color: theme.text, borderColor: theme.border },
+          ]}
           placeholder="Optionnel — défaut: Sans titre"
           placeholderTextColor={theme.textTertiary}
           value={title}
@@ -377,7 +437,9 @@ export default function SnagDetailsScreen() {
           <ThemedText style={styles.labelInline}>Description</ThemedText>
           <DictationButton
             onTranscribed={(t) =>
-              setDescription((prev) => (prev.trim() ? `${prev.trim()} ${t}` : t))
+              setDescription((prev) =>
+                prev.trim() ? `${prev.trim()} ${t}` : t,
+              )
             }
           />
         </View>
@@ -397,9 +459,15 @@ export default function SnagDetailsScreen() {
         <ThemedText style={styles.label}>Localisation</ThemedText>
         <Pressable
           onPress={() => setShowRoomPicker(true)}
-          style={[styles.input, styles.pickerInput, { borderColor: theme.border }]}
+          style={[
+            styles.input,
+            styles.pickerInput,
+            { borderColor: theme.border },
+          ]}
         >
-          <ThemedText style={{ color: roomSelection ? theme.text : theme.textTertiary }}>
+          <ThemedText
+            style={{ color: roomSelection ? theme.text : theme.textTertiary }}
+          >
             {roomLabel || "Choisir une pièce ARCHIDOC"}
           </ThemedText>
           <Feather name="chevron-down" size={18} color={theme.textSecondary} />
@@ -407,19 +475,36 @@ export default function SnagDetailsScreen() {
         <TextInput
           style={[
             styles.input,
-            { color: theme.text, borderColor: theme.border, marginTop: Spacing.sm },
+            {
+              color: theme.text,
+              borderColor: theme.border,
+              marginTop: Spacing.sm,
+            },
           ]}
-          placeholder={roomSelection ? "Précision facultative (ex. près de la porte)" : "Ou saisir une localisation libre"}
+          placeholder={
+            roomSelection
+              ? "Précision facultative (ex. près de la porte)"
+              : "Ou saisir une localisation libre"
+          }
           placeholderTextColor={theme.textTertiary}
           value={location}
           onChangeText={setLocation}
         />
-        <ArchidocConnection projectId={projectId} onConnected={connectedRooms} />
-        {roomsResult?.fromCache && !roomsError ? <ThemedText>Pièces hors ligne — copie précédemment autorisée, non actualisée.</ThemedText> : null}
+        <ArchidocConnection
+          projectId={projectId}
+          onConnected={connectedRooms}
+        />
+        {roomsResult?.fromCache && !roomsError ? (
+          <ThemedText>
+            Pièces hors ligne — copie précédemment autorisée, non actualisée.
+          </ThemedText>
+        ) : null}
         {roomsError ? (
           <Pressable onPress={() => refetchRooms()} style={styles.staleHintRow}>
             <Feather name="alert-circle" size={13} color={theme.textTertiary} />
-            <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
+            <ThemedText
+              style={[styles.staleHintText, { color: theme.textTertiary }]}
+            >
               {roomErrorLabel} — saisie libre possible
             </ThemedText>
           </Pressable>
@@ -457,15 +542,28 @@ export default function SnagDetailsScreen() {
         <ThemedText style={styles.label}>Entreprise / Lot</ThemedText>
         <Pressable
           onPress={() => setShowContractorPicker(true)}
-          style={[styles.input, styles.pickerInput, { borderColor: theme.border }]}
+          style={[
+            styles.input,
+            styles.pickerInput,
+            { borderColor: theme.border },
+          ]}
         >
-          <ThemedText style={{ color: contractorName ? theme.text : theme.textTertiary }}>
+          <ThemedText
+            style={{ color: contractorName ? theme.text : theme.textTertiary }}
+          >
             {contractorName || "Choisir dans la liste"}
           </ThemedText>
           <Feather name="chevron-down" size={18} color={theme.textSecondary} />
         </Pressable>
         <TextInput
-          style={[styles.input, { color: theme.text, borderColor: theme.border, marginTop: Spacing.sm }]}
+          style={[
+            styles.input,
+            {
+              color: theme.text,
+              borderColor: theme.border,
+              marginTop: Spacing.sm,
+            },
+          ]}
           placeholder="Ou saisir un nom libre"
           placeholderTextColor={theme.textTertiary}
           value={contractorName}
@@ -480,7 +578,10 @@ export default function SnagDetailsScreen() {
           disabled={submitting}
           style={({ pressed }) => [
             styles.saveButton,
-            { backgroundColor: BrandColors.primary, opacity: pressed || submitting ? 0.7 : 1 },
+            {
+              backgroundColor: BrandColors.primary,
+              opacity: pressed || submitting ? 0.7 : 1,
+            },
           ]}
         >
           <Feather name="save" size={18} color="#FFFFFF" />
@@ -497,7 +598,12 @@ export default function SnagDetailsScreen() {
         onRequestClose={() => setShowRoomPicker(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: insets.bottom + Spacing.lg }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { paddingBottom: insets.bottom + Spacing.lg },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <ThemedText style={styles.modalTitle}>Localisation</ThemedText>
               <Pressable onPress={() => setShowRoomPicker(false)}>
@@ -505,36 +611,56 @@ export default function SnagDetailsScreen() {
               </Pressable>
             </View>
             <FlatList
-               data={rooms}
-               keyExtractor={(item) => item.reference}
+              data={rooms}
+              keyExtractor={(item) => item.reference}
               ListEmptyComponent={
                 <ThemedText style={styles.emptyPicker}>
                   {roomsLoading
                     ? "Chargement des pièces…"
                     : roomsError
-                       ? `${roomErrorLabel}. Saisissez une localisation libre.`
+                      ? `${roomErrorLabel}. Saisissez une localisation libre.`
                       : "Aucune pièce disponible pour ce projet"}
                 </ThemedText>
               }
               ListHeaderComponent={
                 roomSelection ? (
-                  <Pressable onPress={() => pickRoom(undefined)} style={styles.contractorRow}>
-                    <Feather name="x-circle" size={16} color={BrandColors.primary} />
-                    <ThemedText style={styles.contractorFreeText}>Effacer la sélection</ThemedText>
+                  <Pressable
+                    onPress={() => pickRoom(undefined)}
+                    style={styles.contractorRow}
+                  >
+                    <Feather
+                      name="x-circle"
+                      size={16}
+                      color={BrandColors.primary}
+                    />
+                    <ThemedText style={styles.contractorFreeText}>
+                      Effacer la sélection
+                    </ThemedText>
                   </Pressable>
                 ) : null
               }
               renderItem={({ item }) => (
-                <Pressable onPress={() => pickRoom(item)} style={styles.contractorRow}>
+                <Pressable
+                  onPress={() => pickRoom(item)}
+                  style={styles.contractorRow}
+                >
                   <View style={styles.contractorTextWrap}>
                     <ThemedText style={styles.contractorName}>
                       {[item.reference, item.name].filter(Boolean).join(" — ")}
                     </ThemedText>
                   </View>
-                   {roomSelection?.reference === item.reference ? (
-                    <Feather name="check" size={18} color={BrandColors.primary} />
+                  {roomSelection?.reference === item.reference ? (
+                    <Feather
+                      name="check"
+                      size={18}
+                      color={BrandColors.primary}
+                    />
                   ) : (
-                    <Feather name="chevron-right" size={18} color={BrandColors.primary} />
+                    <Feather
+                      name="chevron-right"
+                      size={18}
+                      color={BrandColors.primary}
+                    />
                   )}
                 </Pressable>
               )}
@@ -550,7 +676,12 @@ export default function SnagDetailsScreen() {
         onRequestClose={() => setShowContractorPicker(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: insets.bottom + Spacing.lg }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { paddingBottom: insets.bottom + Spacing.lg },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <ThemedText style={styles.modalTitle}>Entreprises</ThemedText>
               <Pressable onPress={() => setShowContractorPicker(false)}>
@@ -560,7 +691,9 @@ export default function SnagDetailsScreen() {
             {contractorsFromCache ? (
               <View style={styles.staleHintRow}>
                 <Feather name="wifi-off" size={13} color={theme.textTertiary} />
-                <ThemedText style={[styles.staleHintText, { color: theme.textTertiary }]}>
+                <ThemedText
+                  style={[styles.staleHintText, { color: theme.textTertiary }]}
+                >
                   Liste hors ligne (dernière synchro connue)
                 </ThemedText>
               </View>
@@ -582,18 +715,31 @@ export default function SnagDetailsScreen() {
                   onPress={() => pickContractor(null)}
                   style={styles.contractorRow}
                 >
-                  <Feather name="edit-3" size={16} color={BrandColors.primary} />
+                  <Feather
+                    name="edit-3"
+                    size={16}
+                    color={BrandColors.primary}
+                  />
                   <ThemedText style={styles.contractorFreeText}>
                     Saisir un nom libre
                   </ThemedText>
                 </Pressable>
               }
               renderItem={({ item }) => (
-                <Pressable onPress={() => pickContractor(item)} style={styles.contractorRow}>
+                <Pressable
+                  onPress={() => pickContractor(item)}
+                  style={styles.contractorRow}
+                >
                   <View style={styles.contractorTextWrap}>
-                    <ThemedText style={styles.contractorName}>{item.name}</ThemedText>
+                    <ThemedText style={styles.contractorName}>
+                      {item.name}
+                    </ThemedText>
                   </View>
-                  <Feather name="chevron-right" size={18} color={BrandColors.primary} />
+                  <Feather
+                    name="chevron-right"
+                    size={18}
+                    color={BrandColors.primary}
+                  />
                 </Pressable>
               )}
             />
@@ -625,8 +771,17 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.08)",
   },
   modeExitText: { fontSize: 12, fontWeight: "600" },
-  sectionTitle: { fontSize: 13, fontWeight: "600", marginTop: Spacing.sm, opacity: 0.7 },
-  mediaPreviewRow: { gap: Spacing.sm, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: Spacing.sm,
+    opacity: 0.7,
+  },
+  mediaPreviewRow: {
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.sm,
+  },
   mediaPreview: {
     width: 110,
     height: 110,
@@ -651,8 +806,18 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.55)",
   },
   mediaOverlayText: { color: "#FFFFFF", fontSize: 11, fontWeight: "600" },
-  audioDuration: { position: "absolute", bottom: 6, fontSize: 11, fontWeight: "600" },
-  label: { fontSize: 13, fontWeight: "600", marginTop: Spacing.md, marginBottom: Spacing.xs },
+  audioDuration: {
+    position: "absolute",
+    bottom: 6,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
   labelRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -706,7 +871,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
   },
   saveButtonText: { color: "#FFFFFF", fontWeight: "600", fontSize: 16 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
   modalContent: {
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: BorderRadius.lg,
@@ -736,7 +905,11 @@ const styles = StyleSheet.create({
   contractorTextWrap: { flex: 1 },
   contractorLot: { fontSize: 12, color: "#6B7280", fontWeight: "600" },
   contractorName: { fontSize: 15, color: "#1F2937", marginTop: 2 },
-  contractorFreeText: { fontSize: 15, fontWeight: "600", color: BrandColors.primary },
+  contractorFreeText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: BrandColors.primary,
+  },
   emptyPicker: { padding: Spacing.lg, textAlign: "center", color: "#6B7280" },
   staleHintRow: {
     flexDirection: "row",

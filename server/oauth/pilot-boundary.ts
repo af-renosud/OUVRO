@@ -5,8 +5,12 @@ import type { RequestHandler } from "express";
  * of the validated pilot policy: an incomplete rollout must not fall through
  * to the legacy integration-key routes.
  */
-export function pilotBoundaryEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true";
+export function pilotBoundaryEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true"
+  );
 }
 
 /** Mount at /api after health and the OAuth router, before every legacy router. */

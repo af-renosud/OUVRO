@@ -1,6 +1,10 @@
 import NetInfo, { NetInfoState } from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 import { getApiUrl } from "./query-client";
 import type {
   NoteSyncPayload,
@@ -53,7 +57,7 @@ class OfflineNoteService {
   private store = new DurableQueueStore<OfflineNote>(
     "ouvro_pending_notes",
     "ouvro_notes",
-    "OfflineNotes"
+    "OfflineNotes",
   );
   private isInitialized = false;
   private isSyncing = false;
@@ -76,19 +80,30 @@ class OfflineNoteService {
         this.notes.set(note.localId, note);
       });
       this.isInitialized = true;
-      if (__DEV__) console.log("[OfflineNotes] Initialized with", this.notes.size, "notes");
+      if (__DEV__)
+        console.log(
+          "[OfflineNotes] Initialized with",
+          this.notes.size,
+          "notes",
+        );
 
-      this.netInfoUnsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-        if (state.isConnected && this.getSyncableCount() > 0 && !this.isSyncing) {
-          this.reviveIncomplete();
-          this.persist()
-            .then(() => {
-              this.emit("stateChanged");
-              return this.syncAllPending();
-            })
-            .catch(() => {});
-        }
-      });
+      this.netInfoUnsubscribe = NetInfo.addEventListener(
+        (state: NetInfoState) => {
+          if (
+            state.isConnected &&
+            this.getSyncableCount() > 0 &&
+            !this.isSyncing
+          ) {
+            this.reviveIncomplete();
+            this.persist()
+              .then(() => {
+                this.emit("stateChanged");
+                return this.syncAllPending();
+              })
+              .catch(() => {});
+          }
+        },
+      );
 
       this.autoRetryTimer = setInterval(() => {
         if (this.getSyncableCount() > 0 && !this.isSyncing) {
@@ -118,7 +133,9 @@ class OfflineNoteService {
   }
 
   subscribe(listener: NoteEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: NoteEventType, data?: unknown): void {
@@ -179,7 +196,10 @@ class OfflineNoteService {
   }
 
   /** Repair path: assign a project to a note stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const note = this.notes.get(localId);
     if (!note) return;
     applyProjectAssignment(note, assignment, new Date().toISOString());
@@ -237,20 +257,24 @@ class OfflineNoteService {
 
   getNotes(): OfflineNote[] {
     return Array.from(this.notes.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
   getPendingCount(): number {
-    return Array.from(this.notes.values()).filter((n) => n.syncState !== "complete").length;
+    return Array.from(this.notes.values()).filter(
+      (n) => n.syncState !== "complete",
+    ).length;
   }
 
   /** Notes eligible for a sync attempt (pending under retry cap, or waiting on ARCHIDOC). */
   private getSyncableCount(): number {
     return Array.from(this.notes.values()).filter(
       (n) =>
-        (n.syncState === "pending" && n.retryCount < OfflineNoteService.MAX_AUTO_RETRIES) ||
-        n.syncState === "waiting_endpoint"
+        (n.syncState === "pending" &&
+          n.retryCount < OfflineNoteService.MAX_AUTO_RETRIES) ||
+        n.syncState === "waiting_endpoint",
     ).length;
   }
 
@@ -261,7 +285,8 @@ class OfflineNoteService {
   private async syncNote(localId: string): Promise<void> {
     const note = this.notes.get(localId);
     if (!note) return;
-    if (note.syncState !== "pending" && note.syncState !== "waiting_endpoint") return;
+    if (note.syncState !== "pending" && note.syncState !== "waiting_endpoint")
+      return;
 
     // A note waiting on the ARCHIDOC endpoint must never drift toward retry
     // exhaustion or failure because of transient errors: on any
@@ -312,7 +337,8 @@ class OfflineNoteService {
       if (errData?.code === "ENDPOINT_NOT_LIVE") {
         // ARCHIDOC has not deployed the notes intake yet — wait, don't fail.
         note.syncState = "waiting_endpoint";
-        note.lastSyncError = "En attente d'ARCHIDOC (Notes du projet pas encore activées)";
+        note.lastSyncError =
+          "En attente d'ARCHIDOC (Notes du projet pas encore activées)";
         note.modifiedAt = new Date().toISOString();
         await this.persist();
         this.emit("stateChanged");
@@ -325,7 +351,8 @@ class OfflineNoteService {
         note.lastSyncError = errData?.error || "Données invalides";
       } else if (wasWaiting) {
         note.syncState = "waiting_endpoint";
-        note.lastSyncError = "En attente d'ARCHIDOC (Notes du projet pas encore activées)";
+        note.lastSyncError =
+          "En attente d'ARCHIDOC (Notes du projet pas encore activées)";
       } else {
         note.syncState = "pending";
         note.retryCount += 1;
@@ -333,7 +360,8 @@ class OfflineNoteService {
       }
       note.modifiedAt = new Date().toISOString();
       await this.persist();
-      if (note.syncState === "failed") this.emit("noteFailed", { localId, error: note.lastSyncError });
+      if (note.syncState === "failed")
+        this.emit("noteFailed", { localId, error: note.lastSyncError });
       this.emit("stateChanged");
     } catch (error: unknown) {
       if (wasWaiting) {
@@ -342,7 +370,8 @@ class OfflineNoteService {
         note.syncState = "pending";
         note.retryCount += 1;
       }
-      note.lastSyncError = error instanceof Error ? error.message : "Erreur réseau";
+      note.lastSyncError =
+        error instanceof Error ? error.message : "Erreur réseau";
       note.modifiedAt = new Date().toISOString();
       await this.persist();
       this.emit("stateChanged");
@@ -353,8 +382,9 @@ class OfflineNoteService {
     if (this.isSyncing) return;
     const syncable = Array.from(this.notes.values()).filter(
       (n) =>
-        (n.syncState === "pending" && n.retryCount < OfflineNoteService.MAX_AUTO_RETRIES) ||
-        n.syncState === "waiting_endpoint"
+        (n.syncState === "pending" &&
+          n.retryCount < OfflineNoteService.MAX_AUTO_RETRIES) ||
+        n.syncState === "waiting_endpoint",
     );
     if (syncable.length === 0) return;
 

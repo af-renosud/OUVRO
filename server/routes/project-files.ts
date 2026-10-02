@@ -68,11 +68,17 @@ async function archidocGet(
   });
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    console.error(`[${context}] ARCHIDOC error (${response.status}):`, text.slice(0, 500));
+    console.error(
+      `[${context}] ARCHIDOC error (${response.status}):`,
+      text.slice(0, 500),
+    );
     if (response.status === 404) {
       return { error: "Fichier introuvable", status: 404 };
     }
-    return { error: "Impossible de charger les fichiers du projet", status: response.status };
+    return {
+      error: "Impossible de charger les fichiers du projet",
+      status: response.status,
+    };
   }
   const data = (await response.json()) as unknown;
   return { data };
@@ -111,19 +117,30 @@ export function createProjectFilesRouter(
     "/project-files",
     effectiveValidate,
     async (req: Request, res: ExpressResponse) => {
-      const projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
-      const category = typeof req.query.category === "string" ? req.query.category : undefined;
+      const projectId =
+        typeof req.query.projectId === "string" ? req.query.projectId : "";
+      const category =
+        typeof req.query.category === "string" ? req.query.category : undefined;
       if (!projectId) {
-        return res.status(400).json({ error: "Missing required parameter: projectId" });
+        return res
+          .status(400)
+          .json({ error: "Missing required parameter: projectId" });
       }
       try {
-        const result = await effectiveList(res.locals.archidocApiUrl, projectId, category);
+        const result = await effectiveList(
+          res.locals.archidocApiUrl,
+          projectId,
+          category,
+        );
         if ("error" in result) {
           return res.status(result.status).json({ error: result.error });
         }
         return res.status(200).json(result.data);
       } catch (error: unknown) {
-        const { status, message } = formatServerError(error, "Project Files List");
+        const { status, message } = formatServerError(
+          error,
+          "Project Files List",
+        );
         return res.status(status).json({ error: message });
       }
     },
@@ -135,16 +152,24 @@ export function createProjectFilesRouter(
     async (req: Request, res: ExpressResponse) => {
       const { objectId } = req.params;
       if (!objectId) {
-        return res.status(400).json({ error: "Missing required parameter: objectId" });
+        return res
+          .status(400)
+          .json({ error: "Missing required parameter: objectId" });
       }
       try {
-        const result = await effectiveDownloadUrl(res.locals.archidocApiUrl, objectId);
+        const result = await effectiveDownloadUrl(
+          res.locals.archidocApiUrl,
+          objectId,
+        );
         if ("error" in result) {
           return res.status(result.status).json({ error: result.error });
         }
         return res.status(200).json(result.data);
       } catch (error: unknown) {
-        const { status, message } = formatServerError(error, "Project Files DownloadUrl");
+        const { status, message } = formatServerError(
+          error,
+          "Project Files DownloadUrl",
+        );
         return res.status(status).json({ error: message });
       }
     },

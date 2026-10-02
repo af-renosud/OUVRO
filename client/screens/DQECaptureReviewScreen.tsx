@@ -11,7 +11,12 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CommonActions, useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import {
+  CommonActions,
+  useNavigation,
+  useRoute,
+  RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Feather } from "@expo/vector-icons";
@@ -37,15 +42,18 @@ function formatDuration(seconds: number): string {
 export default function DQECaptureReviewScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "DQECaptureReview">>();
-  const { projectId, projectName, videoUri, videoDuration, qualityTier } = route.params;
+  const { projectId, projectName, videoUri, videoDuration, qualityTier } =
+    route.params;
 
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { addCapture } = useDQESync();
 
-  const isLandscapePad = (Platform as { isPad?: boolean }).isPad === true && width > height;
+  const isLandscapePad =
+    (Platform as { isPad?: boolean }).isPad === true && width > height;
 
   const player = useVideoPlayer(videoUri, (p) => {
     p.loop = true;
@@ -63,7 +71,7 @@ export default function DQECaptureReviewScreen() {
           style: "destructive",
           onPress: () => navigation.popToTop(),
         },
-      ]
+      ],
     );
   };
 
@@ -94,28 +102,33 @@ export default function DQECaptureReviewScreen() {
                       name: "Main",
                       state: {
                         index: 1,
-                        routes: [
-                          { name: "ProjectsTab" },
-                          { name: "QueueTab" },
-                        ],
+                        routes: [{ name: "ProjectsTab" }, { name: "QueueTab" }],
                       },
                     },
                   ],
-                })
+                }),
               ),
           },
-        ]
+        ],
       );
     } catch (error: unknown) {
       if (__DEV__) console.error("[DQEReview] Submit error:", error);
-      Alert.alert("Erreur", "Impossible de sauvegarder la capture DQE. Veuillez réessayer.");
+      Alert.alert(
+        "Erreur",
+        "Impossible de sauvegarder la capture DQE. Veuillez réessayer.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const videoSection = (
-    <View style={[styles.videoContainer, isLandscapePad && styles.videoContainerLandscape]}>
+    <View
+      style={[
+        styles.videoContainer,
+        isLandscapePad && styles.videoContainerLandscape,
+      ]}
+    >
       <VideoView
         player={player}
         style={styles.videoView}
@@ -126,7 +139,9 @@ export default function DQECaptureReviewScreen() {
         <View style={styles.dqeSmallBadge}>
           <Text style={styles.dqeSmallBadgeText}>DQE</Text>
         </View>
-        <Text style={styles.durationBadge}>{formatDuration(videoDuration)}</Text>
+        <Text style={styles.durationBadge}>
+          {formatDuration(videoDuration)}
+        </Text>
       </View>
     </View>
   );
@@ -144,7 +159,9 @@ export default function DQECaptureReviewScreen() {
           <Feather name="map-pin" size={16} color={DQE_AMBER} />
           <View style={styles.metaTextGroup}>
             <Text style={styles.metaLabel}>Projet</Text>
-            <Text style={styles.metaValue} numberOfLines={2}>{projectName}</Text>
+            <Text style={styles.metaValue} numberOfLines={2}>
+              {projectName}
+            </Text>
           </View>
         </View>
 
@@ -154,7 +171,9 @@ export default function DQECaptureReviewScreen() {
           <Feather name="film" size={16} color={DQE_AMBER} />
           <View style={styles.metaTextGroup}>
             <Text style={styles.metaLabel}>Qualité</Text>
-            <Text style={styles.metaValue}>{QUALITY_LABELS[qualityTier] || qualityTier}</Text>
+            <Text style={styles.metaValue}>
+              {QUALITY_LABELS[qualityTier] || qualityTier}
+            </Text>
           </View>
         </View>
       </View>
@@ -198,7 +217,11 @@ export default function DQECaptureReviewScreen() {
           )}
         </Pressable>
 
-        <Pressable style={styles.discardButton} onPress={handleDiscard} disabled={isSubmitting}>
+        <Pressable
+          style={styles.discardButton}
+          onPress={handleDiscard}
+          disabled={isSubmitting}
+        >
           <Text style={styles.discardButtonText}>Abandonner</Text>
         </Pressable>
       </View>
@@ -211,12 +234,7 @@ export default function DQECaptureReviewScreen() {
 
   return (
     <View style={styles.container}>
-      <View
-        style={[
-          styles.header,
-          { paddingTop: insets.top + Spacing.sm },
-        ]}
-      >
+      <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
         <Pressable style={styles.headerBack} onPress={handleDiscard}>
           <Feather name="chevron-left" size={24} color="#FFFFFF" />
         </Pressable>

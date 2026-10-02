@@ -26,12 +26,15 @@ test("isMissingProjectId detects missing/empty/non-string ids", () => {
 
 test("requireProjectId throws a user-facing MissingProjectError", () => {
   assert.throws(() => requireProjectId("", "observation"), MissingProjectError);
-  assert.throws(() => requireProjectId(undefined, "DQE"), (err: unknown) => {
-    assert.ok(err instanceof MissingProjectError);
-    assert.equal(err.name, "MissingProjectError");
-    assert.match(err.message, /Aucun projet/);
-    return true;
-  });
+  assert.throws(
+    () => requireProjectId(undefined, "DQE"),
+    (err: unknown) => {
+      assert.ok(err instanceof MissingProjectError);
+      assert.equal(err.name, "MissingProjectError");
+      assert.match(err.message, /Aucun projet/);
+      return true;
+    },
+  );
 });
 
 test("requireProjectId returns the trimmed id when valid", () => {
@@ -49,7 +52,11 @@ test("applyProjectAssignment repairs a stuck item and resets sync bookkeeping", 
     modifiedAt: "2026-07-22T10:00:00.000Z",
   };
   const now = "2026-08-11T12:00:00.000Z";
-  applyProjectAssignment(item, { projectId: "proj-1", projectName: "JACKSON (AUTIGNAC) 1231" }, now);
+  applyProjectAssignment(
+    item,
+    { projectId: "proj-1", projectName: "JACKSON (AUTIGNAC) 1231" },
+    now,
+  );
   assert.equal(item.projectId, "proj-1");
   assert.equal(item.projectName, "JACKSON (AUTIGNAC) 1231");
   assert.equal(item.syncState, "pending");
@@ -67,7 +74,11 @@ test("applyProjectAssignment updates archidocProjectId when present", () => {
     retryCount: 0,
     modifiedAt: "",
   };
-  applyProjectAssignment(item, { projectId: "new-id", projectName: "P2" }, "now");
+  applyProjectAssignment(
+    item,
+    { projectId: "new-id", projectName: "P2" },
+    "now",
+  );
   assert.equal(item.archidocProjectId, "new-id");
 });
 
@@ -93,8 +104,13 @@ test("applyProjectAssignment rejects an invalid assignment id", () => {
     modifiedAt: "",
   };
   assert.throws(
-    () => applyProjectAssignment(item, { projectId: "  ", projectName: "P" }, "now"),
-    MissingProjectError
+    () =>
+      applyProjectAssignment(
+        item,
+        { projectId: "  ", projectName: "P" },
+        "now",
+      ),
+    MissingProjectError,
   );
   // Item untouched on failure
   assert.equal(item.projectId, "");

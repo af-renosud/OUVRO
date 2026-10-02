@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   View,
   StyleSheet,
@@ -10,7 +16,11 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import {
+  useNavigation,
+  useRoute,
+  type RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
@@ -50,7 +60,8 @@ const ACTION_ICONS: Record<VoiceAction, keyof typeof Feather.glyphMap> = {
 
 export default function VoiceCommandScreen() {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, "VoiceCommand">>();
   const { projectId, projectName, autoProcessCommandId } = route.params;
 
@@ -72,10 +83,16 @@ export default function VoiceCommandScreen() {
   const [intent, setIntent] = useState<VoiceIntent | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
-  const [pendingCommands, setPendingCommands] = useState<PendingVoiceCommand[]>([]);
-  const [processingCommandId, setProcessingCommandId] = useState<string | null>(null);
+  const [pendingCommands, setPendingCommands] = useState<PendingVoiceCommand[]>(
+    [],
+  );
+  const [processingCommandId, setProcessingCommandId] = useState<string | null>(
+    null,
+  );
   const pendingStopRef = useRef(false);
-  const capturedAudioRef = useRef<{ uri: string; duration: number } | null>(null);
+  const capturedAudioRef = useRef<{ uri: string; duration: number } | null>(
+    null,
+  );
   // When confirming a command that was recorded offline, the record must be
   // created under the project it was recorded for — not the currently opened
   // one — and the queued entry is only removed once execution commits.
@@ -83,7 +100,10 @@ export default function VoiceCommandScreen() {
   // Project the confirmed record will be created in — the queued command's
   // original project when reprocessing, otherwise the routed project. Shown
   // on the confirmation card so the user always sees the real target.
-  const [targetProject, setTargetProject] = useState<{ id: string; name: string }>({
+  const [targetProject, setTargetProject] = useState<{
+    id: string;
+    name: string;
+  }>({
     id: projectId,
     name: projectName,
   });
@@ -93,45 +113,18 @@ export default function VoiceCommandScreen() {
     setPendingCommands(offlineVoiceCommandService.getCommands());
   }, []);
 
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-    (async () => {
-      await Promise.all([
-        offlineVoiceCommandService.initialize(),
-        offlineNoteService.initialize(),
-      ]);
-      refreshPending();
-      unsubscribe = offlineVoiceCommandService.subscribe(() => refreshPending());
-      // Opened from the sync queue's "Traiter" button: process that exact
-      // queued command right away instead of asking the user to pick again.
-      if (autoProcessCommandId && !autoProcessedRef.current) {
-        autoProcessedRef.current = true;
-        const cmd = offlineVoiceCommandService
-          .getCommands()
-          .find((c) => c.localId === autoProcessCommandId);
-        if (cmd) {
-          void processPendingCommandRef.current?.(cmd);
-        }
-      }
-    })();
-    return () => {
-      unsubscribe?.();
-      // Leaving mid-review must not leave the command claimed forever.
-      if (sourceCmdRef.current) {
-        void offlineVoiceCommandService.releaseClaim(sourceCmdRef.current.localId);
-        sourceCmdRef.current = null;
-      }
-    };
-  }, [refreshPending, autoProcessCommandId]);
-
   const processAudio = useCallback(
-    async (audioUri: string, audioDuration: number, sourceCmd?: PendingVoiceCommand) => {
+    async (
+      audioUri: string,
+      audioDuration: number,
+      sourceCmd?: PendingVoiceCommand,
+    ) => {
       capturedAudioRef.current = { uri: audioUri, duration: audioDuration };
       sourceCmdRef.current = sourceCmd ?? null;
       setTargetProject(
         sourceCmd
           ? { id: sourceCmd.projectId, name: sourceCmd.projectName }
-          : { id: projectId, name: projectName }
+          : { id: projectId, name: projectName },
       );
       setPhase("processing");
 
@@ -150,15 +143,18 @@ export default function VoiceCommandScreen() {
           setPhase("idle");
           Alert.alert(
             "Commande enregistrée",
-            "Traitement en arrière-plan : la tâche, le défaut, la réserve ou la note sera créée automatiquement (marquée « à vérifier »). Suivez l'avancement dans la file d'attente."
+            "Traitement en arrière-plan : la tâche, le défaut, la réserve ou la note sera créée automatiquement (marquée « à vérifier »). Suivez l'avancement dans la file d'attente.",
           );
         } catch (persistError) {
           // Keep the recorder file so the user can retry manually.
-          console.error("[VoiceCommand] Failed to queue raw audio:", persistError);
+          console.error(
+            "[VoiceCommand] Failed to queue raw audio:",
+            persistError,
+          );
           setPhase("idle");
           Alert.alert(
             "Commande vocale",
-            "La commande n'a pas pu être mise en attente. Réessayez sans quitter l'écran."
+            "La commande n'a pas pu être mise en attente. Réessayez sans quitter l'écran.",
           );
         }
         return;
@@ -172,7 +168,10 @@ export default function VoiceCommandScreen() {
         if (!online) {
           setPhase("idle");
           await offlineVoiceCommandService.releaseClaim(sourceCmd.localId);
-          Alert.alert("Hors connexion", "Toujours pas de réseau — réessayez plus tard.");
+          Alert.alert(
+            "Hors connexion",
+            "Toujours pas de réseau — réessayez plus tard.",
+          );
           return;
         }
 
@@ -184,9 +183,12 @@ export default function VoiceCommandScreen() {
           // Terminal: retrying an empty recording will never succeed.
           await offlineVoiceCommandService.markNotUnderstood(
             sourceCmd.localId,
-            "Aucun texte détecté dans l'enregistrement."
+            "Aucun texte détecté dans l'enregistrement.",
           );
-          Alert.alert("Commande vocale", "Aucun texte détecté dans cet enregistrement.");
+          Alert.alert(
+            "Commande vocale",
+            "Aucun texte détecté dans cet enregistrement.",
+          );
           return;
         }
         setTranscript(text);
@@ -203,18 +205,25 @@ export default function VoiceCommandScreen() {
         if (error instanceof VoiceInterpretError && error.notUnderstood) {
           discardRecording();
           // Keep the recording, but stop auto-retrying it.
-          void offlineVoiceCommandService.markNotUnderstood(sourceCmd.localId, error.message);
+          void offlineVoiceCommandService.markNotUnderstood(
+            sourceCmd.localId,
+            error.message,
+          );
           Alert.alert("Commande non comprise", error.message);
         } else {
           // Already durably queued — release the claim so it stays retryable.
           discardRecording();
           void offlineVoiceCommandService.releaseClaim(sourceCmd.localId);
-          const msg = error instanceof Error ? error.message : "Erreur inconnue";
-          Alert.alert("Commande vocale", `${msg}\nLa commande reste en attente — réessayez plus tard.`);
+          const msg =
+            error instanceof Error ? error.message : "Erreur inconnue";
+          Alert.alert(
+            "Commande vocale",
+            `${msg}\nLa commande reste en attente — réessayez plus tard.`,
+          );
         }
       }
     },
-    [projectId, projectName, discardRecording]
+    [projectId, projectName, discardRecording],
   );
 
   useEffect(() => {
@@ -227,7 +236,10 @@ export default function VoiceCommandScreen() {
 
   const handleMicPress = async () => {
     if (Platform.OS === "web") {
-      Alert.alert("Commande vocale", "Ouvrez l'application dans Expo Go pour utiliser la voix.");
+      Alert.alert(
+        "Commande vocale",
+        "Ouvrez l'application dans Expo Go pour utiliser la voix.",
+      );
       return;
     }
     if (phase === "processing" || phase === "executing") return;
@@ -243,7 +255,10 @@ export default function VoiceCommandScreen() {
     if (permissionStatus !== "granted") {
       const granted = await requestPermission();
       if (!granted) {
-        Alert.alert("Microphone requis", "Autorisez l'accès au microphone pour les commandes vocales.");
+        Alert.alert(
+          "Microphone requis",
+          "Autorisez l'accès au microphone pour les commandes vocales.",
+        );
         return;
       }
     }
@@ -258,7 +273,9 @@ export default function VoiceCommandScreen() {
     // the queue (cancel must not lose the recording) — release the manual
     // claim so the background worker can pick it up again.
     if (sourceCmdRef.current) {
-      void offlineVoiceCommandService.releaseClaim(sourceCmdRef.current.localId);
+      void offlineVoiceCommandService.releaseClaim(
+        sourceCmdRef.current.localId,
+      );
     }
     discardRecording();
     capturedAudioRef.current = null;
@@ -291,7 +308,9 @@ export default function VoiceCommandScreen() {
       if (sourceCmd) {
         // Durable pre-execution marker: a crash between record creation and
         // queue cleanup must be reconciled at startup, never re-executed.
-        await offlineVoiceCommandService.markExecutionStarted(sourceCmd.localId);
+        await offlineVoiceCommandService.markExecutionStarted(
+          sourceCmd.localId,
+        );
       }
       // Human-reviewed here, so no voice-origin warning is appended.
       const result = await executeVoiceIntent({
@@ -315,7 +334,8 @@ export default function VoiceCommandScreen() {
         let taskStillUsesSourceFile = false;
         if (intent.action === "task" && createdTaskLocalId) {
           const createdTask = offlineTaskService.getTask(createdTaskLocalId);
-          taskStillUsesSourceFile = createdTask?.audioUri === sourceCmd.audioUri;
+          taskStillUsesSourceFile =
+            createdTask?.audioUri === sourceCmd.audioUri;
         }
         try {
           await offlineVoiceCommandService.remove(sourceCmd.localId, {
@@ -328,7 +348,7 @@ export default function VoiceCommandScreen() {
           await offlineVoiceCommandService
             .markNotUnderstood(
               sourceCmd.localId,
-              "Élément créé, mais la commande n'a pas pu être retirée de la file — supprimez-la manuellement."
+              "Élément créé, mais la commande n'a pas pu être retirée de la file — supprimez-la manuellement.",
             )
             .catch(() => {});
         }
@@ -341,7 +361,7 @@ export default function VoiceCommandScreen() {
         [
           { text: "Nouvelle commande", onPress: resetToIdle },
           { text: "Fermer", onPress: () => navigation.goBack() },
-        ]
+        ],
       );
     } catch (error) {
       setPhase("confirm");
@@ -364,19 +384,25 @@ export default function VoiceCommandScreen() {
     setPhase("confirm");
   };
 
-  const processPendingCommandRef = useRef<((cmd: PendingVoiceCommand) => Promise<void>) | null>(null);
-
   const processPendingCommand = async (cmd: PendingVoiceCommand) => {
     const online = await offlineVoiceCommandService.isOnline();
     if (!online) {
-      Alert.alert("Hors connexion", "Toujours pas de réseau — réessayez plus tard.");
+      Alert.alert(
+        "Hors connexion",
+        "Toujours pas de réseau — réessayez plus tard.",
+      );
       return;
     }
     // Atomically claim the command so the background worker skips it while
     // the human reviews it (and vice versa).
-    const claimed = await offlineVoiceCommandService.claimForManual(cmd.localId);
+    const claimed = await offlineVoiceCommandService.claimForManual(
+      cmd.localId,
+    );
     if (!claimed) {
-      Alert.alert("Commande vocale", "Cette commande est déjà en cours de traitement.");
+      Alert.alert(
+        "Commande vocale",
+        "Cette commande est déjà en cours de traitement.",
+      );
       return;
     }
     setProcessingCommandId(cmd.localId);
@@ -388,11 +414,50 @@ export default function VoiceCommandScreen() {
       setProcessingCommandId(null);
     }
   };
-  processPendingCommandRef.current = processPendingCommand;
+  const processQueuedCommand = useEffectEvent((cmd: PendingVoiceCommand) =>
+    processPendingCommand(cmd),
+  );
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    (async () => {
+      await Promise.all([
+        offlineVoiceCommandService.initialize(),
+        offlineNoteService.initialize(),
+      ]);
+      if (!active) return;
+      refreshPending();
+      unsubscribe = offlineVoiceCommandService.subscribe(refreshPending);
+      if (autoProcessCommandId && !autoProcessedRef.current) {
+        autoProcessedRef.current = true;
+        const cmd = offlineVoiceCommandService
+          .getCommands()
+          .find((c) => c.localId === autoProcessCommandId);
+        if (cmd) void processQueuedCommand(cmd);
+      }
+    })();
+    return () => {
+      active = false;
+      unsubscribe?.();
+      if (sourceCmdRef.current) {
+        void offlineVoiceCommandService.releaseClaim(
+          sourceCmdRef.current.localId,
+        );
+        sourceCmdRef.current = null;
+      }
+    };
+  }, [refreshPending, autoProcessCommandId]);
 
   const deletePendingCommand = (cmd: PendingVoiceCommand) => {
-    if (offlineVoiceCommandService.getCommand(cmd.localId)?.status === "processing") {
-      Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+    if (
+      offlineVoiceCommandService.getCommand(cmd.localId)?.status ===
+      "processing"
+    ) {
+      Alert.alert(
+        "Commande vocale",
+        "Traitement en cours — réessayez dans un instant.",
+      );
       return;
     }
     Alert.alert("Supprimer", "Supprimer cette commande vocale en attente ?", [
@@ -401,9 +466,13 @@ export default function VoiceCommandScreen() {
         text: "Supprimer",
         style: "destructive",
         onPress: async () => {
-          const removed = await offlineVoiceCommandService.removeIfNotProcessing(cmd.localId);
+          const removed =
+            await offlineVoiceCommandService.removeIfNotProcessing(cmd.localId);
           if (!removed) {
-            Alert.alert("Commande vocale", "Traitement en cours — réessayez dans un instant.");
+            Alert.alert(
+              "Commande vocale",
+              "Traitement en cours — réessayez dans un instant.",
+            );
           }
         },
       },
@@ -416,8 +485,14 @@ export default function VoiceCommandScreen() {
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={styles.actionBadge}>
-            <Feather name={ACTION_ICONS[intent.action]} size={16} color={BrandColors.accent} />
-            <ThemedText style={styles.actionBadgeText}>{ACTION_LABELS[intent.action]}</ThemedText>
+            <Feather
+              name={ACTION_ICONS[intent.action]}
+              size={16}
+              color={BrandColors.accent}
+            />
+            <ThemedText style={styles.actionBadgeText}>
+              {ACTION_LABELS[intent.action]}
+            </ThemedText>
           </View>
           <ThemedText style={styles.projectText} numberOfLines={1}>
             {targetProject.name}
@@ -442,16 +517,24 @@ export default function VoiceCommandScreen() {
         />
 
         {intent.severity ? (
-          <ThemedText style={styles.metaText}>Sévérité : {intent.severity}</ThemedText>
+          <ThemedText style={styles.metaText}>
+            Sévérité : {intent.severity}
+          </ThemedText>
         ) : null}
         {intent.contractorName ? (
-          <ThemedText style={styles.metaText}>Entreprise : {intent.contractorName}</ThemedText>
+          <ThemedText style={styles.metaText}>
+            Entreprise : {intent.contractorName}
+          </ThemedText>
         ) : null}
         {intent.location ? (
-          <ThemedText style={styles.metaText}>Localisation : {intent.location}</ThemedText>
+          <ThemedText style={styles.metaText}>
+            Localisation : {intent.location}
+          </ThemedText>
         ) : null}
         {intent.priority ? (
-          <ThemedText style={styles.metaText}>Priorité : {intent.priority}</ThemedText>
+          <ThemedText style={styles.metaText}>
+            Priorité : {intent.priority}
+          </ThemedText>
         ) : null}
 
         <ThemedText style={styles.transcriptLabel}>Transcription</ThemedText>
@@ -473,7 +556,9 @@ export default function VoiceCommandScreen() {
             {phase === "executing" ? (
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
-              <ThemedText style={styles.confirmButtonText}>Confirmer</ThemedText>
+              <ThemedText style={styles.confirmButtonText}>
+                Confirmer
+              </ThemedText>
             )}
           </Pressable>
         </View>
@@ -484,7 +569,11 @@ export default function VoiceCommandScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.headerBar}>
-        <Pressable style={styles.headerButton} onPress={() => navigation.goBack()} hitSlop={8}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => navigation.goBack()}
+          hitSlop={8}
+        >
           <Feather name="x" size={24} color={BrandColors.primary} />
         </Pressable>
         <ThemedText style={styles.headerTitle}>Commande vocale</ThemedText>
@@ -492,7 +581,10 @@ export default function VoiceCommandScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + Spacing.xl }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + Spacing.xl },
+        ]}
       >
         <ThemedText style={styles.projectLine} numberOfLines={1}>
           Projet : {projectName}
@@ -521,7 +613,11 @@ export default function VoiceCommandScreen() {
               {phase === "processing" ? (
                 <ActivityIndicator size="large" color="#FFFFFF" />
               ) : (
-                <Feather name={isRecording ? "square" : "mic"} size={40} color="#FFFFFF" />
+                <Feather
+                  name={isRecording ? "square" : "mic"}
+                  size={40}
+                  color="#FFFFFF"
+                />
               )}
             </Pressable>
             {isRecording ? (
@@ -532,20 +628,29 @@ export default function VoiceCommandScreen() {
           </View>
         )}
 
-        {pendingCommands.length > 0 && phase !== "confirm" && phase !== "executing" ? (
+        {pendingCommands.length > 0 &&
+        phase !== "confirm" &&
+        phase !== "executing" ? (
           <View style={styles.pendingSection}>
             <ThemedText style={styles.pendingTitle}>
               Commandes en attente ({pendingCommands.length})
             </ThemedText>
             <ThemedText style={styles.pendingHint}>
-              Traitées automatiquement en arrière-plan dès que le réseau est disponible.
+              Traitées automatiquement en arrière-plan dès que le réseau est
+              disponible.
             </ThemedText>
             {pendingCommands.map((cmd) => (
               <View key={cmd.localId} style={styles.pendingRow}>
                 <Feather
-                  name={cmd.status === "not_understood" ? "alert-triangle" : "mic"}
+                  name={
+                    cmd.status === "not_understood" ? "alert-triangle" : "mic"
+                  }
                   size={18}
-                  color={cmd.status === "not_understood" ? BrandColors.error : BrandColors.primary}
+                  color={
+                    cmd.status === "not_understood"
+                      ? BrandColors.error
+                      : BrandColors.primary
+                  }
                 />
                 <View style={styles.pendingInfo}>
                   <ThemedText style={styles.pendingProject} numberOfLines={1}>
@@ -558,7 +663,9 @@ export default function VoiceCommandScreen() {
                   <ThemedText
                     style={[
                       styles.pendingMeta,
-                      cmd.status === "not_understood" && { color: BrandColors.error },
+                      cmd.status === "not_understood" && {
+                        color: BrandColors.error,
+                      },
                     ]}
                     numberOfLines={1}
                   >
@@ -575,7 +682,10 @@ export default function VoiceCommandScreen() {
                   disabled={processingCommandId !== null}
                 >
                   {processingCommandId === cmd.localId ? (
-                    <ActivityIndicator size="small" color={BrandColors.accent} />
+                    <ActivityIndicator
+                      size="small"
+                      color={BrandColors.accent}
+                    />
                   ) : (
                     <Feather name="play" size={20} color={BrandColors.accent} />
                   )}
@@ -659,7 +769,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: BorderRadius.full,
   },
-  actionBadgeText: { fontSize: 13, fontWeight: "700", color: BrandColors.accent },
+  actionBadgeText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: BrandColors.accent,
+  },
   projectText: { fontSize: 12, color: "#6B7280", maxWidth: 160 },
   fieldLabel: {
     fontSize: 12,
@@ -685,7 +799,12 @@ const styles = StyleSheet.create({
     color: "#9CA3AF",
     marginTop: Spacing.md,
   },
-  transcriptText: { fontSize: 13, color: "#6B7280", fontStyle: "italic", marginTop: 2 },
+  transcriptText: {
+    fontSize: 13,
+    color: "#6B7280",
+    fontStyle: "italic",
+    marginTop: 2,
+  },
   buttonRow: { flexDirection: "row", gap: Spacing.md, marginTop: Spacing.lg },
   actionButton: {
     flex: 1,

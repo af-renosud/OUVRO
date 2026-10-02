@@ -13,3 +13,4 @@
 - [Production pilot scope](production-pilot-scope.md) — ARCHIDOC identity/project only; no separate OUVRO login prerequisite or implicit production approval.
 - [OAuth evidence boundaries](oauth-evidence-boundaries.md) — distinguish issuance, delivery, exchange and display; diagnostic approval is not approval for fixes or live attempts.
 - [Release lint performance](release-lint-performance.md) — minified-bundle formatting diffs can stall lint; partial source results are not a completed full-target check.
+- [Isolated Expo builds](isolated-expo-builds.md) — copy dependencies into temporary builds; symlink-resolved asset URLs can produce false build failures.

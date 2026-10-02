@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { SnagType } from "@/lib/archidoc-types";
 
@@ -11,9 +17,15 @@ type CaptureModeContextType = {
   unlockMode: () => Promise<void>;
 };
 
-const CaptureModeLockContext = createContext<CaptureModeContextType | null>(null);
+const CaptureModeLockContext = createContext<CaptureModeContextType | null>(
+  null,
+);
 
-export function CaptureModeLockProvider({ children }: { children: React.ReactNode }) {
+export function CaptureModeLockProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const [mode, setMode] = useState<SnagType | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -55,7 +67,9 @@ export function CaptureModeLockProvider({ children }: { children: React.ReactNod
 export function useCaptureModeLock() {
   const ctx = useContext(CaptureModeLockContext);
   if (!ctx) {
-    throw new Error("useCaptureModeLock must be used within a CaptureModeLockProvider");
+    throw new Error(
+      "useCaptureModeLock must be used within a CaptureModeLockProvider",
+    );
   }
   return ctx;
 }

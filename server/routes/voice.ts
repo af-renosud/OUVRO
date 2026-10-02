@@ -27,10 +27,15 @@ Do not invent details that were not spoken.`;
 
 voiceRouter.post("/voice/interpret", async (req: Request, res: Response) => {
   try {
-    const { transcript, projectName } = req.body as { transcript?: unknown; projectName?: unknown };
+    const { transcript, projectName } = req.body as {
+      transcript?: unknown;
+      projectName?: unknown;
+    };
 
     if (typeof transcript !== "string" || !transcript.trim()) {
-      return res.status(400).json({ error: "transcript is required" } satisfies VoiceInterpretErrorResponse);
+      return res.status(400).json({
+        error: "transcript is required",
+      } satisfies VoiceInterpretErrorResponse);
     }
     if (transcript.length > MAX_TRANSCRIPT_LENGTH) {
       return res.status(400).json({
@@ -65,16 +70,21 @@ voiceRouter.post("/voice/interpret", async (req: Request, res: Response) => {
     try {
       parsedJson = JSON.parse(rawText);
     } catch {
-      console.error("[Voice Interpret] Model returned non-JSON output:", rawText.slice(0, 300));
+      console.error(
+        "[Voice Interpret] Model returned non-JSON output:",
+        rawText.slice(0, 300),
+      );
       return res.status(502).json({
-        error: "Could not interpret the command (invalid AI output). Please retry.",
+        error:
+          "Could not interpret the command (invalid AI output). Please retry.",
       } satisfies VoiceInterpretErrorResponse);
     }
 
     const intent = parseVoiceIntent(parsedJson);
     if (!intent) {
       return res.status(422).json({
-        error: "Command not understood. Try rephrasing, e.g. « Créer une réserve : prise à déplacer au RDC ».",
+        error:
+          "Command not understood. Try rephrasing, e.g. « Créer une réserve : prise à déplacer au RDC ».",
         code: "COMMAND_NOT_UNDERSTOOD",
       } satisfies VoiceInterpretErrorResponse);
     }
@@ -82,6 +92,8 @@ voiceRouter.post("/voice/interpret", async (req: Request, res: Response) => {
     return res.json({ intent } satisfies VoiceInterpretSuccessResponse);
   } catch (error) {
     const { status, message } = formatServerError(error, "Voice Interpret");
-    return res.status(status).json({ error: message } satisfies VoiceInterpretErrorResponse);
+    return res
+      .status(status)
+      .json({ error: message } satisfies VoiceInterpretErrorResponse);
   }
 });

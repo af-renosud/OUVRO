@@ -115,7 +115,10 @@ export function normalizeVideoMimeType(rawMimeType: string): string {
 
 // Minimal fetch-response shapes used in the deps type below.
 // Defined explicitly to avoid collision with Express's `Response` type.
-type FetchHeadResult = { ok: boolean; headers: { get(name: string): string | null } };
+type FetchHeadResult = {
+  ok: boolean;
+  headers: { get(name: string): string | null };
+};
 type FetchGetResult = {
   ok: boolean;
   status: number;
@@ -350,7 +353,8 @@ function isAllowedVideoUrl(url: string): boolean {
     // Link-local / cloud metadata (169.254.0.0/16)
     if (/^169\.254\.\d+\.\d+$/.test(host)) return false;
     // Shared address space (100.64.0.0/10)
-    if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host)) return false;
+    if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host))
+      return false;
 
     // ── IPv6 private / reserved ────────────────────────────────────────────
     // Loopback (::1)
@@ -432,31 +436,25 @@ export function createDQERouter(deps: DQERouterDeps = {}): Router {
         );
 
         if (!localId || localId === "unknown") {
-          return res
-            .status(400)
-            .json({
-              success: false,
-              error: "Missing required field: localId",
-              localId,
-            });
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: localId",
+            localId,
+          });
         }
         if (!projectId) {
-          return res
-            .status(400)
-            .json({
-              success: false,
-              error: "Missing required field: projectId",
-              localId,
-            });
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: projectId",
+            localId,
+          });
         }
         if (!videoObjectPath) {
-          return res
-            .status(400)
-            .json({
-              success: false,
-              error: "Missing required field: videoObjectPath",
-              localId,
-            });
+          return res.status(400).json({
+            success: false,
+            error: "Missing required field: videoObjectPath",
+            localId,
+          });
         }
 
         const mimeType = videoMimeType || mimeTypeFromUri(videoObjectPath);
@@ -493,13 +491,11 @@ export function createDQERouter(deps: DQERouterDeps = {}): Router {
             console.warn(
               `[DQE Submit] localId=${localId} — download URL resolution failed: ${msg}`,
             );
-            return res
-              .status(502)
-              .json({
-                success: false,
-                error: `Video URL unavailable: ${msg}`,
-                localId,
-              });
+            return res.status(502).json({
+              success: false,
+              error: `Video URL unavailable: ${msg}`,
+              localId,
+            });
           }
         }
 
@@ -520,13 +516,11 @@ export function createDQERouter(deps: DQERouterDeps = {}): Router {
           console.warn(
             `[DQE Submit] localId=${localId} — transcription failed: ${msg}`,
           );
-          return res
-            .status(502)
-            .json({
-              success: false,
-              error: `Transcription failed: ${msg}`,
-              localId,
-            });
+          return res.status(502).json({
+            success: false,
+            error: `Transcription failed: ${msg}`,
+            localId,
+          });
         }
 
         const archidocPayload: Record<string, unknown> = {

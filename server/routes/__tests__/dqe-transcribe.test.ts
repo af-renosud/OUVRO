@@ -35,22 +35,35 @@ function makeHeaders(
 /** Minimal passthrough write stream that discards bytes. */
 function makeNullWriteStream(): NodeJS.WritableStream {
   const { Writable } = require("node:stream") as typeof import("node:stream");
-  return new Writable({ write(_chunk, _enc, cb) { cb(); } });
+  return new Writable({
+    write(_chunk, _enc, cb) {
+      cb();
+    },
+  });
 }
 
 /** Builds a deps object filled with happy-path defaults, allowing overrides. */
-function makeDeps(overrides: Partial<TranscribeVideoDepsInternal> = {}): TranscribeVideoDepsInternal {
+function makeDeps(
+  overrides: Partial<TranscribeVideoDepsInternal> = {},
+): TranscribeVideoDepsInternal {
   let tempCreated = false;
 
   const defaults: TranscribeVideoDepsInternal = {
-    doHead: async () => ({ ok: true, ...makeHeaders({ "content-length": String(10 * 1024 * 1024) }) }),
+    doHead: async () => ({
+      ok: true,
+      ...makeHeaders({ "content-length": String(10 * 1024 * 1024) }),
+    }),
     doGet: async () => ({
       ok: true,
       status: 200,
       body: require("node:stream").Readable.from(["dummy-video-bytes"]),
     }),
     filesUpload: async () => ({ name: "files/test-file-123" }),
-    filesGet: async () => ({ state: "ACTIVE", uri: "https://gemini.test/files/test-file-123", mimeType: "video/mp4" }),
+    filesGet: async () => ({
+      state: "ACTIVE",
+      uri: "https://gemini.test/files/test-file-123",
+      mimeType: "video/mp4",
+    }),
     doGenerate: async () => "Fissure au niveau du linteau.",
     mkWriteStream: (_path: string) => {
       tempCreated = true;
@@ -58,7 +71,9 @@ function makeDeps(overrides: Partial<TranscribeVideoDepsInternal> = {}): Transcr
     },
     runPipeline: async () => {},
     fileExists: (_path: string) => tempCreated,
-    fileUnlink: (_path: string) => { tempCreated = false; },
+    fileUnlink: (_path: string) => {
+      tempCreated = false;
+    },
     pollIntervalMs: 0,
     maxPollAttempts: 10,
   };
@@ -69,24 +84,24 @@ function makeDeps(overrides: Partial<TranscribeVideoDepsInternal> = {}): Transcr
 // ── normalizeVideoMimeType ────────────────────────────────────────────────────
 
 describe("normalizeVideoMimeType", () => {
-  const cases: Array<[string, string]> = [
+  const cases: [string, string][] = [
     // HEVC / hvc1
-    ["video/mp4; codecs=\"hvc1\"", "video/mp4"],
-    ["video/mp4;codecs=hvc1",      "video/mp4"],
-    ["video/hevc",                 "video/mp4"],
-    ["video/h265",                 "video/mp4"],
+    ['video/mp4; codecs="hvc1"', "video/mp4"],
+    ["video/mp4;codecs=hvc1", "video/mp4"],
+    ["video/hevc", "video/mp4"],
+    ["video/h265", "video/mp4"],
     // H.264 / avc1
-    ["video/mp4; codecs=\"avc1\"", "video/mp4"],
-    ["video/mp4;codecs=avc1",      "video/mp4"],
-    ["video/h264",                 "video/mp4"],
+    ['video/mp4; codecs="avc1"', "video/mp4"],
+    ["video/mp4;codecs=avc1", "video/mp4"],
+    ["video/h264", "video/mp4"],
     // Apple QuickTime container
-    ["video/quicktime",            "video/mp4"],
-    ["video/x-quicktime",          "video/mp4"],
+    ["video/quicktime", "video/mp4"],
+    ["video/x-quicktime", "video/mp4"],
     // Plain mp4 — pass-through
-    ["video/mp4",                  "video/mp4"],
+    ["video/mp4", "video/mp4"],
     // Other recognised video types — strip codec params
-    ["video/webm; codecs=vp9",     "video/webm"],
-    ["video/ogg",                  "video/ogg"],
+    ["video/webm; codecs=vp9", "video/webm"],
+    ["video/ogg", "video/ogg"],
   ];
 
   for (const [input, expected] of cases) {
@@ -104,8 +119,13 @@ describe("defaultTranscribeVideo", () => {
     const deps = makeDeps({
       filesGet: async () => {
         pollCalls++;
-        if (pollCalls < 3) return { state: "PROCESSING", uri: undefined, mimeType: undefined };
-        return { state: "ACTIVE", uri: "https://gemini.test/files/abc", mimeType: "video/mp4" };
+        if (pollCalls < 3)
+          return { state: "PROCESSING", uri: undefined, mimeType: undefined };
+        return {
+          state: "ACTIVE",
+          uri: "https://gemini.test/files/abc",
+          mimeType: "video/mp4",
+        };
       },
       doGenerate: async (fileUri) => {
         assert.equal(fileUri, "https://gemini.test/files/abc");
@@ -113,9 +133,17 @@ describe("defaultTranscribeVideo", () => {
       },
     });
 
-    const result = await defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps);
+    const result = await defaultTranscribeVideo(
+      "https://cdn.test/video.mp4",
+      "video/mp4",
+      deps,
+    );
     assert.equal(result, "Fissure au niveau du linteau.");
-    assert.equal(pollCalls, 3, "should poll until ACTIVE (2 PROCESSING + 1 ACTIVE)");
+    assert.equal(
+      pollCalls,
+      3,
+      "should poll until ACTIVE (2 PROCESSING + 1 ACTIVE)",
+    );
   });
 
   it("normalizes hvc1 MIME type before upload", async () => {
@@ -127,8 +155,16 @@ describe("defaultTranscribeVideo", () => {
       },
     });
 
-    await defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4;codecs=hvc1", deps);
-    assert.equal(uploadedMime, "video/mp4", "hvc1 codec should be normalised to video/mp4 before upload");
+    await defaultTranscribeVideo(
+      "https://cdn.test/video.mp4",
+      "video/mp4;codecs=hvc1",
+      deps,
+    );
+    assert.equal(
+      uploadedMime,
+      "video/mp4",
+      "hvc1 codec should be normalised to video/mp4 before upload",
+    );
   });
 
   it("normalizes avc1 MIME type before upload", async () => {
@@ -140,7 +176,11 @@ describe("defaultTranscribeVideo", () => {
       },
     });
 
-    await defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4;codecs=avc1", deps);
+    await defaultTranscribeVideo(
+      "https://cdn.test/video.mp4",
+      "video/mp4;codecs=avc1",
+      deps,
+    );
     assert.equal(uploadedMime, "video/mp4");
   });
 
@@ -154,9 +194,13 @@ describe("defaultTranscribeVideo", () => {
     });
 
     await assert.rejects(
-      () => defaultTranscribeVideo("https://cdn.test/big.mp4", "video/mp4", deps),
+      () =>
+        defaultTranscribeVideo("https://cdn.test/big.mp4", "video/mp4", deps),
       (err: Error) => {
-        assert.ok(err.message.includes("2 GB"), `expected '2 GB' in: ${err.message}`);
+        assert.ok(
+          err.message.includes("2 GB"),
+          `expected '2 GB' in: ${err.message}`,
+        );
         return true;
       },
     );
@@ -164,11 +208,16 @@ describe("defaultTranscribeVideo", () => {
 
   it("throws when Gemini Files API returns FAILED state", async () => {
     const deps = makeDeps({
-      filesGet: async () => ({ state: "FAILED", uri: undefined, mimeType: undefined }),
+      filesGet: async () => ({
+        state: "FAILED",
+        uri: undefined,
+        mimeType: undefined,
+      }),
     });
 
     await assert.rejects(
-      () => defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
+      () =>
+        defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
       (err: Error) => {
         assert.ok(
           err.message.toLowerCase().includes("failed"),
@@ -189,13 +238,23 @@ describe("defaultTranscribeVideo", () => {
         return makeNullWriteStream();
       },
       fileExists: (path) => path === created,
-      fileUnlink: (path) => { deleted.push(path); },
+      fileUnlink: (path) => {
+        deleted.push(path);
+      },
     });
 
-    await defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps);
+    await defaultTranscribeVideo(
+      "https://cdn.test/video.mp4",
+      "video/mp4",
+      deps,
+    );
 
     assert.ok(created, "temp path should have been created");
-    assert.deepEqual(deleted, [created], "temp path should be deleted exactly once");
+    assert.deepEqual(
+      deleted,
+      [created],
+      "temp path should be deleted exactly once",
+    );
   });
 
   it("cleans up /tmp file even when transcription throws", async () => {
@@ -208,19 +267,26 @@ describe("defaultTranscribeVideo", () => {
         return makeNullWriteStream();
       },
       fileExists: (path) => path === created,
-      fileUnlink: (path) => { deleted.push(path); },
+      fileUnlink: (path) => {
+        deleted.push(path);
+      },
       doGenerate: async () => {
         throw new Error("Gemini error");
       },
     });
 
     await assert.rejects(
-      () => defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
+      () =>
+        defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
       /Gemini error/,
     );
 
     assert.ok(created, "temp path should have been created");
-    assert.deepEqual(deleted, [created], "temp path should be deleted even after error");
+    assert.deepEqual(
+      deleted,
+      [created],
+      "temp path should be deleted even after error",
+    );
   });
 
   it("throws when video download returns non-OK status", async () => {
@@ -229,19 +295,25 @@ describe("defaultTranscribeVideo", () => {
     });
 
     await assert.rejects(
-      () => defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
+      () =>
+        defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
       /403/,
     );
   });
 
   it("throws when polling exceeds maxPollAttempts (stuck PROCESSING)", async () => {
     const deps = makeDeps({
-      filesGet: async () => ({ state: "PROCESSING", uri: undefined, mimeType: undefined }),
+      filesGet: async () => ({
+        state: "PROCESSING",
+        uri: undefined,
+        mimeType: undefined,
+      }),
       maxPollAttempts: 3,
     });
 
     await assert.rejects(
-      () => defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
+      () =>
+        defaultTranscribeVideo("https://cdn.test/video.mp4", "video/mp4", deps),
       (err: Error) => {
         assert.ok(
           err.message.includes("timed out") || err.message.includes("attempts"),

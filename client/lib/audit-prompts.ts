@@ -13,7 +13,8 @@ export const AUDIT_PROMPTS: AuditPrompt[] = [
     id: "database",
     title: "Database Audit",
     icon: "database",
-    description: "Validates PostgreSQL schema, Drizzle ORM mappings, and data integrity",
+    description:
+      "Validates PostgreSQL schema, Drizzle ORM mappings, and data integrity",
     prompt: `RUN DATABASE AUDIT FOR OUVRO
 
 You are auditing the OUVRO mobile companion app's PostgreSQL database (Neon-backed, managed by Drizzle ORM).
@@ -62,7 +63,8 @@ REPORT FORMAT:
     id: "application",
     title: "Application Audit",
     icon: "code",
-    description: "Validates server routes, ARCHIDOC integration, Gemini AI, task sync, and client-server communication",
+    description:
+      "Validates server routes, ARCHIDOC integration, Gemini AI, task sync, and client-server communication",
     prompt: `RUN APPLICATION AUDIT FOR OUVRO
 
 You are auditing the OUVRO Express.js backend and its integrations with ARCHIDOC and Gemini AI. Routes are split into domain routers under server/routes/ and registered in server/routes.ts.
@@ -164,7 +166,8 @@ REPORT FORMAT:
     id: "data_persistence",
     title: "Data Persistence Audit",
     icon: "hard-drive",
-    description: "Validates offline sync queues, task sync engine, AsyncStorage, media file management, and sync state machines",
+    description:
+      "Validates offline sync queues, task sync engine, AsyncStorage, media file management, and sync state machines",
     prompt: `RUN DATA PERSISTENCE AUDIT FOR OUVRO
 
 You are auditing OUVRO's TWO offline data persistence systems:

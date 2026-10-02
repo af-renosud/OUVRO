@@ -54,7 +54,7 @@ export type SiteReminderWire = {
 // ---------------------------------------------------------------------------
 
 type MockReminder = Omit<SiteReminderWire, "attachments"> & {
-  attachments: Array<Omit<SiteReminderAttachmentWire, "url">>;
+  attachments: Omit<SiteReminderAttachmentWire, "url">[];
 };
 
 const MOCK_NOW = "2026-06-15T08:00:00.000Z";
@@ -143,7 +143,8 @@ function withFreshMockUrls(reminder: MockReminder): SiteReminderWire {
 
 function mockList(projectId: string): SiteReminderWire[] {
   seedMockStore();
-  const list = mockStore.get(projectId) ?? mockStore.get("mock-project-1") ?? [];
+  const list =
+    mockStore.get(projectId) ?? mockStore.get("mock-project-1") ?? [];
   return [...list]
     .sort((a, b) => a.sort_order - b.sort_order)
     .map(withFreshMockUrls);
@@ -168,7 +169,9 @@ function mockToggle(
 // Live proxy
 // ---------------------------------------------------------------------------
 
-function buildAuthHeaders(clientVersion: string): Record<string, string> | null {
+function buildAuthHeaders(
+  clientVersion: string,
+): Record<string, string> | null {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-OUVRO-Client-Version": clientVersion,
@@ -197,9 +200,7 @@ export type SiteRemindersRouterDeps = {
     reminderId: string,
     isDone: boolean,
     clientVersion: string,
-  ) => Promise<
-    { data: SiteReminderWire } | { error: string; status: number }
-  >;
+  ) => Promise<{ data: SiteReminderWire } | { error: string; status: number }>;
   validateArchidocUrl?: (
     req: Request,
     res: ExpressResponse,
@@ -231,10 +232,15 @@ async function defaultListLive(
   );
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    console.error(`[SiteReminders] ARCHIDOC list error (${response.status}):`, text);
+    console.error(
+      `[SiteReminders] ARCHIDOC list error (${response.status}):`,
+      text,
+    );
     return { error: "Failed to load site reminders", status: response.status };
   }
-  const data = (await response.json()) as { site_reminders?: SiteReminderWire[] };
+  const data = (await response.json()) as {
+    site_reminders?: SiteReminderWire[];
+  };
   return { data: { site_reminders: data.site_reminders ?? [] } };
 }
 
@@ -266,7 +272,10 @@ async function defaultToggleLive(
   );
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    console.error(`[SiteReminders] ARCHIDOC toggle error (${response.status}):`, text);
+    console.error(
+      `[SiteReminders] ARCHIDOC toggle error (${response.status}):`,
+      text,
+    );
     return { error: "Failed to update site reminder", status: response.status };
   }
   const data = (await response.json()) as SiteReminderWire;
@@ -285,10 +294,7 @@ export function createSiteRemindersRouter(
   const effectiveToggle = deps.toggleLive ?? defaultToggleLive;
 
   const router = Router();
-  const liveGuards =
-    getMode() === "live"
-      ? [effectiveValidate]
-      : [];
+  const liveGuards = getMode() === "live" ? [effectiveValidate] : [];
 
   router.get(
     "/site-reminders/:projectId",
@@ -317,7 +323,10 @@ export function createSiteRemindersRouter(
         }
         return res.status(200).json(result.data);
       } catch (error: unknown) {
-        const { status, message } = formatServerError(error, "Site Reminders List");
+        const { status, message } = formatServerError(
+          error,
+          "Site Reminders List",
+        );
         return res.status(status).json({ error: message });
       }
     },
@@ -330,9 +339,9 @@ export function createSiteRemindersRouter(
       const { projectId, reminderId } = req.params;
       const body = (req.body || {}) as { is_done?: unknown };
       if (!projectId || !reminderId) {
-        return res
-          .status(400)
-          .json({ error: "Missing required parameter: projectId or reminderId" });
+        return res.status(400).json({
+          error: "Missing required parameter: projectId or reminderId",
+        });
       }
       if (typeof body.is_done !== "boolean") {
         return res

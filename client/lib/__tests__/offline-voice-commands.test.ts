@@ -82,7 +82,7 @@ mock.module(lib("voice-agent.ts"), {
 });
 
 // ── Executor: counts record creations; simulates target commit ───────────────
-const createdNotes: Array<{ sourceVoiceCommandId?: string }> = [];
+const createdNotes: { sourceVoiceCommandId?: string }[] = [];
 let executions = 0;
 let failRemovePersist = false;
 mock.module(lib("voice-command-executor.ts"), {
@@ -118,7 +118,10 @@ mock.module(lib("offline-snags.ts"), {
 });
 mock.module(lib("offline-notes.ts"), {
   namedExports: {
-    offlineNoteService: { initialize: async () => {}, getNotes: () => createdNotes },
+    offlineNoteService: {
+      initialize: async () => {},
+      getNotes: () => createdNotes,
+    },
   },
 });
 
@@ -127,7 +130,9 @@ mock.module(lib("offline-notes.ts"), {
 let svc: any;
 async function getSvc() {
   if (!svc) {
-    ({ offlineVoiceCommandService: svc } = await import(lib("offline-voice-commands.ts")));
+    ({ offlineVoiceCommandService: svc } = await import(
+      lib("offline-voice-commands.ts")
+    ));
   }
   return svc;
 }
@@ -175,7 +180,12 @@ function simulateRestart() {
 test("happy path: exactly one record created, command removed", async () => {
   await reset();
   await svc.initialize();
-  await svc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 3 });
+  await svc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 3,
+  });
   await waitUntil(() => svc.getCommands().length === 0);
   assert.equal(executions, 1);
   assert.equal(createdNotes.length, 1);
@@ -186,9 +196,18 @@ test("claim persistence failure: claim rejected and rolled back", async () => {
   await reset();
   await svc.initialize();
   interpretBehavior = "transient"; // keep the command queued after add()'s auto-process
-  const id = await svc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 3 });
+  const id = await svc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 3,
+  });
   // Wait for the fire-and-forget attempt to fail transiently and re-queue.
-  await waitUntil(() => svc.getCommand(id)?.status === "queued" && svc.getCommand(id)?.retryCount > 0);
+  await waitUntil(
+    () =>
+      svc.getCommand(id)?.status === "queued" &&
+      svc.getCommand(id)?.retryCount > 0,
+  );
   assert.equal(executions, 0);
 
   failNextSetItem = true;
@@ -202,7 +221,12 @@ test("target created but source removal persist fails: parked, never re-executed
   await reset();
   await svc.initialize();
   failRemovePersist = true;
-  const id = await svc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 3 });
+  const id = await svc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 3,
+  });
   await waitUntil(() => svc.getCommand(id)?.status === "not_understood");
   assert.equal(executions, 1);
   const cmd = svc.getCommand(id);
@@ -239,7 +263,7 @@ test("crash after executionStarted with no local record: parked for manual revie
         retryCount: 0,
         executionStarted: true,
       },
-    ])
+    ]),
   );
   await svc.initialize();
   const cmd = svc.getCommand("voicecmd_x");
@@ -266,7 +290,7 @@ test("crash before execution: safely re-queued and processed exactly once", asyn
         status: "processing",
         retryCount: 0,
       },
-    ])
+    ]),
   );
   await svc.initialize();
   await waitUntil(() => svc.getCommand("voicecmd_y") === undefined);
@@ -278,13 +302,27 @@ test("concurrent processAll calls: exactly one execution per command", async () 
   await reset();
   await svc.initialize();
   interpretBehavior = "transient"; // keep the command queued after add()'s auto-process
-  const id = await svc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 3 });
-  await waitUntil(() => svc.getCommand(id)?.status === "queued" && svc.getCommand(id)?.retryCount > 0);
+  const id = await svc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 3,
+  });
+  await waitUntil(
+    () =>
+      svc.getCommand(id)?.status === "queued" &&
+      svc.getCommand(id)?.retryCount > 0,
+  );
   assert.equal(executions, 0);
 
   interpretBehavior = "ok";
   // Fire many workers concurrently (simulates startup + reconnect + timer).
-  await Promise.all([svc.processAll(), svc.processAll(), svc.processAll(), svc.processAll()]);
+  await Promise.all([
+    svc.processAll(),
+    svc.processAll(),
+    svc.processAll(),
+    svc.processAll(),
+  ]);
   await waitUntil(() => svc.getCommand(id) === undefined);
   assert.equal(executions, 1, "single-claimed worker: no duplicate execution");
   assert.equal(createdNotes.length, 1, "exactly one target record");
@@ -295,7 +333,12 @@ test("not-understood is terminal: kept, never auto-retried", async () => {
   await reset();
   interpretBehavior = "notUnderstood";
   await svc.initialize();
-  const id = await svc.add({ projectId: "p1", projectName: "A", audioUri: newRecording(), audioDuration: 3 });
+  const id = await svc.add({
+    projectId: "p1",
+    projectName: "A",
+    audioUri: newRecording(),
+    audioDuration: 3,
+  });
   await waitUntil(() => svc.getCommand(id)?.status === "not_understood");
   interpretBehavior = "ok";
   await svc.processAll();

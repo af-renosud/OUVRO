@@ -27,7 +27,7 @@ interface UseAudioRecorderReturn {
 }
 
 export function useAudioRecorder(
-  options?: UseAudioRecorderOptions
+  options?: UseAudioRecorderOptions,
 ): UseAudioRecorderReturn {
   const maxDuration = options?.maxDurationSeconds;
 
@@ -53,7 +53,7 @@ export function useAudioRecorder(
 
   const recorder = useExpoAudioRecorder(
     RecordingPresets.HIGH_QUALITY,
-    handleStatusUpdate
+    handleStatusUpdate,
   );
 
   const clearTimer = useCallback(() => {
@@ -63,17 +63,15 @@ export function useAudioRecorder(
     }
   }, []);
 
-  const requestPermission = useCallback(async (): Promise<boolean> => {
+  const obtainPermission = useCallback(async (): Promise<boolean> => {
     if (Platform.OS === "web") {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
         });
         stream.getTracks().forEach((track) => track.stop());
-        setPermissionStatus("granted");
         return true;
       } catch {
-        setPermissionStatus("denied");
         return false;
       }
     } else {
@@ -81,26 +79,33 @@ export function useAudioRecorder(
         const timeoutPromise = new Promise<never>((_, reject) => {
           setTimeout(
             () => reject(new Error("Permission request timeout")),
-            10000
+            10000,
           );
         });
         const permissionPromise = requestRecordingPermissionsAsync();
         const result = await Promise.race([permissionPromise, timeoutPromise]);
-        setPermissionStatus(result.granted ? "granted" : "denied");
         return result.granted;
       } catch {
-        setPermissionStatus("denied");
         return false;
       }
     }
   }, []);
 
+  const requestPermission = useCallback(async () => {
+    const granted = await obtainPermission();
+    setPermissionStatus(granted ? "granted" : "denied");
+    return granted;
+  }, [obtainPermission]);
   useEffect(() => {
-    requestPermission();
+    let active = true;
+    void obtainPermission().then((granted) => {
+      if (active) setPermissionStatus(granted ? "granted" : "denied");
+    });
     return () => {
+      active = false;
       clearTimer();
     };
-  }, []);
+  }, [clearTimer, obtainPermission]);
 
   const stopRecording = useCallback(async () => {
     if (stopCalledRef.current) return;
@@ -130,7 +135,9 @@ export function useAudioRecorder(
       }
       setIsRecording(false);
 
-      await AudioModule.setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      await AudioModule.setAudioModeAsync({ allowsRecording: false }).catch(
+        () => {},
+      );
     } catch (error) {
       if (__DEV__) console.error("Failed to stop recording:", error);
       setIsRecording(false);
@@ -184,7 +191,7 @@ export function useAudioRecorder(
       if (__DEV__) console.error("Failed to start recording:", error);
       Alert.alert(
         "Recording Error",
-        "Could not start recording. Please try again."
+        "Could not start recording. Please try again.",
       );
     }
   }, [maxDuration, stopRecording, clearTimer, recorder]);

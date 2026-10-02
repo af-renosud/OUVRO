@@ -49,7 +49,7 @@ describe("archidocJsonPost — Authorization: Bearer header authentication", () 
 
   after(async () => {
     await new Promise<void>((resolve, reject) =>
-      server.close((err) => (err ? reject(err) : resolve()))
+      server.close((err) => (err ? reject(err) : resolve())),
     );
     if (originalKey === undefined) delete process.env.OUVRO_API_KEY;
     else process.env.OUVRO_API_KEY = originalKey;
@@ -70,13 +70,13 @@ describe("archidocJsonPost — Authorization: Bearer header authentication", () 
     const result = await archidocJsonPost(
       `http://localhost:${port}/api/field-observations`,
       { summary: "Test" },
-      "Create observation in ARCHIDOC"
+      "Create observation in ARCHIDOC",
     );
     assert.ok(!("error" in result), "Expected success result");
     assert.equal(
       capturedHeaders["authorization"],
       "Bearer test-secret-key-helpers",
-      "Authorization header must be 'Bearer {OUVRO_API_KEY}'"
+      "Authorization header must be 'Bearer {OUVRO_API_KEY}'",
     );
     assert.equal(capturedHeaders["content-type"], "application/json");
     const sent = JSON.parse(capturedBody) as Record<string, unknown>;
@@ -88,27 +88,34 @@ describe("archidocJsonPost — Authorization: Bearer header authentication", () 
     const result = await archidocJsonPost(
       `http://localhost:${port}/api/field-observations`,
       { summary: "Test" },
-      "Create observation in ARCHIDOC"
+      "Create observation in ARCHIDOC",
     );
     assert.ok("error" in result, "Expected error result");
     if ("error" in result) {
       assert.equal(result.status, 500);
       assert.match(result.error, /misconfigured/i);
     }
-    assert.equal(requestCount, 0, "No request may leave the server without credentials in production");
+    assert.equal(
+      requestCount,
+      0,
+      "No request may leave the server without credentials in production",
+    );
   });
 
   it("omits Authorization header in development when OUVRO_API_KEY is unset", async () => {
     const result = await archidocJsonPost(
       `http://localhost:${port}/api/field-observations`,
       { summary: "Test" },
-      "Create observation in ARCHIDOC"
+      "Create observation in ARCHIDOC",
     );
-    assert.ok(!("error" in result), "Expected success result in development mode");
+    assert.ok(
+      !("error" in result),
+      "Expected success result in development mode",
+    );
     assert.equal(
       capturedHeaders["authorization"],
       undefined,
-      "Authorization header must be absent when OUVRO_API_KEY is unset in development"
+      "Authorization header must be absent when OUVRO_API_KEY is unset in development",
     );
   });
 });

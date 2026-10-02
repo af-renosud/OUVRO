@@ -17,8 +17,14 @@ import { notesRouter, looksLikeRouteNotDeployed } from "../notes.ts";
 
 describe("parseVoiceIntent", () => {
   it("accepts a minimal valid task intent", () => {
-    const intent = parseVoiceIntent({ action: "task", title: "Appeler l'électricien" });
-    assert.deepEqual(intent, { action: "task", title: "Appeler l'électricien" });
+    const intent = parseVoiceIntent({
+      action: "task",
+      title: "Appeler l'électricien",
+    });
+    assert.deepEqual(intent, {
+      action: "task",
+      title: "Appeler l'électricien",
+    });
   });
 
   it("keeps fault fields (severity, contractor, location)", () => {
@@ -35,10 +41,20 @@ describe("parseVoiceIntent", () => {
   });
 
   it("drops severity on task and priority on fault", () => {
-    const task = parseVoiceIntent({ action: "task", title: "x", severity: "major", priority: "high" });
+    const task = parseVoiceIntent({
+      action: "task",
+      title: "x",
+      severity: "major",
+      priority: "high",
+    });
     assert.equal(task?.severity, undefined);
     assert.equal(task?.priority, "high");
-    const fault = parseVoiceIntent({ action: "fault", title: "x", priority: "high", severity: "minor" });
+    const fault = parseVoiceIntent({
+      action: "fault",
+      title: "x",
+      priority: "high",
+      severity: "minor",
+    });
     assert.equal(fault?.priority, undefined);
     assert.equal(fault?.severity, "minor");
   });
@@ -48,22 +64,38 @@ describe("parseVoiceIntent", () => {
     assert.equal(parseVoiceIntent({ action: "task", title: "  " }), null);
     assert.equal(parseVoiceIntent("task"), null);
     assert.equal(parseVoiceIntent(null), null);
-    assert.equal(parseVoiceIntent({ action: "delete_everything", title: "x" }), null);
+    assert.equal(
+      parseVoiceIntent({ action: "delete_everything", title: "x" }),
+      null,
+    );
   });
 
   it("ignores invalid severity/priority values", () => {
-    const intent = parseVoiceIntent({ action: "reserve", title: "x", severity: "catastrophic" });
+    const intent = parseVoiceIntent({
+      action: "reserve",
+      title: "x",
+      severity: "catastrophic",
+    });
     assert.equal(intent?.severity, undefined);
   });
 });
 
 describe("looksLikeRouteNotDeployed", () => {
   it("matches HTML 'Cannot POST' 404s", () => {
-    assert.equal(looksLikeRouteNotDeployed(404, "Cannot POST /api/ouvro/project-notes"), true);
-    assert.equal(looksLikeRouteNotDeployed(404, "<!DOCTYPE html><html>Not Found</html>"), true);
+    assert.equal(
+      looksLikeRouteNotDeployed(404, "Cannot POST /api/ouvro/project-notes"),
+      true,
+    );
+    assert.equal(
+      looksLikeRouteNotDeployed(404, "<!DOCTYPE html><html>Not Found</html>"),
+      true,
+    );
   });
   it("does not match JSON 404s or other statuses", () => {
-    assert.equal(looksLikeRouteNotDeployed(404, '{"error":"project not found"}'), false);
+    assert.equal(
+      looksLikeRouteNotDeployed(404, '{"error":"project not found"}'),
+      false,
+    );
     assert.equal(looksLikeRouteNotDeployed(500, "Cannot POST /x"), false);
   });
 });
@@ -73,7 +105,11 @@ describe("POST /api/notes/sync", () => {
   let upstreamPort: number;
   let app: http.Server;
   let appPort: number;
-  let upstreamHandler: (req: http.IncomingMessage, res: http.ServerResponse, body: string) => void;
+  let upstreamHandler: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    body: string,
+  ) => void;
   let lastAuthHeader: string | undefined;
   const originalEnv = { ...process.env };
 
@@ -101,7 +137,8 @@ describe("POST /api/notes/sync", () => {
   });
 
   after(async () => {
-    process.env.EXPO_PUBLIC_ARCHIDOC_API_URL = originalEnv.EXPO_PUBLIC_ARCHIDOC_API_URL;
+    process.env.EXPO_PUBLIC_ARCHIDOC_API_URL =
+      originalEnv.EXPO_PUBLIC_ARCHIDOC_API_URL;
     process.env.OUVRO_API_KEY = originalEnv.OUVRO_API_KEY;
     await new Promise<void>((r) => upstream.close(() => r()));
     await new Promise<void>((r) => app.close(() => r()));
@@ -117,7 +154,10 @@ describe("POST /api/notes/sync", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+    return {
+      status: res.status,
+      data: (await res.json()) as Record<string, unknown>,
+    };
   }
 
   const VALID = {
@@ -153,7 +193,9 @@ describe("POST /api/notes/sync", () => {
   it("maps HTML 404 (route not deployed) to 503 ENDPOINT_NOT_LIVE", async () => {
     upstreamHandler = (_req, res) => {
       res.writeHead(404, { "Content-Type": "text/html" });
-      res.end("<!DOCTYPE html><html><body><pre>Cannot POST /api/ouvro/project-notes</pre></body></html>");
+      res.end(
+        "<!DOCTYPE html><html><body><pre>Cannot POST /api/ouvro/project-notes</pre></body></html>",
+      );
     };
     const result = await post(VALID);
     assert.equal(result.status, 503);

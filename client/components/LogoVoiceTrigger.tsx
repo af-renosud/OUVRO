@@ -19,8 +19,12 @@ interface LogoVoiceTriggerProps {
  * trigger: tapping the logo opens the push-to-talk voice screen. No visual
  * change — the logo area itself is the touch target.
  */
-export function LogoVoiceTrigger({ projectId, projectName }: LogoVoiceTriggerProps) {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+export function LogoVoiceTrigger({
+  projectId,
+  projectName,
+}: LogoVoiceTriggerProps) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { lockedProject } = useProjectLock();
   const queryClient = useQueryClient();
 
@@ -35,7 +39,9 @@ export function LogoVoiceTrigger({ projectId, projectName }: LogoVoiceTriggerPro
         name = lockedProject.name;
       }
       if (!name) {
-        const cached = queryClient.getQueryData<MappedProject[]>(["archidoc-projects"]);
+        const cached = queryClient.getQueryData<MappedProject[]>([
+          "archidoc-projects",
+        ]);
         name = cached?.find((p) => p.id === projectId)?.name;
       }
       if (name) {
@@ -48,7 +54,7 @@ export function LogoVoiceTrigger({ projectId, projectName }: LogoVoiceTriggerPro
     if (!target) {
       Alert.alert(
         "Commande vocale",
-        "Sélectionnez d'abord un chantier (verrouillez un projet ou ouvrez un écran de projet), puis touchez le logo pour dicter une commande."
+        "Sélectionnez d'abord un chantier (verrouillez un projet ou ouvrez un écran de projet), puis touchez le logo pour dicter une commande.",
       );
       return;
     }

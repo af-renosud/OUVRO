@@ -54,17 +54,22 @@ export class DurableQueueStore<T extends { localId: string }> {
   async copyToDurableStorage(
     uri: string,
     fileName: string,
-    opts?: { strict?: boolean }
+    opts?: { strict?: boolean },
   ): Promise<string> {
     try {
-      if (uri.startsWith("mock://") || uri.includes(`/${this.durableSubdir}/`)) {
+      if (
+        uri.startsWith("mock://") ||
+        uri.includes(`/${this.durableSubdir}/`)
+      ) {
         return uri;
       }
 
       const durableDir = `${FileSystem.documentDirectory}${this.durableSubdir}/`;
       const dirInfo = await FileSystem.getInfoAsync(durableDir);
       if (!dirInfo.exists) {
-        await FileSystem.makeDirectoryAsync(durableDir, { intermediates: true });
+        await FileSystem.makeDirectoryAsync(durableDir, {
+          intermediates: true,
+        });
       }
 
       const uniqueFileName = `${Date.now()}_${fileName}`;
@@ -79,10 +84,17 @@ export class DurableQueueStore<T extends { localId: string }> {
         throw new Error(`Durable copy missing after copyAsync: ${durableUri}`);
       }
 
-      if (__DEV__) console.log(`[${this.logPrefix}] Copied to durable storage:`, durableUri);
+      if (__DEV__)
+        console.log(
+          `[${this.logPrefix}] Copied to durable storage:`,
+          durableUri,
+        );
       return durableUri;
     } catch (error) {
-      console.error(`[${this.logPrefix}] Failed to copy to durable storage:`, error);
+      console.error(
+        `[${this.logPrefix}] Failed to copy to durable storage:`,
+        error,
+      );
       if (opts?.strict) {
         throw error instanceof Error
           ? error
@@ -97,7 +109,8 @@ export class DurableQueueStore<T extends { localId: string }> {
     try {
       await FileSystem.deleteAsync(uri, { idempotent: true });
     } catch (e) {
-      if (__DEV__) console.warn(`[${this.logPrefix}] Failed to delete file:`, uri);
+      if (__DEV__)
+        console.warn(`[${this.logPrefix}] Failed to delete file:`, uri);
     }
   }
 

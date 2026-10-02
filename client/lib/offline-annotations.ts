@@ -1,10 +1,18 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo from "@react-native-community/netinfo";
 import { DurableQueueStore } from "./durable-queue-store";
-import { requireProjectId, applyProjectAssignment, type ProjectAssignment } from "./project-guard";
+import {
+  requireProjectId,
+  applyProjectAssignment,
+  type ProjectAssignment,
+} from "./project-guard";
 import { requestUploadUrl, archiveUploadedFile } from "./archidoc-api";
 
-export type AnnotationSyncState = "pending" | "uploading" | "complete" | "failed";
+export type AnnotationSyncState =
+  | "pending"
+  | "uploading"
+  | "complete"
+  | "failed";
 
 export interface OfflineAnnotation {
   localId: string;
@@ -29,7 +37,10 @@ type AnnotationEventType =
   | "annotationSynced"
   | "annotationFailed";
 
-type AnnotationEventListener = (event: AnnotationEventType, data?: unknown) => void;
+type AnnotationEventListener = (
+  event: AnnotationEventType,
+  data?: unknown,
+) => void;
 
 // Sync tunables for queued annotations (uploaded to Archidoc).
 // These numbers are deliberately conservative for poor-signal field use
@@ -59,7 +70,7 @@ class OfflineAnnotationService {
     this.store = new DurableQueueStore<OfflineAnnotation>(
       "ouvro_pending_annotations",
       "annotations-media",
-      "OfflineAnnotations"
+      "OfflineAnnotations",
     );
   }
 
@@ -115,7 +126,8 @@ class OfflineAnnotationService {
 
   getAnnotations(): OfflineAnnotation[] {
     return Array.from(this.annotations.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   }
 
@@ -124,7 +136,9 @@ class OfflineAnnotationService {
   }
 
   subscribe(listener: AnnotationEventListener): () => void {
-    return this.store.subscribe(listener as (event: string, data?: unknown) => void);
+    return this.store.subscribe(
+      listener as (event: string, data?: unknown) => void,
+    );
   }
 
   private emit(event: AnnotationEventType, data?: unknown): void {
@@ -141,7 +155,10 @@ class OfflineAnnotationService {
     projectName: string;
     originalFileName: string;
   }): Promise<string> {
-    params = { ...params, projectId: requireProjectId(params.projectId, "annotation") };
+    params = {
+      ...params,
+      projectId: requireProjectId(params.projectId, "annotation"),
+    };
     const localId = `ann-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
     const fileInfo = await FileSystem.getInfoAsync(params.capturedUri);
@@ -149,7 +166,7 @@ class OfflineAnnotationService {
 
     const durableUri = await this.store.copyToDurableStorage(
       params.capturedUri,
-      `annotated-${params.originalFileName.replace(/\.[^/.]+$/, "")}-${Date.now()}.jpg`
+      `annotated-${params.originalFileName.replace(/\.[^/.]+$/, "")}-${Date.now()}.jpg`,
     );
 
     const annotation: OfflineAnnotation = {
@@ -185,7 +202,10 @@ class OfflineAnnotationService {
   }
 
   /** Repair path: assign a project to an annotation stuck without one. */
-  async assignProject(localId: string, assignment: ProjectAssignment): Promise<void> {
+  async assignProject(
+    localId: string,
+    assignment: ProjectAssignment,
+  ): Promise<void> {
     const annotation = this.annotations.get(localId);
     if (!annotation) return;
     applyProjectAssignment(annotation, assignment, new Date().toISOString());
@@ -246,7 +266,12 @@ class OfflineAnnotationService {
 
   async syncAnnotation(localId: string): Promise<void> {
     const annotation = this.annotations.get(localId);
-    if (!annotation || annotation.syncState === "complete" || annotation.syncState === "uploading") return;
+    if (
+      !annotation ||
+      annotation.syncState === "complete" ||
+      annotation.syncState === "uploading"
+    )
+      return;
     if (annotation.retryCount >= MAX_RETRIES) return;
 
     const netState = await NetInfo.fetch();
@@ -264,7 +289,7 @@ class OfflineAnnotationService {
       const uploadInfo = await this.withTimeout(
         requestUploadUrl(fileName, "image/jpeg", annotation.fileSize),
         UPLOAD_TIMEOUT,
-        "Upload URL request timed out"
+        "Upload URL request timed out",
       );
 
       const uploadResult = await this.withTimeout(
@@ -278,7 +303,7 @@ class OfflineAnnotationService {
           headers: { "Content-Type": "image/jpeg" },
         }),
         UPLOAD_TIMEOUT,
-        "File upload timed out"
+        "File upload timed out",
       );
 
       if (uploadResult.status < 200 || uploadResult.status >= 300) {
@@ -307,7 +332,7 @@ class OfflineAnnotationService {
           category: "annotations",
         }),
         UPLOAD_TIMEOUT,
-        "File archive request timed out"
+        "File archive request timed out",
       );
 
       annotation.syncState = "complete";
@@ -318,7 +343,8 @@ class OfflineAnnotationService {
     } catch (error) {
       annotation.syncState = "failed";
       annotation.retryCount += 1;
-      annotation.lastSyncError = error instanceof Error ? error.message : "Unknown error";
+      annotation.lastSyncError =
+        error instanceof Error ? error.message : "Unknown error";
       annotation.modifiedAt = new Date().toISOString();
       await this.persist();
       this.emit("annotationFailed", annotation);
@@ -332,7 +358,9 @@ class OfflineAnnotationService {
     if (!netState.isConnected || netState.isInternetReachable === false) return;
 
     const pending = Array.from(this.annotations.values()).filter(
-      (a) => (a.syncState === "pending" || a.syncState === "failed") && a.retryCount < MAX_RETRIES
+      (a) =>
+        (a.syncState === "pending" || a.syncState === "failed") &&
+        a.retryCount < MAX_RETRIES,
     );
 
     if (pending.length === 0) return;
@@ -348,12 +376,22 @@ class OfflineAnnotationService {
     this.emit("stateChanged");
   }
 
-  private withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  private withTimeout<T>(
+    promise: Promise<T>,
+    ms: number,
+    message: string,
+  ): Promise<T> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(message)), ms);
       promise.then(
-        (val) => { clearTimeout(timer); resolve(val); },
-        (err) => { clearTimeout(timer); reject(err); }
+        (val) => {
+          clearTimeout(timer);
+          resolve(val);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
       );
     });
   }

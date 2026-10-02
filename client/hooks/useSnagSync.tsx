@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  ReactNode,
+} from "react";
 import NetInfo from "@react-native-community/netinfo";
 import { offlineSnagService, type AddSnagParams } from "@/lib/offline-snags";
 import type { PendingSnagCapture } from "@/lib/archidoc-types";
@@ -76,9 +83,13 @@ export function SnagSyncProvider({ children }: { children: ReactNode }) {
     setIsSyncing(offlineSnagService.getIsSyncing());
   }, []);
 
-  const pendingCount = captures.filter((c) => c.syncState !== "complete").length;
+  const pendingCount = captures.filter(
+    (c) => c.syncState !== "complete",
+  ).length;
   const failedCount = captures.filter(
-    (c) => c.syncState !== "complete" && (c.syncState === "failed" || c.retryCount > 0)
+    (c) =>
+      c.syncState !== "complete" &&
+      (c.syncState === "failed" || c.retryCount > 0),
   ).length;
 
   return (
