@@ -1,0 +1,39 @@
+Paste this into the OUVRO agent:
+
+```text
+Both ARCHIDOC and OUVRO have now been published. I authorize ONE controlled, owner-led production connection test—not unattended attempts or retries.
+
+First verify readiness:
+- Confirm the active OUVRO publication corresponds to the reviewed candidate 8f1d4e7f5ad6989c6ddc0cf5e904984c10041182, or an evidenced descendant with no application changes.
+- ARCHIDOC’s reviewed source was 727adc7eec5aa477888dc5a59a2a86a025a9fc90. Coordinate confirmation of its active publication with the ARCHIDOC agent.
+- A healthy page or diagnosticVersion alone does not prove the deployed revision. If publication-to-source identity cannot be established, report that blocker before testing.
+
+Then prepare the test:
+1. Confirm production logs are available and record a bounded UTC observation window.
+2. Tell me exactly where to click in the published OUVRO app.
+3. Wait for me to initiate the connection once and complete any ARCHIDOC login/consent steps. Do not initiate OAuth yourself or ask me to paste a callback URL.
+4. Observe the normal application flow. Do not manually exchange/replay an authorization code, fabricate PKCE material, or retry a failed attempt.
+
+Capture sanitized evidence:
+- callback_received and local request ID.
+- State validation and PKCE outcome.
+- Whether token transport was attempted and token_request_dispatched.
+- Token HTTP status, if observed.
+- callback_outcome and responseCompletion.
+- Whether the browser returned successfully and the connection persisted.
+
+Keep OAuth connection success separate from room retrieval. Do not manually trigger room requests, imports or synchronization in this first test. If connecting automatically triggers these, disclose that before asking me to click.
+
+After the single attempt, stop and return:
+- UTC start/end times and verified publication references.
+- Observed events in chronological order.
+- Last confirmed successful stage and first confirmed failure, if any.
+- Sanitized local request IDs for ARCHIDOC-side correlation.
+- What is proven, what remains unknown, and any evidence needed from ARCHIDOC.
+
+Do not collect or expose raw callback URLs, authorization codes, access/refresh tokens, credentials, cookies or PKCE material. Do not change code/configuration, rotate credentials, republish or make a second attempt without separate approval.
+
+Start by verifying readiness and giving me the click instructions—not by running the test.
+```
+
+After that one attempt, send me OUVRO’s sanitized report so I can check the matching ARCHIDOC events.
