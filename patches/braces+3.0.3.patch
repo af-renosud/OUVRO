@@ -1,0 +1,88 @@
+diff --git a/node_modules/braces/lib/parse.js b/node_modules/braces/lib/parse.js
+--- a/node_modules/braces/lib/parse.js
++++ b/node_modules/braces/lib/parse.js
+@@ -77,6 +77,12 @@ const parse = (input, options = {}) => {
+     block = stack[stack.length - 1];
+     value = advance();
+ 
++    // Bound both brace and parenthesis nesting before creating more AST nodes.
++    // GHSA-vfj7-8cjw-p6xm: downstream walkers otherwise exhaust the JS stack.
++    if ((value === CHAR_LEFT_CURLY_BRACE || value === CHAR_LEFT_PARENTHESES) && stack.length >= 128) {
++      throw new SyntaxError('Pattern nesting exceeds the security depth limit (128)');
++    }
++
+     /**
+      * Invalid chars
+      */
+diff --git a/node_modules/braces/lib/compile.js b/node_modules/braces/lib/compile.js
+--- a/node_modules/braces/lib/compile.js
++++ b/node_modules/braces/lib/compile.js
+@@ -4,7 +4,10 @@ const fill = require('fill-range');
+ const utils = require('./utils');
+ 
+ const compile = (ast, options = {}) => {
+-  const walk = (node, parent = {}) => {
++  const walk = (node, parent = {}, depth = 0) => {
++    if (depth >= 128) {
++      throw new SyntaxError('AST nesting exceeds the security depth limit (128)');
++    }
+     const invalidBlock = utils.isInvalidBrace(parent);
+     const invalidNode = node.invalid === true && options.escapeInvalid === true;
+     const invalid = invalidBlock === true || invalidNode === true;
+@@ -48,7 +51,7 @@ const compile = (ast, options = {}) => {
+ 
+     if (node.nodes) {
+       for (const child of node.nodes) {
+-        output += walk(child, node);
++        output += walk(child, node, depth + 1);
+       }
+     }
+ 
+diff --git a/node_modules/braces/lib/expand.js b/node_modules/braces/lib/expand.js
+--- a/node_modules/braces/lib/expand.js
++++ b/node_modules/braces/lib/expand.js
+@@ -31,7 +31,10 @@ const append = (queue = '', stash = '', enclose = false) => {
+ const expand = (ast, options = {}) => {
+   const rangeLimit = options.rangeLimit === undefined ? 1000 : options.rangeLimit;
+ 
+-  const walk = (node, parent = {}) => {
++  const walk = (node, parent = {}, depth = 0) => {
++    if (depth >= 128) {
++      throw new SyntaxError('AST nesting exceeds the security depth limit (128)');
++    }
+     node.queue = [];
+ 
+     let p = parent;
+@@ -101,7 +104,7 @@ const expand = (ast, options = {}) => {
+       }
+ 
+       if (child.nodes) {
+-        walk(child, node);
++        walk(child, node, depth + 1);
+       }
+     }
+ 
+diff --git a/node_modules/braces/lib/stringify.js b/node_modules/braces/lib/stringify.js
+--- a/node_modules/braces/lib/stringify.js
++++ b/node_modules/braces/lib/stringify.js
+@@ -3,7 +3,10 @@
+ const utils = require('./utils');
+ 
+ module.exports = (ast, options = {}) => {
+-  const stringify = (node, parent = {}) => {
++  const stringify = (node, parent = {}, depth = 0) => {
++    if (depth >= 128) {
++      throw new SyntaxError('AST nesting exceeds the security depth limit (128)');
++    }
+     const invalidBlock = options.escapeInvalid && utils.isInvalidBrace(parent);
+     const invalidNode = node.invalid === true && options.escapeInvalid === true;
+     let output = '';
+@@ -23,7 +26,7 @@ module.exports = (ast, options = {}) => {
+ 
+     if (node.nodes) {
+       for (const child of node.nodes) {
+-        output += stringify(child);
++        output += stringify(child, {}, depth + 1);
+       }
+     }
+     return output;

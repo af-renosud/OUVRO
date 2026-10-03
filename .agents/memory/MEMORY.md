@@ -14,3 +14,4 @@
 - [OAuth evidence boundaries](oauth-evidence-boundaries.md) — distinguish redirect completion from delivery; consent CSP can block navigation; diagnostics do not authorize fixes or live attempts.
 - [Release lint performance](release-lint-performance.md) — minified-bundle formatting diffs can stall lint; partial source results are not a completed full-target check.
 - [Isolated Expo builds](isolated-expo-builds.md) — copy dependencies into temporary builds; symlink-resolved asset URLs can produce false build failures.
+- [Dependency security compatibility](dependency-security-compatibility.md) — preserve consumer module formats; tested source patches do not clear version-based audits.
