@@ -67,9 +67,10 @@ globalThis.indexedDB = {
   },
 };
 const source = await readFile(new URL("./queue.js", import.meta.url), "utf8");
-const { Dispatcher, CaptureError, saveRecord, validRecord } = await import(
-  `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
-);
+const { Dispatcher, CaptureError, saveRecord, validRecord, responseError } =
+  await import(
+    `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+  );
 const fixture = (stage = "upload") => {
   const localId = randomUUID();
   return {
@@ -104,14 +105,15 @@ const receipt = { archidocSnagId: "receipt-test", duplicate: false };
 async function run(record, request, opts = {}) {
   records.clear();
   await saveRecord(record);
+  if (opts.secondRecord) await saveRecord(opts.secondRecord);
   let ready = true;
   const dispatcher = new Dispatcher({
     request,
     access: () => ({ ready, projectId: record.projectId }),
     changed: async () => {},
-    paused: () => {
+    paused: (code) => {
       ready = false;
-      opts.paused?.();
+      opts.paused?.(code);
     },
     roomInvalid: async () => opts.roomInvalid?.(),
     message: () => {},
@@ -120,6 +122,7 @@ async function run(record, request, opts = {}) {
   for (let i = 0; i < 100 && dispatcher.running; i++)
     await new Promise((resolve) => setTimeout(resolve, 1));
   assert.equal(dispatcher.running, false, "dispatch completes without polling");
+  opts.inspect?.(dispatcher);
   dispatcher.stop();
   return records.get(record.localId);
 }
@@ -252,3 +255,55 @@ test("missing Web Locks fails closed without making requests", async () => {
   }
   assert.equal(calls, 0);
 });
+
+for (const stage of ["upload", "submit"]) {
+  for (const code of ["CAPTURE_PILOT_DISABLED", "CAPTURE_NOT_AVAILABLE"]) {
+    test(`${code} at ${stage} pauses intact records without spending retries`, async () => {
+      const original = fixture(stage);
+      original.attempts = 3;
+      const second = fixture();
+      second.createdAt = 2;
+      let calls = 0;
+      const error = await responseError(
+        new Response(JSON.stringify({ error: code }), { status: 503 }),
+      );
+      assert.equal(error.code, code);
+      const result = await run(
+        original,
+        async () => {
+          calls++;
+          throw error;
+        },
+        {
+          secondRecord: second,
+          paused: (reason) => assert.equal(reason, "CAPTURE_PILOT_DISABLED"),
+          inspect: (dispatcher) => assert.equal(dispatcher.timer, null),
+        },
+      );
+      assert.equal(calls, 1);
+      assert.equal(result.attempts, 3);
+      assert.equal(result.state, "queued");
+      assert.equal(result.reason, "CAPTURE_PILOT_DISABLED");
+      assert.equal(result.stage, stage);
+      assert.equal(result.nextAttemptAt, 0);
+      for (const key of [
+        "localId",
+        "fields",
+        "fileName",
+        "contentType",
+        "sha256",
+      ])
+        assert.deepEqual(result[key], original[key]);
+      assert.deepEqual(
+        await result.blob.arrayBuffer(),
+        await original.blob.arrayBuffer(),
+      );
+      assert.equal(records.get(second.localId).attempts, 0);
+      if (stage === "submit") {
+        const resumed = await run(result, async () => receipt);
+        assert.equal(resumed.state, "acknowledged");
+        assert.equal(resumed.localId, original.localId);
+      }
+    });
+  }
+}

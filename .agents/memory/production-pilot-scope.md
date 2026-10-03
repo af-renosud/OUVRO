@@ -32,3 +32,9 @@ A capture-pilot réserve is an unlinked architect-side draft, not a formal reser
 **Why:** ARCHIDOC explicitly limits the business meaning of this create-only pilot; signed or terminated PVs must not be mutated.
 
 **How to apply:** Use accurate UI wording and acceptance criteria. Do not imply formal PV linkage or broaden this release to contractor-directory operations.
+
+Publishing and enabling capture are separate approvals on both systems. An upstream disabled-pilot response is an administrative stop, not a transient outage or a request for fresh consent.
+
+**Why:** ARCHIDOC added a default-off gate specifically to permit coordinated publication without enabling capture permissions. Repeated retries or automatic consent would defeat that release boundary.
+
+**How to apply:** Preserve queued content and retry budgets while disabled. Treat retention proposals as proposals until the owner approves them; approval alone does not implement cleanup.

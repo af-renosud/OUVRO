@@ -32,6 +32,8 @@ const RECORD_KEYS = new Set([
   "archidocSnagId",
 ]);
 const KNOWN_CODES = new Set([
+  "CAPTURE_PILOT_DISABLED",
+  "CAPTURE_NOT_AVAILABLE",
   "UPLOAD_EXPIRED",
   "PHOTO_NOT_UPLOADED",
   "IDEMPOTENCY_CONFLICT",
@@ -39,6 +41,8 @@ const KNOWN_CODES = new Set([
   "PHOTO_CONTENT_MISMATCH",
   "ROOM_NOT_IN_PROJECT",
 ]);
+export const pilotDisabled = (error) =>
+  ["CAPTURE_PILOT_DISABLED", "CAPTURE_NOT_AVAILABLE"].includes(error?.code);
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let database;
@@ -166,6 +170,8 @@ export async function saveRecord(record) {
 }
 
 export const reasons = {
+  CAPTURE_PILOT_DISABLED:
+    "The photo pilot is disabled. This record is preserved without spending retries. Check access after activation is approved.",
   NETWORK: "Delivery could not be confirmed. The original record is safe here.",
   AUTH: "Capture consent or access needs checking. Reconnect explicitly to continue.",
   IDEMPOTENCY_CONFLICT:
@@ -214,6 +220,8 @@ export class Dispatcher {
           this.kick();
         }
         if (event.data === "disconnect") this.paused();
+        if (event.data === "pilot-disabled")
+          this.paused("CAPTURE_PILOT_DISABLED");
       };
     window.addEventListener("online", () => this.kick());
     window.addEventListener("offline", () => this.stop());
@@ -343,7 +351,14 @@ export class Dispatcher {
           } catch (error) {
             const e =
               error instanceof CaptureError ? error : new CaptureError(0);
-            if (e.status === 401 || e.status === 403) {
+            if (pilotDisabled(e)) {
+              r.state = "queued";
+              r.reason = "CAPTURE_PILOT_DISABLED";
+              r.attempts = Math.max(0, r.attempts - 1);
+              r.nextAttemptAt = 0;
+              this.paused("CAPTURE_PILOT_DISABLED");
+              this.channel?.postMessage("pilot-disabled");
+            } else if (e.status === 401 || e.status === 403) {
               r.state = "queued";
               r.reason = "AUTH";
               r.nextAttemptAt = 0;

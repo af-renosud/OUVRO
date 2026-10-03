@@ -185,6 +185,7 @@ export class Protocol {
           "ROOMS_READ_FAILED",
           "rate_limited",
           "temporarily_unavailable",
+          "CAPTURE_PILOT_DISABLED",
           "IDEMPOTENCY_CONFLICT",
           "UPLOAD_EXPIRED",
           "PHOTO_NOT_UPLOADED",

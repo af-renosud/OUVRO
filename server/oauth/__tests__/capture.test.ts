@@ -113,6 +113,8 @@ async function fixture() {
   let failure: { code: string; status: number } | undefined;
   let committed = false;
   let loseResponse = false;
+  let issuance = 0;
+  let ticket = "synthetic-private-ticket";
   const transport: Transport = async (url, init) => {
     const path = new URL(url).pathname;
     calls.push({ path, init });
@@ -138,27 +140,29 @@ async function fixture() {
     if (path === "/oauth/revoke") return json({});
     assert.equal(
       new Headers(init.headers).get("Authorization"),
-      "Bearer synthetic-access",
+      `Bearer ${session?.grants.approved?.access}`,
     );
     assert.equal(
       new Headers(init.headers).get("X-OUVRO-API-Key"),
       "synthetic-integration",
     );
     if (failure) return json({ error: failure.code }, failure.status);
-    if (path.endsWith("/uploads"))
+    if (path.endsWith("/uploads")) {
+      ticket = issuance++ ? `synthetic-renewed-ticket-${issuance}` : ticket;
       return json(
         {
           uploadURL: "https://storage.invalid/synthetic-photo",
-          uploadTicket: "synthetic-private-ticket",
+          uploadTicket: ticket,
           expiresAt: new Date(Date.now() + 900000).toISOString(),
           method: "PUT",
           headers: { "Content-Type": "image/jpeg" },
         },
         201,
       );
+    }
     if (path.endsWith("/snags")) {
       const body = JSON.parse(init.body as string);
-      assert.equal(body.uploadTicket, "synthetic-private-ticket");
+      assert.equal(body.uploadTicket, ticket);
       assert.equal(body.location, "SALON");
       const duplicate = committed;
       committed = true;
@@ -515,6 +519,57 @@ test("current authorization is checked again before attachment and expired uploa
   }
 });
 
+test("logout and fresh consent recover an ambiguous capture with new issuance and unchanged identity", async () => {
+  const f = await fixture();
+  try {
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    const oldTicket = f.session.captureUploads![id].ticket;
+    f.lose();
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/snags", capture))
+        .status,
+      503,
+    );
+    await f.request("/auth/archidoc/logout", {});
+    const bootstrap = await f.request("/auth/archidoc/status");
+    f.headers.Cookie = bootstrap.headers.get("set-cookie")!.split(";")[0];
+    f.headers["X-CSRF-Token"] = (await bootstrap.json()).csrfToken;
+    await f.request("/auth/archidoc/capture/start", {});
+    const callback = await f.request(
+      `/auth/archidoc/callback?state=${f.session.pending!.state}&code=synthetic-code`,
+    );
+    assert.equal(callback.status, 303);
+    f.headers.Cookie = callback.headers.get("set-cookie")!.split(";")[0];
+    f.headers["X-CSRF-Token"] = f.session.csrf;
+    assert.equal(f.session.captureUploads, undefined);
+    // Browser's submit checkpoint is tried first; only a definite missing ticket
+    // allows replacement issuance. No new UUID, filename, bytes or fields.
+    const missing = await f.request(
+      "/capture-pilot/projects/approved/snags",
+      capture,
+    );
+    assert.deepEqual(await missing.json(), { error: "UPLOAD_EXPIRED" });
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    assert.notEqual(f.session.captureUploads![id].ticket, oldTicket);
+    const result = await f.request(
+      "/capture-pilot/projects/approved/snags",
+      capture,
+    );
+    assert.deepEqual(await result.json(), {
+      archidocSnagId: "synthetic-receipt",
+      duplicate: true,
+    });
+    const uploads = f.calls.filter((c) => c.path.endsWith("/uploads"));
+    assert.equal(uploads.length, 2);
+    assert.deepEqual(
+      JSON.parse(uploads[0].init.body as string),
+      JSON.parse(uploads[1].init.body as string),
+    );
+  } finally {
+    await f.close();
+  }
+});
+
 for (const [code, status] of [
   ["UPLOAD_EXPIRED", 409],
   ["PHOTO_NOT_UPLOADED", 409],
@@ -527,6 +582,7 @@ for (const [code, status] of [
   ["invalid_token", 401],
   ["rate_limited", 429],
   ["temporarily_unavailable", 503],
+  ["CAPTURE_PILOT_DISABLED", 503],
 ] as const) {
   test(`safe upstream ${code} is preserved, without fallback or automatic token refresh`, async () => {
     const f = await fixture();

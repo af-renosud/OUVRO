@@ -5,6 +5,7 @@ import {
   saveRecord,
   reasons,
   responseError,
+  pilotDisabled,
 } from "./queue.js";
 
 const $ = (id) => document.getElementById(id);
@@ -87,9 +88,18 @@ async function request(path, body) {
     clearTimeout(timeout);
   }
 }
-function pauseAccess() {
+function pauseAccess(code) {
   ++generation;
   connected = false;
+  if (pilotDisabled({ code })) {
+    enabled = false;
+    dispatcher.stop();
+    $("connection-message").textContent =
+      "Photo pilot disabled. Saved records are preserved without spending retries. After activation is approved, use Check access; no reconnection or delivery will start automatically.";
+    $("dispatcher-message").textContent = "Delivery paused by the server.";
+    controls();
+    return;
+  }
   consentRequired = true;
   dispatcher.stop();
   $("connection-message").textContent =
@@ -308,6 +318,10 @@ async function reloadRooms() {
   try {
     await loadRooms(approvedProjectId, generation);
   } catch (error) {
+    if (pilotDisabled(error)) {
+      pauseAccess(error.code);
+      return;
+    }
     if (error.status === 401 || error.status === 403) pauseAccess();
     showError(
       "Room references could not be loaded. Retry Reload rooms; no room will be invented.",
@@ -402,6 +416,10 @@ async function checkAccess() {
     try {
       await loadRooms(approvedProjectId, version);
     } catch (error) {
+      if (pilotDisabled(error)) {
+        pauseAccess(error.code);
+        return;
+      }
       if (error.status === 401 || error.status === 403) {
         pauseAccess();
         return;
@@ -418,6 +436,10 @@ async function checkAccess() {
       : "";
   } catch (error) {
     if (version !== generation) return;
+    if (pilotDisabled(error)) {
+      pauseAccess(error.code);
+      return;
+    }
     connected = false;
     if (error.status === 401 || error.status === 403) {
       consentRequired = true;
@@ -480,7 +502,11 @@ $("connect").onclick = async () => {
       throw new CaptureError(0);
     // Authorization URL lives only in this function; never rendered, logged or stored.
     window.location.assign(url.href);
-  } catch {
+  } catch (error) {
+    if (pilotDisabled(error)) {
+      pauseAccess(error.code);
+      return;
+    }
     showError(
       "Capture consent could not be started safely. Check access, then try connecting again.",
     );

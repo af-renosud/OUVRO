@@ -83,3 +83,44 @@ Before publication/activation:
 
 No production migration, configuration change or live submission is performed
 by the local test suite or application build.
+
+## Coordinated activation and disabled-pilot handling
+
+ARCHIDOC reports a separate default-off `OUVRO_CAPTURE_PILOT_ENABLED` gate.
+It is not OUVRO's `ARCHIDOC_CAPTURE_PILOT_ENABLED` flag; both systems need
+separate approval. Do not set either flag during local verification.
+
+ARCHIDOC's `503 CAPTURE_PILOT_DISABLED` is an administrative stop, not an
+ordinary transient 503 or a request to renew consent. OUVRO preserves the code
+through its backend, pauses browser delivery across open tabs, retains the
+original upload/submit checkpoint and all photo metadata, and does not spend a
+retry attempt. Its own `CAPTURE_NOT_AVAILABLE` response is handled identically.
+After approved activation, the owner uses **Check access**; fresh consent is
+requested explicitly only if required. Ordinary 429/503 failures retain bounded
+backoff.
+
+The logout/fresh-consent recovery fixture exercises OUVRO's session removal,
+new cookie/CSRF bootstrap, consent callback, missing-ticket response, replacement
+issuance and matching duplicate receipt with the original capture identity.
+The provider and storage are substituted; this is not a production storage test.
+
+ARCHIDOC's proposed retention periods remain **unapproved and unimplemented**:
+staging eligibility after 24 hours plus a 24-hour recheck; unattached final images
+after seven days plus a 24-hour recheck; no age deletion of attached images.
+Approving these periods does not install a cleaner. Durable in-flight leases,
+live and retained-document reference checks, exact-version deletion and protected
+idempotency receipts must be addressed in the upstream cleanup implementation.
+
+Release sequence, requiring owner approval at the relevant stages:
+
+1. Agree retention safeguards and whether cleanup must be implemented before the test.
+2. Complete read-only production storage/CORS checks; obtain separate approval
+   for any configuration changes.
+3. Publish ARCHIDOC and OUVRO with capture disabled, then verify protected routes.
+4. Approve the narrowly scoped ARCHIDOC activation needed for fresh consent and
+   a synthetic browser PUT test; enable OUVRO capture only with explicit approval.
+5. Verify real signed PUT/CORS from the approved OUVRO origin with a non-sensitive
+   synthetic image. Issuing a signed capability and uploading are separate
+   approved actions, not read-only checks.
+6. Separately approve one live défaut capture and confirm one item/photo and no
+   acknowledged replay after reload.
