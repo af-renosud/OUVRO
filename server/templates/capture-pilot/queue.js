@@ -34,6 +34,7 @@ const RECORD_KEYS = new Set([
 const KNOWN_CODES = new Set([
   "CAPTURE_PILOT_DISABLED",
   "CAPTURE_NOT_AVAILABLE",
+  "CAPTURE_DISPATCH_PAUSED",
   "UPLOAD_EXPIRED",
   "PHOTO_NOT_UPLOADED",
   "IDEMPOTENCY_CONFLICT",
@@ -42,7 +43,11 @@ const KNOWN_CODES = new Set([
   "ROOM_NOT_IN_PROJECT",
 ]);
 export const pilotDisabled = (error) =>
-  ["CAPTURE_PILOT_DISABLED", "CAPTURE_NOT_AVAILABLE"].includes(error?.code);
+  [
+    "CAPTURE_PILOT_DISABLED",
+    "CAPTURE_NOT_AVAILABLE",
+    "CAPTURE_DISPATCH_PAUSED",
+  ].includes(error?.code);
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let database;
@@ -170,6 +175,8 @@ export async function saveRecord(record) {
 }
 
 export const reasons = {
+  CAPTURE_DISPATCH_PAUSED:
+    "Capture delivery is not approved yet. This record is saved locally without spending retries.",
   CAPTURE_PILOT_DISABLED:
     "The photo pilot is disabled. This record is preserved without spending retries. Check access after activation is approved.",
   NETWORK: "Delivery could not be confirmed. The original record is safe here.",
@@ -222,6 +229,8 @@ export class Dispatcher {
         if (event.data === "disconnect") this.paused();
         if (event.data === "pilot-disabled")
           this.paused("CAPTURE_PILOT_DISABLED");
+        if (event.data === "dispatch-paused")
+          this.paused("CAPTURE_DISPATCH_PAUSED");
       };
     window.addEventListener("online", () => this.kick());
     window.addEventListener("offline", () => this.stop());
@@ -353,11 +362,18 @@ export class Dispatcher {
               error instanceof CaptureError ? error : new CaptureError(0);
             if (pilotDisabled(e)) {
               r.state = "queued";
-              r.reason = "CAPTURE_PILOT_DISABLED";
+              r.reason =
+                e.code === "CAPTURE_DISPATCH_PAUSED"
+                  ? "CAPTURE_DISPATCH_PAUSED"
+                  : "CAPTURE_PILOT_DISABLED";
               r.attempts = Math.max(0, r.attempts - 1);
               r.nextAttemptAt = 0;
-              this.paused("CAPTURE_PILOT_DISABLED");
-              this.channel?.postMessage("pilot-disabled");
+              this.paused(r.reason);
+              this.channel?.postMessage(
+                r.reason === "CAPTURE_DISPATCH_PAUSED"
+                  ? "dispatch-paused"
+                  : "pilot-disabled",
+              );
             } else if (e.status === 401 || e.status === 403) {
               r.state = "queued";
               r.reason = "AUTH";

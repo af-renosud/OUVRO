@@ -257,7 +257,11 @@ test("missing Web Locks fails closed without making requests", async () => {
 });
 
 for (const stage of ["upload", "submit"]) {
-  for (const code of ["CAPTURE_PILOT_DISABLED", "CAPTURE_NOT_AVAILABLE"]) {
+  for (const code of [
+    "CAPTURE_PILOT_DISABLED",
+    "CAPTURE_NOT_AVAILABLE",
+    "CAPTURE_DISPATCH_PAUSED",
+  ]) {
     test(`${code} at ${stage} pauses intact records without spending retries`, async () => {
       const original = fixture(stage);
       original.attempts = 3;
@@ -276,14 +280,23 @@ for (const stage of ["upload", "submit"]) {
         },
         {
           secondRecord: second,
-          paused: (reason) => assert.equal(reason, "CAPTURE_PILOT_DISABLED"),
+          paused: (reason) =>
+            assert.equal(
+              reason,
+              code === "CAPTURE_DISPATCH_PAUSED"
+                ? code
+                : "CAPTURE_PILOT_DISABLED",
+            ),
           inspect: (dispatcher) => assert.equal(dispatcher.timer, null),
         },
       );
       assert.equal(calls, 1);
       assert.equal(result.attempts, 3);
       assert.equal(result.state, "queued");
-      assert.equal(result.reason, "CAPTURE_PILOT_DISABLED");
+      assert.equal(
+        result.reason,
+        code === "CAPTURE_DISPATCH_PAUSED" ? code : "CAPTURE_PILOT_DISABLED",
+      );
       assert.equal(result.stage, stage);
       assert.equal(result.nextAttemptAt, 0);
       for (const key of [

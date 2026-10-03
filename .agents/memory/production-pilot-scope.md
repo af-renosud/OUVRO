@@ -38,3 +38,16 @@ Publishing and enabling capture are separate approvals on both systems. An upstr
 **Why:** ARCHIDOC added a default-off gate specifically to permit coordinated publication without enabling capture permissions. Repeated retries or automatic consent would defeat that release boundary.
 
 **How to apply:** Preserve queued content and retry budgets while disabled. Treat retention proposals as proposals until the owner approves them; approval alone does not implement cleanup.
+
+ARCHIDOC's 2026-10-03 final handoff records the owner's bounded retention exception:
+the synthetic and single live JPEG, plus orphan copies from failed attempts, may
+remain private until separately approved cleanup. General retention periods remain
+unapproved and there is no automatic deletion guarantee.
+
+**Why:** This explicit exception removes automatic cleanup as a prerequisite only
+for the bounded test, not for a wider rollout. It does not approve publication,
+activation or uploads.
+
+**How to apply:** Keep normal OUVRO queue delivery disabled during fresh consent
+and the separately approved synthetic storage check. Require separate delivery
+approval for the single live test; do not send unrelated pending records.

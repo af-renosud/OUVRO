@@ -2502,7 +2502,8 @@ function configuration(env = process.env) {
     integrationKey,
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
-    captureEnabled: capturePilotEnabled(env)
+    captureEnabled: capturePilotEnabled(env),
+    captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
   };
 }
 var tokenSchema = z2.object({
@@ -3336,7 +3337,7 @@ var oauthRouter = createOAuthRouter();
 
 // server/oauth/pilot-boundary.ts
 function pilotBoundaryEnabled(env = process.env) {
-  return env.NODE_ENV === "production" && (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true");
+  return env.NODE_ENV === "production" && (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true");
 }
 var pilotLegacyBoundary = (_req, res, next) => {
   if (!pilotBoundaryEnabled()) return next();
@@ -3721,6 +3722,8 @@ function createCaptureRouter(options = {}) {
         throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
       }
       const policy = config.pilot;
+      if (action === "snags" && config.captureDispatchEnabled !== true)
+        throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
       if (req.headers.authorization !== void 0)
         throw new OAuthError(403, "PILOT_WEB_ONLY");
       if (Object.keys(req.query).length || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 2e4)
@@ -3769,6 +3772,7 @@ function createCaptureRouter(options = {}) {
           return res.json({
             enabled: true,
             connected: true,
+            dispatchEnabled: config.captureDispatchEnabled === true,
             projectId: policy.projectId
           });
         const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

@@ -45,6 +45,7 @@ async function fixture() {
   const config: Config = {
     profile: "production",
     captureEnabled: true,
+    captureDispatchEnabled: true,
     secret: "synthetic-client",
     key: Buffer.alloc(32, 1),
     integrationKey: "synthetic-integration",
@@ -564,6 +565,48 @@ test("logout and fresh consent recover an ambiguous capture with new issuance an
     assert.deepEqual(
       JSON.parse(uploads[0].init.body as string),
       JSON.parse(uploads[1].init.body as string),
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("delivery defaults closed while consent, project reads and synthetic issuance remain separate", async () => {
+  const f = await fixture();
+  try {
+    delete f.config.captureDispatchEnabled;
+    const status = await (await f.request("/capture-pilot/status")).json();
+    assert.equal(status.connected, true);
+    assert.equal(status.dispatchEnabled, false);
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved")).status,
+      200,
+    );
+    const upload = await f.request(
+      "/capture-pilot/projects/approved/uploads",
+      photo,
+    );
+    assert.equal(upload.status, 201);
+    const ticket = f.session.captureUploads![id].ticket;
+    const before = f.calls.length;
+    const paused = await f.request(
+      "/capture-pilot/projects/approved/snags",
+      capture,
+    );
+    assert.equal(paused.status, 503);
+    assert.deepEqual(await paused.json(), { error: "CAPTURE_DISPATCH_PAUSED" });
+    assert.equal(
+      f.calls.length,
+      before,
+      "disabled delivery never reaches upstream",
+    );
+    assert.equal(f.session.captureUploads![id].ticket, ticket);
+    assert.equal(f.session.captureUploads![id].submitted, undefined);
+    f.config.captureDispatchEnabled = true;
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/snags", capture))
+        .status,
+      201,
     );
   } finally {
     await f.close();

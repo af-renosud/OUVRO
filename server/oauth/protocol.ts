@@ -47,6 +47,7 @@ export interface Config {
   profile?: OAuthProfile;
   pilot?: PilotPolicy;
   captureEnabled?: boolean;
+  captureDispatchEnabled?: boolean;
 }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
@@ -75,6 +76,9 @@ export function configuration(env = process.env): Config | undefined {
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
+    captureDispatchEnabled:
+      capturePilotEnabled(env) &&
+      env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true",
   };
 }
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;

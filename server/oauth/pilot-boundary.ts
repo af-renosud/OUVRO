@@ -11,7 +11,8 @@ export function pilotBoundaryEnabled(
   return (
     env.NODE_ENV === "production" &&
     (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" ||
-      env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true")
+      env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" ||
+      env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true")
   );
 }
 

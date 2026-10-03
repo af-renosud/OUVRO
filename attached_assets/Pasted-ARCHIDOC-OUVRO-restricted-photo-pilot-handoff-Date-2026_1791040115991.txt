@@ -1,0 +1,73 @@
+ARCHIDOC → OUVRO: restricted photo-pilot handoff
+Date: 2026-10-03. Local preparation only; no publication, activation, live upload, capture submission, production setting change or object sweep performed.
+
+Readiness verdict
+Pilot implementation is ready for a capture-disabled release review. The whole application's managed-publish approval is NOT certified by this targeted test run. Complete the existing source-bound release checks and review the platform schema proposal/backup evidence before owner-approved publication. Do not bypass the publishing guards.
+
+NOT YET READY FOR ONE LIVE CAPTURE TEST: production CORS/signed-PUT transport is unverified; the bounded retention exception is now approved, so automatic cleanup is not a prerequisite for this test; both apps must first be published disabled and verified; activation/fresh consent, synthetic upload and live submission remain separately approved stages.
+
+Completed local work and evidence
+Default-off capture gate remains intact, including discovery, consent, access-token resolution, refresh and dedicated routes. Rooms-only behavior and the pinned browser account/project remain unchanged.
+Expanded real disposable-PostgreSQL/provider/route fixtures: gate closing during signing or photo preparation, no item on rejection, lost-response recovery, expired ticket handling, fresh browser session + fresh consent + replacement ticket for the same capture identity, changed filename/MIME/size/hash conflicts, concurrent duplicate prevention, revoked grants and current account/project authorization. Both draft réserve and défaut creation covered.
+Actual media pipeline with substituted storage: byte/hash validation, corrupt image and MIME rejection, EXIF stripping/orientation, immutable final generation creation, matching reuse and mismatching final-object collision rejection.
+Local cleanup core plus fixtures: default-off plus policy approval requirement, exact pinned namespace, proposed ages/quarantine, new-generation/use reset, live/retained references, leases, holds, unknown outcomes, and deletion failure. No production cleanup adapter, scheduler or all-writer coordination exists. Required infrastructure is prepared as a design in ouvro-photo-pilot-cleanup.md. This is not a claim of end-to-end cleanup completion.
+node --import tsx --test --test-concurrency=1 tests/ouvro-capture-cleanup.test.ts tests/ouvro-capture-media.test.ts tests/ouvro-capture-pilot.test.ts tests/ouvro-oauth-provider-compat.test.ts tests/ouvro-oauth-transport.test.ts: 15 tests passed.
+Room/OAuth-room Jest regressions: 93 tests passed, two suites.
+Focused TypeScript dependency-graph check: zero diagnostics.
+Contract for OUVRO — no wire-format change
+Project: GET /api/ouvro/capture-pilot/projects/:projectId returns {project:{id,name,location,status,clientName}}.
+Rooms: existing GET /api/ouvro/projects/:projectId/rooms; preserve the exact returned reference for optional snag location, including plain labels.
+Upload authorization: POST /api/ouvro/capture-pilot/projects/:projectId/uploads with localId,fileName,contentType,size,sha256; returns uploadURL,uploadTicket,expiresAt,method,headers.
+Storage PUT: original raw bytes, returned Content-Type, credentials omitted; do not send ARCHIDOC credentials or the ticket to storage. Not multipart.
+Submit: POST /api/ouvro/capture-pilot/projects/:projectId/snags with the original capture identity, capture fields and ticket. Response: {archidocSnagId,duplicate}; 201 new, 200 matching retry, 409 changed content.
+Dedicated routes require the integration key and the explicitly consented delegated bearer token. Never expose those credentials to direct storage.
+Disabled dedicated routes: 503 CAPTURE_PILOT_DISABLED; pause unchanged queue, do not consume retries or use legacy intake. OAuth consent/token errors retain their normal OAuth error format, not the dedicated-route error format.
+Fresh-session recovery must preserve UUID/localId, filename, MIME, size, original bytes/hash and capture fields; replace only consent/token/ticket.
+First test: non-sensitive JPEG, one photo, pinned browser pair, manual text, optional exact room. No HEIC conversion, native capture or scope expansion.
+Exact settings and read-only production evidence
+Name	Required state
+OUVRO_CAPTURE_PILOT_ENABLED	Absent/false for initial publication; exact true only after activation approval and restart/drain of all instances
+OUVRO_CAPTURE_CLEANUP_ENABLED	Absent/false; production operation is not available and must not be wired up casually
+OUVRO_OAUTH_DEV_ENABLED	Absent/false in production (production code also forces canonical transport)
+OUVRO_API_KEY	Existing server-side integration credential; configured, never sent to storage
+OUVRO_OAUTH_WEB_CLIENT_SECRET	Existing browser/BFF client credential; configured
+SESSION_SECRET	Existing signing/session secret; configured; do not rotate for this test
+PRIVATE_OBJECT_DIR	Existing private storage path; configured; exact production target still needs operator confirmation
+DEFAULT_OBJECT_STORAGE_BUCKET_ID	Existing bucket setting; configured; do not assume it overrides PRIVATE_OBJECT_DIR
+Production settings inspection found no capture/cleanup opt-in or dev-transport setting. Production discovery at https://archiouvro.com returns only ouvro:rooms:read. Deployment metadata reports a successful public VM build. This does not prove the unpublished capture gate or routes have reached production.
+
+Production catalog SELECT confirms the OAuth tables/indexes and the unique pv_reception_items(project_id,source,source_id) index. No new automatic schema migration was added for this work; cleanup infrastructure is design-only. This targeted catalog check is not a full production drift or release approval.
+
+Storage metadata read from the workspace-configured bucket returned 403 and named storage.buckets.get. No metadata was returned: CORS, lifecycle, versioning and soft-delete remain unknown. Workspace credentials are not proof of production identity or signer access. Need a storage operator with metadata-read access to the actual production bucket, or a sanitized metadata export from them. Do not interpret 403 as incorrect CORS or request public bucket access.
+
+Approved browser origin: https://site-scout--clivegpalmer.replit.app
+
+Signer code requests PUT, one private staging key, 900 seconds. It does not bind size/hash/MIME in its request; submission validates those independently. Production signing itself has not been invoked because issuing a write capability belongs to the separately approved synthetic phase.
+
+Storage operator instructions (not executed)
+Confirm the bucket/prefix used by production PRIVATE_OBJECT_DIR without sharing secret values or credentials. Read bucket metadata with storage.buckets.get.
+
+Supply sanitized CORS/lifecycle/versioning/soft-delete metadata. Preserve all unrelated bucket rules. Do not change public access or delete objects.
+
+If needed and separately approved, merge a narrow CORS rule into the existing complete CORS list: exact approved origin above, PUT, Content-Type support, short preflight cache (300 seconds). For a GCS CORS JSON rule:
+
+{
+  "origin": ["https://site-scout--clivegpalmer.replit.app"],
+  "method": ["PUT"],
+  "responseHeader": ["Content-Type"],
+  "maxAgeSeconds": 300
+}
+This is one rule, not a replacement for the entire bucket configuration. GCS responseHeader is not a generic allowed-request-header field. Actual preflight must still allow the browser's content-type request header. No wildcard, credentials requirement, HEAD/GET or exposed ETag is needed for this upload contract. Test the actual signer endpoint/URL after approval.
+
+See ouvro-photo-pilot-release-controls.md for the exact later browser OPTIONS/PUT checks, failure-origin check and test-object disposition.
+
+Owner decisions and coordinated sequence
+Bounded retention exception approved by the owner on 2026-10-03: permit the synthetic and single live JPEG, plus orphan copies from failed attempts, to stay private until separately approved cleanup. No automatic deletion guarantee. This removes automatic cleanup as a prerequisite for this bounded test only. General retention periods remain unapproved. This decision does not authorize publication, activation or uploads.
+
+Retention decision resolved; obtain production storage evidence and separately approve any required configuration changes.
+Complete normal managed-release checks; owner approves publishing ARCHIDOC and OUVRO with capture disabled. OUVRO Agent confirms its queue/error behavior.
+Verify deployed protected routes and disabled behavior on both apps.
+Owner separately approves activation; restart ARCHIDOC and obtain fresh capture consent for the pinned pair. Keep normal OUVRO dispatch disabled initially.
+Perform only the separately approved synthetic browser PUT/storage check.
+Owner approves one live défaut capture; confirm one item/photo and same item ID after OUVRO reload/retry.
+On failure pause delivery, disable capture, drain/restart; retain evidence and queued records. No sweeps, destructive repair or blind uncertain-send retry.

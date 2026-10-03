@@ -113,14 +113,36 @@ idempotency receipts must be addressed in the upstream cleanup implementation.
 
 Release sequence, requiring owner approval at the relevant stages:
 
-1. Agree retention safeguards and whether cleanup must be implemented before the test.
+1. Retain the owner's bounded retention exception recorded in ARCHIDOC's
+   2026-10-03 handoff: the synthetic JPEG, single live JPEG and orphan copies from
+   failed attempts may remain private until separately approved cleanup.
+   Automatic cleanup is not a prerequisite for this bounded test. General
+   retention periods are still unapproved; there is no automatic deletion guarantee.
 2. Complete read-only production storage/CORS checks; obtain separate approval
    for any configuration changes.
 3. Publish ARCHIDOC and OUVRO with capture disabled, then verify protected routes.
 4. Approve the narrowly scoped ARCHIDOC activation needed for fresh consent and
-   a synthetic browser PUT test; enable OUVRO capture only with explicit approval.
+   a synthetic browser PUT test. With separate approval, OUVRO may enable
+   `ARCHIDOC_CAPTURE_PILOT_ENABLED` for consent/readiness and upload authorization,
+   but keep `ARCHIDOC_CAPTURE_DISPATCH_ENABLED` absent/false.
+   This new delivery gate defaults off, blocks snag submission on the backend,
+   and prevents automatic queue uploads/submissions in the browser. Missing
+   `dispatchEnabled` status metadata also fails closed. Local saves stay intact.
 5. Verify real signed PUT/CORS from the approved OUVRO origin with a non-sensitive
    synthetic image. Issuing a signed capability and uploading are separate
    approved actions, not read-only checks.
-6. Separately approve one live défaut capture and confirm one item/photo and no
-   acknowledged replay after reload.
+6. Inspect the intended browser queue before enabling delivery: authorization
+   to test one capture is not authorization to send unrelated pending records.
+   Separately approve `ARCHIDOC_CAPTURE_DISPATCH_ENABLED=true`, restart/drain
+   instances as appropriate, and use Check access. Perform one live défaut capture
+   and confirm one item/photo and no acknowledged replay after reload.
+   Closing the delivery gate returns `503 CAPTURE_DISPATCH_PAUSED`; this pauses
+   queues without consuming retries or changing identity/content/checkpoints.
+
+ARCHIDOC's handoff certifies only targeted local pilot preparation, not its whole
+application's managed-publish approval. Its source-bound release checks and
+schema-proposal/backup review remain separate requirements; do not bypass them.
+Production storage/CORS, lifecycle, versioning and soft-delete are unverified:
+the metadata-read 403 is an access limitation, not proof of misconfiguration.
+Use an authorized storage operator's sanitized evidence for the actual production
+target; workspace bucket settings are not proof of production identity.

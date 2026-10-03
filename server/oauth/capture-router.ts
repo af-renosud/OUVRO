@@ -98,6 +98,10 @@ export function createCaptureRouter(
           throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
         }
         const policy = config.pilot;
+        // Consent and synthetic upload authorization may be approved before
+        // creating any item. Publishing or enabling consent never enables sends.
+        if (action === "snags" && config.captureDispatchEnabled !== true)
+          throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
         if (req.headers.authorization !== undefined)
           throw new OAuthError(403, "PILOT_WEB_ONLY");
         if (
@@ -161,6 +165,7 @@ export function createCaptureRouter(
             return res.json({
               enabled: true,
               connected: true,
+              dispatchEnabled: config.captureDispatchEnabled === true,
               projectId: policy.projectId,
             });
           const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

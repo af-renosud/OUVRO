@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 let csrf = "";
 let enabled = false;
 let connected = false;
+let dispatchEnabled = false;
 let approvedProjectId = "";
 let rooms = [];
 let roomsReady = false;
@@ -90,6 +91,16 @@ async function request(path, body) {
 }
 function pauseAccess(code) {
   ++generation;
+  dispatchEnabled = false;
+  if (code === "CAPTURE_DISPATCH_PAUSED") {
+    dispatcher.stop();
+    $("connection-message").textContent =
+      "Capture delivery is paused pending approval. Saved records stay in this browser. Use Check access after delivery is explicitly enabled.";
+    $("dispatcher-message").textContent =
+      "No queued photos will be uploaded or submitted.";
+    controls();
+    return;
+  }
   connected = false;
   if (pilotDisabled({ code })) {
     enabled = false;
@@ -109,7 +120,7 @@ function pauseAccess(code) {
 const dispatcher = new Dispatcher({
   request,
   access: () => ({
-    ready: enabled && connected && !!csrf && !busy,
+    ready: enabled && connected && dispatchEnabled && !!csrf && !busy,
     projectId: approvedProjectId,
   }),
   changed: renderQueue,
@@ -216,6 +227,7 @@ async function renderQueue() {
         const waiting = r.nextAttemptAt > Date.now();
         retry.disabled =
           !connected ||
+          !dispatchEnabled ||
           !enabled ||
           !navigator.onLine ||
           !dispatcher.supported() ||
@@ -348,6 +360,7 @@ async function checkAccess() {
     const status = await request("/api/capture-pilot/status");
     if (version !== generation) return;
     enabled = status.enabled === true;
+    dispatchEnabled = status.dispatchEnabled === true;
     if (!enabled) {
       approvedProjectId = "";
       rooms = [];
@@ -429,8 +442,9 @@ async function checkAccess() {
       );
     }
     if (version !== generation) return;
-    $("connection-message").textContent =
-      "Capture access verified. Photo records are saved here first, then delivered to your approved project.";
+    $("connection-message").textContent = dispatchEnabled
+      ? "Capture access verified. Photo records are saved here first, then delivered to your approved project."
+      : "Capture access verified; delivery remains disabled. Records can be saved locally, but no queued photo will be uploaded or submitted.";
     $("dispatcher-message").textContent = dispatcher.supported()
       ? "Delivery uses a single browser-tab dispatcher. Offline records wait here."
       : "";
@@ -963,9 +977,10 @@ window.addEventListener("offline", () => {
 });
 window.addEventListener("online", () => {
   controls();
-  $("dispatcher-message").textContent = connected
-    ? "Back online. Eligible saved records will resume within their retry budget."
-    : "Back online. Check access or reconnect explicitly; authorization never refreshes automatically.";
+  $("dispatcher-message").textContent =
+    connected && dispatchEnabled
+      ? "Back online. Eligible saved records will resume within their retry budget."
+      : "Back online. Check access or reconnect explicitly; authorization never refreshes automatically.";
   void renderQueue();
   dispatcher.kick();
 });
