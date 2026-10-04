@@ -13,6 +13,15 @@ screenshots after connection. Treat both room-reading paths as live-verified.
 work for these already-working room reads. Do not extend this confirmation to
 selection in the capture-form picker, saved capture readback, DQE or documents.
 
+On 2026-10-04 the owner confirmed “that all works fine” after the published
+shared-picker iPhone test instructions (select, reopen and clear in Rooms).
+
+**Why:** This confirms the picker interaction beyond browser fixtures.
+
+**How to apply:** Treat the Rooms picker test as complete; do not repeat it
+without a new failure. This is not confirmation of a saved capture in ARCHIDOC
+or permission to enable capture delivery.
+
 Room selection is a text convenience, not a structured room relationship. Preserve the exact room reference in `location`, optionally followed by additional detail; do not invent stable IDs.
 
 **Why:** On 2026-09-29 the ARCHIDOC maintainer confirmed rooms are mutable reference strings and snag intake discards unknown fields. The coordinated approach deliberately matches ARCHIDOC's text-based localisation rather than adding a database relationship.
