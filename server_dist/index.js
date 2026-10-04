@@ -3959,7 +3959,10 @@ import { Router as Router17, static as serveStatic } from "express";
 import { resolve as resolve3 } from "node:path";
 function createCapturePageRouter(env = process.env) {
   const router = Router17();
-  router.get("/", (_req, res, next) => {
+  router.get("/", (req, res, next) => {
+    res.vary("expo-platform");
+    const platform = req.header("expo-platform");
+    if (platform === "ios" || platform === "android") return next();
     if (!capturePilotEnabled(env)) return next();
     res.set("Cache-Control", "no-store").redirect(302, "/capture-pilot");
   });
