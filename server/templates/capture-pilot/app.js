@@ -51,6 +51,8 @@ function eligibleTest(record) {
     record.projectId === approvedProjectId &&
     record.fields?.localId === testLocalId &&
     record.fields.type === "defaut" &&
+    record.contentType === "image/jpeg" &&
+    record.blob?.type === "image/jpeg" &&
     typeof record.fields.title === "string" &&
     record.fields.title.startsWith("TEST — ")
   );
@@ -104,7 +106,9 @@ function controls() {
     : "Save test locally only";
   $("send-test").disabled = !canSendTest() || sendRequested;
   $("test-message").textContent = !testLocalId
-    ? "Test not configured. Saving and sending are disabled; capture consent can still be approved when enabled."
+    ? enabled && !connected
+      ? "Connect with fresh capture consent to load the configured test. Nothing will be sent automatically."
+      : "Test not configured or unavailable. Saving and sending are disabled."
     : testRecord
       ? "This test ID already has a retained record. Saving another photo or replacing it is disabled, including after reload."
       : "One configured défaut test. Save one photo locally, then explicitly send it.";
@@ -712,7 +716,7 @@ function resetPhoto() {
   $("photo-preview").removeAttribute("src");
   $("photo").value = "";
   $("photo-status").textContent =
-    "JPEG, PNG or static WebP. HEIC is converted locally. Maximum 12 MiB and 20 million pixels.";
+    "One non-sensitive JPEG only. Maximum 12 MiB and 20 million pixels.";
   controls();
 }
 let vendorPromise;
@@ -899,6 +903,8 @@ async function preparePhoto(file) {
     throw new Error("Choose a photograph no larger than 12 MiB.");
   let blob = file;
   const inputBytes = new Uint8Array(await file.arrayBuffer());
+  if (imageInfo(inputBytes).type !== "image/jpeg")
+    throw new Error("Choose one non-sensitive JPEG for this controlled test.");
   const heic =
     ascii(inputBytes, 4, 4) === "ftyp" &&
     /heic|heix|hevc|hevx|mif1|msf1/.test(
@@ -1004,13 +1010,18 @@ $("photo").onchange = async () => {
       );
     $("photo-status").textContent = safe
       ? error.message
-      : "Photo conversion is unavailable. Choose a JPEG, PNG or static WebP photograph.";
+      : "Photo validation failed. Choose one non-sensitive JPEG.";
   } finally {
     if (version === photoVersion) controls();
   }
 };
 $("capture-form").onsubmit = async (event) => {
   event.preventDefault();
+  if (!$("non-sensitive").checked) {
+    $("form-message").textContent =
+      "Confirm that the JPEG contains no sensitive information before saving.";
+    return;
+  }
   if (
     busy ||
     !approvedProjectId ||

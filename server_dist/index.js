@@ -3285,6 +3285,7 @@ function createOAuthRouter(options = {}) {
             refresh: tokens.refresh_token,
             subject: identity.subject,
             scope: tokens.scope,
+            ...pending.scope === CAPTURE_SCOPE ? { captureTestLocalId: config.captureTestLocalId } : {},
             expires: Math.min(
               identity.expiresAt,
               Date.now() + tokens.expires_in * 1e3
@@ -3748,6 +3749,8 @@ function createCaptureRouter(options = {}) {
           throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
         if (req.body?.localId !== testLocalId)
           throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+        if (action === "uploads" && req.body?.contentType !== "image/jpeg")
+          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
         if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !req.body.title.startsWith("TEST \u2014 ")))
           throw new OAuthError(400, "CAPTURE_TEST_ONLY");
       }
@@ -3779,7 +3782,7 @@ function createCaptureRouter(options = {}) {
         if (req.method === "POST")
           csrf(req, session, new URL(oauthCallback("production")).origin);
         const grant = Object.hasOwn(session.grants, policy.projectId) ? session.grants[policy.projectId] : void 0;
-        if (!grant || !sameScopes(grant.scope, CAPTURE_SCOPE)) {
+        if (!grant || !sameScopes(grant.scope, CAPTURE_SCOPE) || !testLocalId || grant.captureTestLocalId !== testLocalId) {
           if (action === "status")
             return res.json({
               enabled: true,
@@ -3876,6 +3879,8 @@ function createCaptureRouter(options = {}) {
         const capture = parsed(captureSchema, req.body);
         const upload = session.captureUploads[capture.localId];
         if (!upload) throw new OAuthError(409, "UPLOAD_EXPIRED");
+        if (upload.photo.contentType !== "image/jpeg")
+          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
         if (upload.subject !== policy.subject || upload.projectId !== policy.projectId)
           throw new OAuthError(403, "PROJECT_FORBIDDEN");
         if (upload.submitted && JSON.stringify(upload.submitted) !== JSON.stringify(capture))

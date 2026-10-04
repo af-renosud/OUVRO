@@ -38,6 +38,20 @@ The existing independent switches remain:
 This implementation does not change these settings or publish either system.
 Enabling the OUVRO switches alone cannot activate ARCHIDOC.
 
+### Authorized activation update
+
+The owner subsequently reported ARCHIDOC enabled and explicitly requested OUVRO
+activation for one non-sensitive JPEG défaut. OUVRO's two production capture
+switches are now configured true, retaining the existing account/project and
+test ID. These settings and the JPEG-only/fresh-consent safeguards require
+republishing before becoming live. Storage permissions are unchanged.
+
+Old capture grants are rejected until a fresh capture callback binds the grant
+to the nominated test ID. JPEG-only checks apply to new upload requests and
+previously issued uploads at submission. The form asks the user to confirm that
+the JPEG contains no sensitive information. No content-sensitivity detector is
+claimed. Saving/reconnecting still never authorizes automatic sending.
+
 ## User flow
 
 1. Connect with fresh capture consent.

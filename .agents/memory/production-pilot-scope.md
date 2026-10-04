@@ -18,6 +18,19 @@ submission is not proof of the saved photo/classification/location. A single
 fixed release-wide capture ID must survive reconnection and replay, rather than
 allowing a fresh test on each session. Changing that ID expands the test.
 
+The owner subsequently explicitly authorized activating OUVRO's existing browser
+pilot for exactly one non-sensitive JPEG défaut, with fresh capture consent and
+no automatic sending. They reported ARCHIDOC's production capture pilot enabled.
+
+**Why:** This supersedes the earlier capture-disabled preparation boundary for
+this one test; do not ask again whether activation is authorized.
+
+**How to apply:** Preserve the existing approved account/project and nominated
+test ID. Keep all other records paused and storage permissions unchanged.
+Require explicit user sending; prior capture grants must not silently satisfy
+fresh test consent. Owner-reported upstream activation does not itself prove
+photo upload or saved-record readback.
+
 The current room-label connection work excludes photo uploads, storage/CORS
 confirmation and cleanup. They are not prerequisites for reading rooms.
 

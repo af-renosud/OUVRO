@@ -71,6 +71,7 @@ async function fixture(expectedLocation = "SALON") {
         refresh: "synthetic-refresh",
         subject: "owner",
         scope: CAPTURE_SCOPE,
+        captureTestLocalId: id,
         expires: Date.now() + 600000,
       },
     },
@@ -353,6 +354,8 @@ test("other record IDs, reserves and unlabelled captures cannot reach ARCHIDOC",
     const other = "22222222-2222-4222-8222-222222222222";
     for (const [route, body, status] of [
       ["uploads", { ...photo, localId: other }, 403],
+      ["uploads", { ...photo, contentType: "image/png" }, 400],
+      ["uploads", { ...photo, contentType: "image/webp" }, 400],
       ["snags", { ...capture, localId: other }, 403],
       ["snags", { ...capture, type: "reserve" }, 400],
       ["snags", { ...capture, title: "Unlabelled" }, 400],
@@ -365,6 +368,66 @@ test("other record IDs, reserves and unlabelled captures cannot reach ARCHIDOC",
       assert.deepEqual(await response.json(), { error: "CAPTURE_TEST_ONLY" });
     }
     assert.equal(f.calls.length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("older write consent cannot authorize this test; fresh callback is required", async () => {
+  const f = await fixture();
+  try {
+    delete f.session.grants.approved.captureTestLocalId;
+    assert.deepEqual(await (await f.request("/capture-pilot/status")).json(), {
+      enabled: true,
+      connected: false,
+      requiresConsent: true,
+    });
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/uploads", photo))
+        .status,
+      403,
+    );
+    assert.equal(f.calls.length, 0);
+    await f.request("/auth/archidoc/capture/start", {});
+    const state = f.session.pending!.state;
+    assert.equal(
+      (
+        await f.request(
+          `/auth/archidoc/callback?state=${state}&code=synthetic-code&iss=https%3A%2F%2Farchiouvro.com`,
+        )
+      ).status,
+      303,
+    );
+    assert.equal(f.session.grants.approved.captureTestLocalId, id);
+    f.headers.Cookie = f.headers.Cookie.replace(
+      /\.[^.]+$/,
+      `.${f.session.credential}`,
+    );
+    f.headers["X-CSRF-Token"] = f.session.csrf;
+    assert.equal(
+      (await (await f.request("/capture-pilot/status")).json()).connected,
+      true,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("previously issued non-JPEG uploads cannot be submitted after activation", async () => {
+  const f = await fixture();
+  try {
+    await f.request("/capture-pilot/projects/approved/uploads", photo);
+    f.session.captureUploads![id].photo.contentType = "image/png";
+    const response = await f.request(
+      "/capture-pilot/projects/approved/snags",
+      capture,
+    );
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "CAPTURE_TEST_ONLY" });
+    assert.equal(
+      f.calls.filter((call) => call.path.endsWith("/snags")).length,
+      0,
+    );
   } finally {
     await f.close();
   }
@@ -426,6 +489,7 @@ test("capture callback persists approved scopes and returns to restricted page",
       `${ORIGIN}/capture-pilot?archidocAuth=connected`,
     );
     assert.equal(f.session.grants.approved.scope, CAPTURE_SCOPE);
+    assert.equal(f.session.grants.approved.captureTestLocalId, id);
     assert.ok(f.session.grants.approved.access === "issued");
   } finally {
     await f.close();

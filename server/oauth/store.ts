@@ -14,6 +14,7 @@ export interface Grant {
   subject: string;
   expires: number;
   pilotRoomRecoveryUsed?: boolean;
+  captureTestLocalId?: string;
   scope?: string;
 }
 export interface Session {

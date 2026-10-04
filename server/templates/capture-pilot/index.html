@@ -60,21 +60,23 @@
             <fieldset id="capture-fields" disabled>
               <div class="photo-box">
                 <label for="photo"><strong>One photograph</strong></label>
-                <p class="note">Take a photo or choose one from your device.</p>
-                <input
-                  id="photo"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-                />
+                <p class="note">
+                  Choose one non-sensitive JPEG from your device.
+                </p>
+                <input id="photo" type="file" accept="image/jpeg,.jpg,.jpeg" />
                 <img
                   id="photo-preview"
                   alt="Selected field photograph"
                   hidden
                 />
                 <p id="photo-status" class="note" aria-live="polite">
-                  JPEG, PNG or static WebP. HEIC is converted locally.<br />Maximum
-                  12 MiB and 20 million pixels.
+                  JPEG only for this controlled test.<br />Maximum 12 MiB and 20
+                  million pixels.
                 </p>
+                <label>
+                  <input id="non-sensitive" type="checkbox" required />
+                  I confirm this JPEG contains no sensitive information.
+                </label>
               </div>
               <div class="row">
                 <label class="field"

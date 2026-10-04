@@ -107,6 +107,8 @@ export function createCaptureRouter(
             throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
           if (req.body?.localId !== testLocalId)
             throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+          if (action === "uploads" && req.body?.contentType !== "image/jpeg")
+            throw new OAuthError(400, "CAPTURE_TEST_ONLY");
           if (
             action === "snags" &&
             (req.body?.type !== "defaut" ||
@@ -158,7 +160,12 @@ export function createCaptureRouter(
           const grant = Object.hasOwn(session.grants, policy.projectId)
             ? session.grants[policy.projectId]
             : undefined;
-          if (!grant || !sameScopes(grant.scope, CAPTURE_SCOPE)) {
+          if (
+            !grant ||
+            !sameScopes(grant.scope, CAPTURE_SCOPE) ||
+            !testLocalId ||
+            grant.captureTestLocalId !== testLocalId
+          ) {
             if (action === "status")
               return res.json({
                 enabled: true,
@@ -265,6 +272,8 @@ export function createCaptureRouter(
           const capture = parsed(captureSchema, req.body);
           const upload = session.captureUploads[capture.localId];
           if (!upload) throw new OAuthError(409, "UPLOAD_EXPIRED");
+          if (upload.photo.contentType !== "image/jpeg")
+            throw new OAuthError(400, "CAPTURE_TEST_ONLY");
           if (
             upload.subject !== policy.subject ||
             upload.projectId !== policy.projectId

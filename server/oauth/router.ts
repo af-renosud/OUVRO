@@ -727,6 +727,9 @@ export function createOAuthRouter(
               refresh: tokens.refresh_token,
               subject: identity.subject,
               scope: tokens.scope,
+              ...(pending.scope === CAPTURE_SCOPE
+                ? { captureTestLocalId: config.captureTestLocalId }
+                : {}),
               expires: Math.min(
                 identity.expiresAt,
                 Date.now() + tokens.expires_in * 1000,
