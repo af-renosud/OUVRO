@@ -1,0 +1,39 @@
+ARCHIDOC read-only findings
+Checked the deployed service at https://archiouvro.com. No code, settings or data were changed; no publication or upload was performed.
+
+Live results
+Check	Result
+Project listing	200, { projects: [...] }
+Document listing for a nonexistent test project, using the existing integration key	200, { files: [] }
+Document listing with an invalid credential	401, Unauthorized
+Room request with the existing integration key but a deliberately invalid user token	401, invalid_token, Cache-Control: no-store
+Project/DQE detail for a nonexistent project	404, Project not found
+The deployed room endpoint recognizes the delegated authentication path. A successful real-user room read remains unverified because no authorized user token was available for this inspection.
+
+Concrete browser mismatch
+ARCHIDOC’s live project-list preflight:
+
+Allows origin https://site-scout--clivegpalmer.replit.app.
+Allows headers Content-Type, Authorization, X-Requested-With.
+Does not allow X-OUVRO-API-Key.
+Therefore, a browser request carrying X-OUVRO-API-Key will fail preflight. This is a confirmed mismatch if OUVRO’s failing request sends that header; we have not established its actual request headers.
+
+Smallest correction: send credentialed ARCHIDOC requests through OUVRO’s existing backend. Do not expose the integration key in the browser or expand ARCHIDOC CORS to accommodate it.
+
+Existing contracts to preserve
+Data	ARCHIDOC request	Response
+Projects	GET /api/ouvro/projects	{ projects: [...] }, snake_case project fields
+Project/DQE	GET /api/ouvro/projects/:projectId	Flat project object with items, not { project: {...}, items: [...] }
+Documents	GET /api/archive/files?projectId=:projectId	{ files: [...] }, snake_case file fields
+Rooms	GET /api/ouvro/projects/:projectId/rooms	{ projectId, rooms: [...] }
+Credentials differ:
+
+Documents: Authorization: Bearer <integration-key>.
+Rooms: Authorization: Bearer <user-access-token> plus X-OUVRO-API-Key: <integration-key>.
+The legacy project-list/detail handlers do not use the room-specific delegated middleware. Do not apply the room credential format indiscriminately to every endpoint.
+Browser requests should use OUVRO’s same-origin backend routes for these integration reads. Existing document viewing links can remain unchanged; no new signed links were generated or tested here.
+
+Finish in OUVRO
+Inspect the failing project/document request’s destination and header names, correct only any mismatch above, then verify labels, DQE and documents through the existing authorized session. Do not log credential values.
+
+No matching room/CORS error appeared in the deployment logs returned by this inspection. The exact failing OUVRO browser request is still needed to attribute its failure conclusively.
