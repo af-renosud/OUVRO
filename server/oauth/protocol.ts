@@ -4,6 +4,7 @@ import {
   CAPTURE_SCOPE,
   sameScopes,
   capturePilotEnabled,
+  captureTestId,
 } from "./capture-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
 import type { CallbackLifecycle } from "./lifecycle";
@@ -48,6 +49,7 @@ export interface Config {
   pilot?: PilotPolicy;
   captureEnabled?: boolean;
   captureDispatchEnabled?: boolean;
+  captureTestLocalId?: string;
 }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
@@ -76,6 +78,7 @@ export function configuration(env = process.env): Config | undefined {
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
+    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
     captureDispatchEnabled:
       capturePilotEnabled(env) &&
       env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true",

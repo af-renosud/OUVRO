@@ -4,6 +4,16 @@ export const CAPTURE_SCOPE =
   "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
 export const ROOM_SCOPE = "ouvro:rooms:read";
 
+/** A release-wide ID, not a per-session limit: reconnecting cannot create a second test. */
+export function captureTestId(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+      value,
+    )
+    ? value
+    : undefined;
+}
+
 export function sameScopes(actual: unknown, expected: string): boolean {
   if (typeof actual !== "string") return false;
   const values = actual.split(" ");

@@ -35,6 +35,8 @@ const KNOWN_CODES = new Set([
   "CAPTURE_PILOT_DISABLED",
   "CAPTURE_NOT_AVAILABLE",
   "CAPTURE_DISPATCH_PAUSED",
+  "CAPTURE_TEST_NOT_CONFIGURED",
+  "CAPTURE_TEST_ONLY",
   "UPLOAD_EXPIRED",
   "PHOTO_NOT_UPLOADED",
   "IDEMPOTENCY_CONFLICT",
@@ -47,6 +49,7 @@ export const pilotDisabled = (error) =>
     "CAPTURE_PILOT_DISABLED",
     "CAPTURE_NOT_AVAILABLE",
     "CAPTURE_DISPATCH_PAUSED",
+    "CAPTURE_TEST_NOT_CONFIGURED",
   ].includes(error?.code);
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -175,6 +178,10 @@ export async function saveRecord(record) {
 }
 
 export const reasons = {
+  CAPTURE_TEST_NOT_CONFIGURED:
+    "The single test ID is not configured. Nothing will be uploaded or sent.",
+  CAPTURE_TEST_ONLY:
+    "This record is outside the approved single défaut test. It is retained without delivery.",
   CAPTURE_DISPATCH_PAUSED:
     "Capture delivery is not approved yet. This record is saved locally without spending retries.",
   CAPTURE_PILOT_DISABLED:
@@ -256,6 +263,9 @@ export class Dispatcher {
       const r = await getRecord(id);
       if (
         !r ||
+        !this.access().ready ||
+        r.projectId !== this.access().projectId ||
+        r.localId !== this.access().testLocalId ||
         r.state !== "retry" ||
         !validRecord(r) ||
         r.nextAttemptAt > Date.now()
@@ -301,7 +311,12 @@ export class Dispatcher {
             r.state === "retry"
           )
             continue;
-          if (r.projectId !== access.projectId) continue;
+          if (
+            r.projectId !== access.projectId ||
+            !access.testLocalId ||
+            r.localId !== access.testLocalId
+          )
+            continue;
           if (!validRecord(r)) {
             r.state = "excluded";
             r.reason = "EXCLUDED";
@@ -427,6 +442,7 @@ export class Dispatcher {
         const pending = (await listRecords()).filter(
           (r) =>
             r.projectId === this.access().projectId &&
+            r.localId === this.access().testLocalId &&
             r.state === "queued" &&
             r.attempts < MAX_ATTEMPTS,
         );

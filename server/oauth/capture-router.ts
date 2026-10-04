@@ -14,6 +14,7 @@ import {
   sameScopes,
   photoSchema,
   captureSchema,
+  captureTestId,
 } from "./capture-policy";
 import { oauthCallback } from "../../shared/archidoc-oauth-profile";
 import { parseProjectRooms } from "../../shared/project-rooms";
@@ -98,6 +99,22 @@ export function createCaptureRouter(
           throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
         }
         const policy = config.pilot;
+        const testLocalId = captureTestId(config.captureTestLocalId);
+        // The controlled release may upload/submit only one explicitly nominated
+        // record across tabs, sessions and devices. Never drain an existing queue.
+        if (action === "uploads" || action === "snags") {
+          if (!testLocalId)
+            throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
+          if (req.body?.localId !== testLocalId)
+            throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+          if (
+            action === "snags" &&
+            (req.body?.type !== "defaut" ||
+              typeof req.body?.title !== "string" ||
+              !req.body.title.startsWith("TEST — "))
+          )
+            throw new OAuthError(400, "CAPTURE_TEST_ONLY");
+        }
         // Consent and synthetic upload authorization may be approved before
         // creating any item. Publishing or enabling consent never enables sends.
         if (action === "snags" && config.captureDispatchEnabled !== true)
@@ -166,6 +183,7 @@ export function createCaptureRouter(
               enabled: true,
               connected: true,
               dispatchEnabled: config.captureDispatchEnabled === true,
+              testLocalId: testLocalId ?? null,
               projectId: policy.projectId,
             });
           const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

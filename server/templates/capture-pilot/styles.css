@@ -137,6 +137,14 @@ small,
 .status.error {
   border-left-color: var(--accent);
 }
+.test-id {
+  overflow-wrap: anywhere;
+  font: 12px/1.6 monospace;
+}
+.field-error {
+  color: var(--accent);
+  font-size: 0.84rem;
+}
 .status p {
   margin: 0;
 }

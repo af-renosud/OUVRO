@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, FlatList, Pressable, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  FlatList,
+  Linking,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { ArchidocConnection } from "@/components/ArchidocConnection";
@@ -72,7 +79,7 @@ function Action({
   disabled = false,
 }: {
   label: string;
-  icon: "refresh-cw" | "log-out";
+  icon: "refresh-cw" | "log-out" | "external-link";
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -389,10 +396,26 @@ export default function ArchidocRoomsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const [bootstrap, setBootstrap] = useState<Bootstrap>({ kind: "loading" });
+  const [openingCapture, setOpeningCapture] = useState(false);
+  const [captureError, setCaptureError] = useState("");
   const generation = useRef(0);
   const mounted = useRef(false);
   const pending = useRef(false);
   const controller = useRef<AbortController | null>(null);
+
+  const openCapture = async () => {
+    if (openingCapture) return;
+    setOpeningCapture(true);
+    setCaptureError("");
+    try {
+      // Browser/BFF capture only; room consent and native writes remain unchanged.
+      await Linking.openURL(new URL("/capture-pilot", getApiUrl()).toString());
+    } catch {
+      setCaptureError("Le navigateur n’a pas pu être ouvert. Réessayez.");
+    } finally {
+      setOpeningCapture(false);
+    }
+  };
 
   const recheck = useCallback((preserveConnection = false) => {
     if (!mounted.current) return;
@@ -487,8 +510,31 @@ export default function ArchidocRoomsScreen() {
         </ThemedText>
         <ThemedText type="h1">Pièces</ThemedText>
         <ThemedText type="small" style={{ color: theme.textSecondary }}>
-          Noms et références du projet. Lecture seule, sans capture.
+          Noms et références du projet. Cette connexion reste en lecture seule.
         </ThemedText>
+        <Action
+          label={
+            openingCapture
+              ? "Ouverture…"
+              : "Test photo défaut dans le navigateur"
+          }
+          icon="external-link"
+          onPress={() => void openCapture()}
+          disabled={openingCapture}
+        />
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>
+          Un nouveau consentement de capture est nécessaire dans le navigateur
+          pour le compte et le projet approuvés. Aucun envoi depuis cet écran.
+        </ThemedText>
+        {captureError ? (
+          <ThemedText
+            accessibilityRole="alert"
+            type="small"
+            style={{ color: theme.error }}
+          >
+            {captureError}
+          </ThemedText>
+        ) : null}
       </View>
       {bootstrap.kind === "ready" ? (
         <ProjectRooms

@@ -2155,6 +2155,11 @@ function requirePilotProject(policy, projectId) {
 // server/oauth/capture-policy.ts
 import { z } from "zod";
 var CAPTURE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+function captureTestId(value) {
+  return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+    value
+  ) ? value : void 0;
+}
 function sameScopes(actual, expected) {
   if (typeof actual !== "string") return false;
   const values = actual.split(" ");
@@ -2503,6 +2508,7 @@ function configuration(env = process.env) {
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
+    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
     captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
   };
 }
@@ -3736,6 +3742,15 @@ function createCaptureRouter(options = {}) {
         throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
       }
       const policy = config.pilot;
+      const testLocalId = captureTestId(config.captureTestLocalId);
+      if (action === "uploads" || action === "snags") {
+        if (!testLocalId)
+          throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
+        if (req.body?.localId !== testLocalId)
+          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+        if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !req.body.title.startsWith("TEST \u2014 ")))
+          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
+      }
       if (action === "snags" && config.captureDispatchEnabled !== true)
         throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
       if (req.headers.authorization !== void 0)
@@ -3787,6 +3802,7 @@ function createCaptureRouter(options = {}) {
             enabled: true,
             connected: true,
             dispatchEnabled: config.captureDispatchEnabled === true,
+            testLocalId: testLocalId ?? null,
             projectId: policy.projectId
           });
         const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

@@ -3,6 +3,21 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+On 2026-10-04, after confirming the shared room picker worked, the owner said
+“agreed, build it” to a controlled test: enable delivery for the existing approved
+account/project, create one clearly labelled défaut with one photo and selected
+room/detail, and verify the saved record in ARCHIDOC.
+
+**Why:** This explicitly advances beyond the earlier rooms-only scope. Do not
+keep asking whether capture-test implementation is wanted.
+
+**How to apply:** Build the bounded test without enabling unrelated queues or
+users/projects. Use the delegated browser/BFF write contract, not the native
+room-read grant or legacy intake. User publication remains separate; successful
+submission is not proof of the saved photo/classification/location. A single
+fixed release-wide capture ID must survive reconnection and replay, rather than
+allowing a fresh test on each session. Changing that ID expands the test.
+
 The current room-label connection work excludes photo uploads, storage/CORS
 confirmation and cleanup. They are not prerequisites for reading rooms.
 

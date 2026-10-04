@@ -109,7 +109,11 @@ async function run(record, request, opts = {}) {
   let ready = true;
   const dispatcher = new Dispatcher({
     request,
-    access: () => ({ ready, projectId: record.projectId }),
+    access: () => ({
+      ready,
+      projectId: record.projectId,
+      testLocalId: opts.unconfigured ? undefined : record.localId,
+    }),
     changed: async () => {},
     paused: (code) => {
       ready = false;
@@ -134,6 +138,35 @@ test("photo-only contract excludes extra submission fields and secret storage", 
   const secret = fixture();
   secret.uploadTicket = "must-not-be-stored";
   assert.equal(validRecord(secret), false);
+});
+
+test("only the nominated record dispatches; other queued records remain untouched", async () => {
+  const nominated = fixture("submit");
+  const unrelated = fixture("submit");
+  const sent = [];
+  const result = await run(
+    nominated,
+    async (_path, body) => {
+      sent.push(body.localId);
+      return receipt;
+    },
+    { secondRecord: unrelated },
+  );
+  assert.deepEqual(sent, [nominated.localId]);
+  assert.equal(result.state, "acknowledged");
+  assert.deepEqual(records.get(unrelated.localId), unrelated);
+});
+
+test("missing nominated ID sends nothing and does not spend retries", async () => {
+  const nominated = fixture("submit");
+  const result = await run(
+    nominated,
+    async () => {
+      assert.fail("No network request is permitted");
+    },
+    { unconfigured: true },
+  );
+  assert.deepEqual(result, nominated);
 });
 test("submit checkpoint replay never requests another upload", async () => {
   const r = fixture("submit");

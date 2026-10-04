@@ -17,7 +17,10 @@
         <div>
           <div class="eyebrow">On site / Evidence, not automation</div>
           <h1>A photo. A clear record.</h1>
-          <p class="muted">Manual field evidence for your approved project.</p>
+          <p class="muted">
+            One controlled défaut photo test for your approved account and
+            project.
+          </p>
         </div>
         <div class="eyebrow" id="network-state">Checking connection</div>
       </div>
@@ -33,13 +36,24 @@
       </section>
       <p id="auth-outcome" class="status error" role="alert" hidden></p>
       <p id="global-error" class="status error" role="alert" hidden></p>
+      <section class="status" aria-label="Controlled test">
+        <p id="test-message" role="status" aria-live="polite">
+          Checking test configuration…
+        </p>
+        <p id="test-id" class="test-id"></p>
+        <p class="note">
+          Fresh browser capture consent is required. The Rooms connection
+          remains read-only. Saving never starts delivery; sending creates a
+          real ARCHIDOC record.
+        </p>
+      </section>
       <div id="project" class="project" aria-live="polite">
         <span class="skeleton"></span><span class="skeleton"></span>
       </div>
       <div class="layout">
         <section class="panel">
           <div class="panel-head">
-            <h2>New field record</h2>
+            <h2>One test record</h2>
             <span class="step">01 / CAPTURE</span>
           </div>
           <form id="capture-form">
@@ -65,9 +79,8 @@
               <div class="row">
                 <label class="field"
                   ><span>Record type</span
-                  ><select id="type">
+                  ><select id="type" disabled>
                     <option value="defaut">Défaut · defect</option>
-                    <option value="reserve">Réserve · draft</option>
                   </select></label
                 >
                 <label class="field"
@@ -79,10 +92,6 @@
                   </select></label
                 >
               </div>
-              <p id="reserve-note" class="note" hidden>
-                A réserve is an unlinked architect-side draft. It is not a
-                formal PV reserve and does not change a signed PV.
-              </p>
               <label class="field"
                 ><span>Title <small>Required</small></span
                 ><input
@@ -91,6 +100,10 @@
                   maxlength="240"
                   placeholder="e.g. Crack at window reveal"
               /></label>
+              <p class="note">
+                The title is saved with exactly one “TEST — ” prefix (240
+                characters total).
+              </p>
               <label class="field"
                 ><span
                   >Description <small>Optional · your words only</small></span
@@ -110,6 +123,28 @@
               <button id="reload-rooms" type="button" class="quiet">
                 Reload rooms
               </button>
+              <label class="field">
+                <span
+                  >Location detail
+                  <small>Optional · manual description</small></span
+                >
+                <input
+                  id="location-detail"
+                  placeholder="e.g. Left side of window reveal"
+                  aria-describedby="location-help location-error"
+                />
+              </label>
+              <p id="location-help" class="note">
+                An exact room reference is kept unchanged, followed by “ — ” and
+                your detail when provided. Maximum 500 UTF-16 code units
+                combined.
+              </p>
+              <p
+                id="location-error"
+                class="field-error"
+                role="alert"
+                hidden
+              ></p>
               <label class="field"
                 ><span>Contractor <small>Optional · manual name</small></span
                 ><input
@@ -122,10 +157,11 @@
               </p>
               <div class="submit-bar">
                 <button id="save" type="submit" class="primary">
-                  Save photo record</button
+                  Save test locally</button
                 ><span class="note"
-                  >Saved to this browser before sending. Keep this browser's
-                  data until confirmed.</span
+                  >Local save only. Then deliberately choose “Send this test”.
+                  Keep this browser's data and check the actual result in
+                  ARCHIDOC.</span
                 >
               </div>
             </fieldset>
@@ -140,9 +176,16 @@
         <section class="panel">
           <div class="panel-head">
             <h2>Delivery log <span id="queue-count" class="muted"></span></h2>
-            <span class="step">02 / CONFIRM</span>
+            <span class="step">02 / SEND &amp; REVIEW</span>
           </div>
           <p id="dispatcher-message" class="note" aria-live="polite"></p>
+          <button id="send-test" type="button" class="primary" disabled>
+            Send this test
+          </button>
+          <p class="note">
+            A received response is not verification. Check the actual photo,
+            défaut classification and location in ARCHIDOC.
+          </p>
           <div id="queue" aria-live="polite"></div>
           <p class="note">
             Each saved record keeps its original ID and photo. Uncertain

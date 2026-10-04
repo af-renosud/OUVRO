@@ -12,6 +12,7 @@ import {
   capturePilotEnabled,
   photoSchema,
   captureSchema,
+  captureTestId,
 } from "../capture-policy";
 import {
   AUDIENCE,
@@ -33,19 +34,20 @@ const photo = {
 };
 const capture = {
   localId: id,
-  type: "reserve",
-  title: "Synthetic test",
+  type: "defaut",
+  title: "TEST — Synthetic test",
   location: "SALON",
   capturedAt: "2026-10-02T12:00:00Z",
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-async function fixture() {
+async function fixture(expectedLocation = "SALON") {
   const config: Config = {
     profile: "production",
     captureEnabled: true,
     captureDispatchEnabled: true,
+    captureTestLocalId: id,
     secret: "synthetic-client",
     key: Buffer.alloc(32, 1),
     integrationKey: "synthetic-integration",
@@ -164,7 +166,7 @@ async function fixture() {
     if (path.endsWith("/snags")) {
       const body = JSON.parse(init.body as string);
       assert.equal(body.uploadTicket, ticket);
-      assert.equal(body.location, "SALON");
+      assert.equal(body.location, expectedLocation);
       const duplicate = committed;
       committed = true;
       if (loseResponse) {
@@ -306,6 +308,87 @@ test("disabled capture API makes no upstream requests; legacy read consent is no
       403,
     );
     assert.equal(f.calls.length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("single-test configuration fails closed and only exposes its ID after consent", async () => {
+  const f = await fixture();
+  try {
+    for (const value of [undefined, "", "not-a-uuid", id.toUpperCase() + " "]) {
+      assert.equal(captureTestId(value), undefined);
+      f.config.captureTestLocalId = value;
+      for (const [route, body] of [
+        ["uploads", photo],
+        ["snags", capture],
+      ] as const) {
+        const response = await f.request(
+          `/capture-pilot/projects/approved/${route}`,
+          body,
+        );
+        assert.equal(response.status, 503);
+        assert.deepEqual(await response.json(), {
+          error: "CAPTURE_TEST_NOT_CONFIGURED",
+        });
+      }
+    }
+    assert.equal(f.calls.length, 0);
+    f.config.captureTestLocalId = id;
+    const status = await (await f.request("/capture-pilot/status")).json();
+    assert.equal(status.testLocalId, id);
+    delete f.session.grants.approved.scope;
+    assert.equal(
+      (await (await f.request("/capture-pilot/status")).json()).testLocalId,
+      undefined,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("other record IDs, reserves and unlabelled captures cannot reach ARCHIDOC", async () => {
+  const f = await fixture();
+  try {
+    const other = "22222222-2222-4222-8222-222222222222";
+    for (const [route, body, status] of [
+      ["uploads", { ...photo, localId: other }, 403],
+      ["snags", { ...capture, localId: other }, 403],
+      ["snags", { ...capture, type: "reserve" }, 400],
+      ["snags", { ...capture, title: "Unlabelled" }, 400],
+    ] as const) {
+      const response = await f.request(
+        `/capture-pilot/projects/approved/${route}`,
+        body,
+      );
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), { error: "CAPTURE_TEST_ONLY" });
+    }
+    assert.equal(f.calls.length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the test payload preserves exact room reference and manual detail", async () => {
+  const location = "  SALON  — près de la porte";
+  const f = await fixture(location);
+  try {
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/uploads", photo))
+        .status,
+      201,
+    );
+    const response = await f.request("/capture-pilot/projects/approved/snags", {
+      ...capture,
+      location,
+    });
+    assert.equal(response.status, 201);
+    const sent = f.calls.find((call) => call.path.endsWith("/snags"));
+    const body = JSON.parse(sent!.init.body as string);
+    assert.equal(body.location, location);
+    assert.equal(body.type, "defaut");
+    assert.equal(body.title, capture.title);
   } finally {
     await f.close();
   }
@@ -486,7 +569,7 @@ test("lost submission response replays exactly, including signed expired ticket;
       (
         await f.request("/capture-pilot/projects/approved/snags", {
           ...capture,
-          title: "Changed",
+          title: "TEST — Changed",
         })
       ).status,
       409,

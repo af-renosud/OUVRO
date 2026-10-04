@@ -22,7 +22,12 @@ let previewURL = "";
 let photoVersion = 0;
 let generation = 0;
 let storageReady = false;
-let correcting = "";
+let testLocalId = null;
+let testRecord = null;
+// Memory-only authorization for this tab, never restored from local storage.
+let sendRequested = false;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let consentRequired = false;
 const outcome = new URL(location.href).searchParams.get("archidocAuth");
 // Remove all OAuth callback parameters before bootstrap, rendering, or storage.
@@ -39,6 +44,46 @@ function showError(text = "") {
   $("global-error").textContent = text;
   $("global-error").hidden = !text;
 }
+function eligibleTest(record) {
+  return !!(
+    testLocalId &&
+    record?.localId === testLocalId &&
+    record.projectId === approvedProjectId &&
+    record.fields?.localId === testLocalId &&
+    record.fields.type === "defaut" &&
+    typeof record.fields.title === "string" &&
+    record.fields.title.startsWith("TEST — ")
+  );
+}
+function canSendTest() {
+  return (
+    enabled &&
+    connected &&
+    dispatchEnabled &&
+    !!csrf &&
+    !busy &&
+    storageReady &&
+    navigator.onLine &&
+    dispatcher.supported() &&
+    eligibleTest(testRecord) &&
+    ["queued", "sending", "retry"].includes(testRecord.state) &&
+    !(testRecord.nextAttemptAt > Date.now())
+  );
+}
+function locationValue() {
+  // Never trim or otherwise normalize an approved reference.
+  const reference = $("room").value;
+  const detail = $("location-detail").value.trim();
+  return reference && detail ? `${reference} — ${detail}` : reference || detail;
+}
+function validateLocation() {
+  const invalid = locationValue().length > 500;
+  $("location-error").textContent = invalid
+    ? `Location is ${locationValue().length} UTF-16 code units; maximum 500. Shorten the manual detail or choose another approved reference. The reference will not be trimmed.`
+    : "";
+  $("location-error").hidden = !invalid;
+  return !invalid;
+}
 function controls() {
   $("connect").disabled =
     busy || !enabled || connected || !csrf || !navigator.onLine;
@@ -48,18 +93,31 @@ function controls() {
   $("capture-fields").disabled =
     !approvedProjectId ||
     !enabled ||
+    !testLocalId ||
+    !!testRecord ||
     !storageReady ||
     busy ||
-    typeof crypto.randomUUID !== "function" ||
     !crypto.subtle;
-  $("save").disabled = !photo;
+  $("save").disabled = !photo || !testLocalId || !!testRecord;
+  $("save").textContent = dispatchEnabled
+    ? "Save test locally · send separately"
+    : "Save test locally only";
+  $("send-test").disabled = !canSendTest() || sendRequested;
+  $("test-message").textContent = !testLocalId
+    ? "Test not configured. Saving and sending are disabled; capture consent can still be approved when enabled."
+    : testRecord
+      ? "This test ID already has a retained record. Saving another photo or replacing it is disabled, including after reload."
+      : "One configured défaut test. Save one photo locally, then explicitly send it.";
+  $("test-id").textContent = testLocalId
+    ? `Configured test ID: ${testLocalId}`
+    : "";
   $("reload-rooms").disabled = busy || !connected || !navigator.onLine;
   $("network-state").textContent = navigator.onLine
     ? "Browser online"
     : "Offline · stored here";
-  if (typeof crypto.randomUUID !== "function" || !crypto.subtle) {
+  if (!crypto.subtle) {
     $("form-message").textContent =
-      "Capture is disabled: use HTTPS in a current browser with cryptographic UUID and checksum support.";
+      "Capture is disabled: use HTTPS in a current browser with checksum support.";
   }
 }
 async function request(path, body) {
@@ -91,6 +149,7 @@ async function request(path, body) {
 }
 function pauseAccess(code) {
   ++generation;
+  sendRequested = false;
   dispatchEnabled = false;
   if (code === "CAPTURE_DISPATCH_PAUSED") {
     dispatcher.stop();
@@ -120,8 +179,17 @@ function pauseAccess(code) {
 const dispatcher = new Dispatcher({
   request,
   access: () => ({
-    ready: enabled && connected && dispatchEnabled && !!csrf && !busy,
+    ready:
+      enabled &&
+      connected &&
+      dispatchEnabled &&
+      !!testLocalId &&
+      sendRequested &&
+      storageReady &&
+      !!csrf &&
+      !busy,
     projectId: approvedProjectId,
+    testLocalId,
   }),
   changed: renderQueue,
   paused: pauseAccess,
@@ -143,6 +211,7 @@ async function renderQueue() {
       (a, b) => b.createdAt - a.createdAt,
     );
     storageReady = true;
+    testRecord = records.find((r) => r.localId === testLocalId) || null;
     $("queue-count").textContent = `(${records.length})`;
     const fragment = document.createDocumentFragment();
     if (!records.length) {
@@ -172,10 +241,11 @@ async function renderQueue() {
         retry: "Paused · retry available",
         blocked: "Stopped · correction needed",
         excluded: "Excluded · retained",
-        acknowledged: "Confirmed",
+        acknowledged: "Response received · not verified",
       };
       const excludedProject =
         r.projectId !== approvedProjectId && r.state !== "acknowledged";
+      const unrelated = !eligibleTest(r);
       item.append(
         textNode(
           "h3",
@@ -187,9 +257,11 @@ async function renderQueue() {
       item.append(
         textNode(
           "span",
-          excludedProject
-            ? "Paused · different approved project"
-            : labels[r.state] || "Retained · not dispatched",
+          unrelated
+            ? "Paused · outside this controlled test"
+            : excludedProject
+              ? "Paused · different approved project"
+              : labels[r.state] || "Retained · not dispatched",
           `badge${["retry", "blocked", "excluded"].includes(r.state) ? " problem" : ""}`,
         ),
       );
@@ -205,7 +277,14 @@ async function renderQueue() {
         item.append(
           textNode(
             "p",
-            reasons[r.reason] ||
+            ([
+              "INVALID_REQUEST",
+              "INVALID_PHOTO",
+              "PHOTO_CONTENT_MISMATCH",
+              "ROOM_NOT_IN_PROJECT",
+            ].includes(r.reason)
+              ? "Delivery stopped. The original record is retained; corrected copies are disabled for this controlled test."
+              : reasons[r.reason]) ||
               "Delivery stopped. The original record is retained for review.",
             "queue-reason",
           ),
@@ -214,18 +293,21 @@ async function renderQueue() {
         item.append(
           textNode(
             "p",
-            "Received by ARCHIDOC. This record will not be sent again.",
+            `ARCHIDOC response received, not verified. ARCHIDOC record ID: ${r.archidocSnagId || "not available"}. Check the actual photo, défaut classification and location in ARCHIDOC. This record will not be sent again.`,
             "note",
           ),
         );
       const actions = document.createElement("div");
       actions.className = "queue-actions";
-      if (r.state === "retry" && !excludedProject) {
+      if (r.state === "retry") {
         const retry = textNode("button", "Retry same record");
         retry.type = "button";
         retry.dataset.action = "retry";
         const waiting = r.nextAttemptAt > Date.now();
         retry.disabled =
+          unrelated ||
+          !sendRequested ||
+          busy ||
           !connected ||
           !dispatchEnabled ||
           !enabled ||
@@ -233,6 +315,7 @@ async function renderQueue() {
           !dispatcher.supported() ||
           waiting;
         retry.onclick = () => {
+          if (!eligibleTest(r) || !sendRequested || !canSendTest()) return;
           retry.disabled = true;
           void dispatcher
             .retry(r.localId)
@@ -262,10 +345,9 @@ async function renderQueue() {
         const copy = textNode("button", "Create corrected copy");
         copy.type = "button";
         copy.dataset.action = "correct";
-        copy.disabled = excludedProject || !approvedProjectId || busy;
-        copy.onclick = () => {
-          void correctRecord(r);
-        };
+        copy.disabled = true;
+        copy.title =
+          "Corrected copies and new IDs are not permitted in this one-record test.";
         actions.append(copy);
       }
       item.append(actions);
@@ -275,6 +357,8 @@ async function renderQueue() {
     controls();
   } catch {
     storageReady = false;
+    sendRequested = false;
+    dispatcher.stop();
     showError(
       "Local photo storage is unavailable. Saving and delivery are disabled; allow this site's browser storage and check access again.",
     );
@@ -344,6 +428,7 @@ async function checkAccess() {
   if (busy) return;
   const version = ++generation;
   busy = true;
+  sendRequested = false;
   connected = false;
   dispatcher.stop();
   controls();
@@ -361,6 +446,15 @@ async function checkAccess() {
     if (version !== generation) return;
     enabled = status.enabled === true;
     dispatchEnabled = status.dispatchEnabled === true;
+    if (
+      status.testLocalId !== null &&
+      status.testLocalId !== undefined &&
+      (typeof status.testLocalId !== "string" || !UUID.test(status.testLocalId))
+    ) {
+      testLocalId = null;
+      throw new CaptureError(0, "INVALID_RESPONSE");
+    }
+    testLocalId = status.testLocalId || null;
     if (!enabled) {
       approvedProjectId = "";
       rooms = [];
@@ -443,10 +537,10 @@ async function checkAccess() {
     }
     if (version !== generation) return;
     $("connection-message").textContent = dispatchEnabled
-      ? "Capture access verified. Photo records are saved here first, then delivered to your approved project."
+      ? "Capture access verified. Save the one configured test locally, then deliberately choose Send this test. Nothing is sent by opening this page or checking access."
       : "Capture access verified; delivery remains disabled. Records can be saved locally, but no queued photo will be uploaded or submitted.";
     $("dispatcher-message").textContent = dispatcher.supported()
-      ? "Delivery uses a single browser-tab dispatcher. Offline records wait here."
+      ? "Delivery is waiting for your explicit Send this test action. Other records remain paused and retained."
       : "";
   } catch (error) {
     if (version !== generation) return;
@@ -476,7 +570,6 @@ async function checkAccess() {
     busy = false;
     controls();
     await renderQueue();
-    dispatcher.kick();
   }
 }
 
@@ -489,6 +582,7 @@ $("reload-rooms").onclick = () => {
 $("connect").onclick = async () => {
   if (busy || !enabled || connected || !csrf) return;
   busy = true;
+  sendRequested = false;
   controls();
   dispatcher.stop();
   showError();
@@ -532,6 +626,7 @@ $("connect").onclick = async () => {
 $("logout").onclick = async () => {
   if (busy || !csrf) return;
   busy = true;
+  sendRequested = false;
   ++generation;
   dispatcher.stop();
   controls();
@@ -569,8 +664,43 @@ $("logout").onclick = async () => {
     await renderQueue();
   }
 };
-$("type").onchange = () => {
-  $("reserve-note").hidden = $("type").value !== "reserve";
+$("location-detail").oninput = validateLocation;
+$("room").onchange = validateLocation;
+
+$("send-test").onclick = async () => {
+  if (!canSendTest() || sendRequested) return;
+  const version = generation;
+  const configuredId = testLocalId;
+  try {
+    // Re-read storage before enabling dispatch: never rely on a stale card.
+    const records = await listRecords();
+    if (version !== generation || configuredId !== testLocalId) return;
+    testRecord = records.find((r) => r.localId === testLocalId) || null;
+    if (!canSendTest()) {
+      await renderQueue();
+      return;
+    }
+    if (
+      !confirm(
+        `Send this one test to ARCHIDOC?\nID: ${testLocalId}\nThis creates a real défaut record with its photo in the approved project. A received response does not verify the photo, classification or location; check them in ARCHIDOC.`,
+      )
+    )
+      return;
+    sendRequested = true;
+    controls();
+    $("dispatcher-message").textContent =
+      "Sending explicitly authorized for this test in this tab only. Other records remain paused.";
+    if (testRecord.state === "retry") await dispatcher.retry(testLocalId);
+    else dispatcher.kick();
+    await renderQueue();
+  } catch {
+    sendRequested = false;
+    dispatcher.stop();
+    showError(
+      "Could not safely start this test. It is retained; check access and try again.",
+    );
+    controls();
+  }
 };
 
 function resetPhoto() {
@@ -881,25 +1011,64 @@ $("photo").onchange = async () => {
 };
 $("capture-form").onsubmit = async (event) => {
   event.preventDefault();
-  if (busy || !approvedProjectId || !enabled || !storageReady || !photo) return;
-  const title = $("title").value.trim();
-  if (!title) {
+  if (
+    busy ||
+    !approvedProjectId ||
+    !enabled ||
+    !storageReady ||
+    !testLocalId ||
+    testRecord ||
+    !photo ||
+    !crypto.subtle
+  )
+    return;
+  let manualTitle = $("title").value.trim();
+  while (manualTitle === "TEST —" || manualTitle.startsWith("TEST — ")) {
+    manualTitle =
+      manualTitle === "TEST —"
+        ? ""
+        : manualTitle.slice("TEST — ".length).trim();
+  }
+  if (!manualTitle) {
+    $("form-message").textContent =
+      "Enter a manual title after the TEST — prefix.";
     $("title").focus();
     return;
   }
-  const location = $("room").value;
+  const title = `TEST — ${manualTitle}`;
+  if (title.length > 240) {
+    $("form-message").textContent =
+      "Title including the TEST — prefix must be at most 240 characters.";
+    $("title").focus();
+    return;
+  }
+  const reference = $("room").value;
   if (
-    location &&
-    (!roomsReady || !rooms.some((r) => r.reference === location))
+    reference &&
+    (!roomsReady || !rooms.some((r) => r.reference === reference))
   ) {
     $("form-message").textContent =
       "Reload rooms and choose an exact approved room reference.";
     return;
   }
-  const localId = crypto.randomUUID();
+  if (!validateLocation()) {
+    $("location-detail").focus();
+    return;
+  }
+  if (
+    dispatchEnabled &&
+    !confirm(
+      "This test is intended to create a real ARCHIDOC défaut record with one photo in the approved project. Save it locally now? Nothing will be sent until you separately choose Send this test.",
+    )
+  )
+    return;
+  const location = locationValue();
+  const localId = testLocalId;
+  const projectId = approvedProjectId;
+  const version = generation;
   const fields = {
     localId,
-    type: $("type").value,
+    type: "defaut",
     title,
     severity: $("severity").value,
     capturedAt: new Date().toISOString(),
@@ -910,12 +1079,30 @@ $("capture-form").onsubmit = async (event) => {
     fields.contractorName = $("contractor").value.trim();
   if (location) fields.location = location;
   busy = true;
+  sendRequested = false;
+  dispatcher.stop();
   controls();
   try {
+    // Protect an existing configured ID, including records restored after reload
+    // or created by another tab. saveRecord also uses atomic add, never put.
+    const existing = (await listRecords()).find((r) => r.localId === localId);
+    if (existing) {
+      testRecord = existing;
+      $("form-message").textContent =
+        "This configured test ID is already retained. It cannot be overwritten or corrected into another record.";
+      return;
+    }
+    if (
+      version !== generation ||
+      localId !== testLocalId ||
+      projectId !== approvedProjectId ||
+      !enabled
+    )
+      return;
     await saveRecord({
       ...photo,
       localId,
-      projectId: approvedProjectId,
+      projectId,
       fields,
       stage: "upload",
       state: "queued",
@@ -924,13 +1111,11 @@ $("capture-form").onsubmit = async (event) => {
       createdAt: Date.now(),
     });
     $("capture-form").reset();
-    $("reserve-note").hidden = true;
     resetPhoto();
-    $("form-message").textContent = correcting
-      ? "Corrected copy saved with a new ID. The rejected original is still retained."
-      : "Saved to this browser. Delivery will proceed only when approved access and a safe connection are available.";
-    correcting = "";
-    $("save").textContent = "Save photo record";
+    $("form-message").textContent = dispatchEnabled
+      ? `Test ${localId} saved locally only. Choose Send this test to create the real ARCHIDOC record. No other records will be sent.`
+      : `Test ${localId} saved locally only. Delivery is disabled; no photo will be uploaded or submitted.`;
+    validateLocation();
     dispatcher.notify();
   } catch {
     $("form-message").textContent =
@@ -939,55 +1124,28 @@ $("capture-form").onsubmit = async (event) => {
     busy = false;
     controls();
     await renderQueue();
-    dispatcher.kick();
   }
 };
-async function correctRecord(record) {
-  if (
-    !confirm(
-      "Create a separate corrected draft? The stopped original will remain unchanged and will not be retried.",
-    )
-  )
-    return;
-  resetPhoto();
-  correcting = record.localId;
-  $("title").value = record.fields.title;
-  $("description").value = record.fields.description || "";
-  $("contractor").value = record.fields.contractorName || "";
-  $("type").value = record.fields.type;
-  $("severity").value = record.fields.severity || "minor";
-  $("reserve-note").hidden = record.fields.type !== "reserve";
-  if (record.reason === "ROOM_NOT_IN_PROJECT") await reloadRooms();
-  $("room").value =
-    record.reason === "ROOM_NOT_IN_PROJECT"
-      ? ""
-      : rooms.some((r) => r.reference === record.fields.location)
-        ? record.fields.location
-        : "";
-  $("save").textContent = "Save corrected copy";
-  $("form-message").textContent =
-    "Review these fields and select a photograph. A new ID will be created only when you save. The original is retained.";
-  $("capture-form").scrollIntoView({ behavior: "smooth", block: "start" });
-  $("title").focus({ preventScroll: true });
-}
 window.addEventListener("offline", () => {
+  sendRequested = false;
+  dispatcher.stop();
   controls();
   $("dispatcher-message").textContent =
     "Offline: delivery is paused. Approved project captures can still be saved to this browser.";
 });
 window.addEventListener("online", () => {
+  sendRequested = false;
   controls();
   $("dispatcher-message").textContent =
     connected && dispatchEnabled
-      ? "Back online. Eligible saved records will resume within their retry budget."
+      ? "Back online. Nothing resumes automatically. Deliberately choose Send this test to continue."
       : "Back online. Check access or reconnect explicitly; authorization never refreshes automatically.";
   void renderQueue();
-  dispatcher.kick();
 });
 controls();
-if (typeof crypto.randomUUID !== "function" || !crypto.subtle) {
+if (!crypto.subtle) {
   showError(
-    "Safe photo capture needs a secure browser with cryptographic UUID and checksum support. Use HTTPS in a current browser; no photo can be saved here yet.",
+    "Safe photo capture needs a secure browser with checksum support. Use HTTPS in a current browser; no photo can be saved here yet.",
   );
 }
 void renderQueue();
