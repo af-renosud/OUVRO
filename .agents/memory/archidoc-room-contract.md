@@ -3,6 +3,15 @@ name: ARCHIDOC room text and access contract
 description: Maintainer-confirmed text-only room selection and cross-app authorization constraints.
 ---
 
+The owner confirmed the published Safari room pilot returned five room labels
+on 2026-10-04, with a screenshot. Treat browser room reads as live-verified.
+
+**Why:** This is owner-provided live evidence beyond synthetic fixtures.
+
+**How to apply:** Do not reopen storage/CORS or upstream publication work for
+this already-working room read. Do not extend the confirmation to native
+authentication, the capture-form picker, DQE or documents.
+
 Room selection is a text convenience, not a structured room relationship. Preserve the exact room reference in `location`, optionally followed by additional detail; do not invent stable IDs.
 
 **Why:** On 2026-09-29 the ARCHIDOC maintainer confirmed rooms are mutable reference strings and snag intake discards unknown fields. The coordinated approach deliberately matches ARCHIDOC's text-based localisation rather than adding a database relationship.

@@ -39,7 +39,14 @@ saved references remain unchanged.
   in a new unsigned-in request. Live capture status returned HTTP 200, enabled
   false. Production capture and dispatch settings remain absent/off.
 
-## Not verified / not complete
+## Subsequent live confirmation
+
+On 4 October 2026 the owner supplied a Safari screenshot and explicitly confirmed
+seeing the rooms. The published browser pilot showed “Connected. ARCHIDOC
+returned 5 room(s)” with five plain labels. This establishes the approved
+production browser room read, not native-app authentication or picker behavior.
+
+## Earlier verification limitations
 
 There was no authorized ARCHIDOC session in the test browser: real project room
 labels have not been verified this turn. The development pilot intentionally
@@ -54,7 +61,6 @@ without entering capture, so its selected-room reset was inspected in source but
 not browser-verified.
 
 No OAuth initiation, upload, capture, production write or publication occurred.
-Changed UI code requires OUVRO publication for live verification, plus an
-authorized existing browser session. No ARCHIDOC publication is required by this
-handoff. Do not describe the end-to-end owner goal as completed until actual
-authorized labels and the relevant UI paths have been verified.
+At that earlier check the UI changes still needed publication. The owner's
+subsequent screenshot above confirms the live browser goal. Native-app
+readiness is assessed separately in mobile-room-readiness-2026-10-04.md.
