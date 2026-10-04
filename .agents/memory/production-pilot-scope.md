@@ -3,6 +3,19 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+The current room-label connection work excludes photo uploads, storage/CORS
+confirmation and cleanup. They are not prerequisites for reading rooms.
+
+**Why:** The owner's 2026-10-04 ARCHIDOC handoff narrowed the immediate goal to
+opening an authorized project and seeing its correct room labels, with no
+additional infrastructure burden.
+
+**How to apply:** Reuse existing project-scoped ARCHIDOC authorization and keep
+capture/delivery disabled. Preserve DQE/document access without weakening
+permissions. Do not claim ARCHIDOC is still cleared for another publication:
+the handoff says its previous approval was invalidated by subsequent changes;
+renew upstream release checks only if an upstream publication becomes necessary.
+
 For the bounded restricted-photo release/test, the owner accepts proceeding without a viable OUVRO production backup. Do not keep requesting that waived evidence as a prerequisite.
 
 **Why:** On 2026-10-04 the owner reported enabling backups with seven-day retention, stated that no viable backup was ready, and explicitly authorized continuing without one. Retention configuration is not proof of a usable restore point.

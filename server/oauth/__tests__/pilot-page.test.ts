@@ -163,8 +163,7 @@ test("plain and structured labels render with empty metadata and an empty-name r
   const rendered = p.nodes.get("rooms")!.children;
   assert.equal(rendered.length, 3);
   rooms.forEach((room, i) => {
-    assert.ok(rendered[i].textContent.includes(room.reference));
-    if (room.name) assert.ok(rendered[i].textContent.includes(room.name));
+    assert.equal(rendered[i].textContent, room.name.trim() || room.reference);
   });
   assert.deepEqual(calls, [
     "/api/auth/archidoc/pilot",

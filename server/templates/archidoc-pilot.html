@@ -98,7 +98,7 @@
           if (!room || typeof room.name !== "string" || typeof room.reference !== "string" ||
               typeof room.floor !== "string" || typeof room.roomNumber !== "string") throw new Error("INVALID_ROOM_REFERENCES");
           const item = document.createElement("li");
-          item.textContent = room.name + " — " + room.reference + " (floor: " + room.floor + ", room number: " + room.roomNumber + ")";
+          item.textContent = room.name.trim() ? room.name : room.reference;
           return item;
         });
         if (!current(version)) return;

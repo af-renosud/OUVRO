@@ -143,6 +143,15 @@ export default function SnagDetailsScreen() {
     RoomSelection | undefined
   >();
   const [showRoomPicker, setShowRoomPicker] = useState(false);
+  const [roomProject, setRoomProject] = useState(projectId);
+  // Navigation can reuse this screen for another project. Clear the selection
+  // synchronously, before it can be displayed or submitted for the new project.
+  if (roomProject !== projectId) {
+    setRoomProject(projectId);
+    setRoomSelection(undefined);
+    setShowRoomPicker(false);
+    setRoomsAccessLost(false);
+  }
   useEffect(
     () =>
       onRoomAccessLoss((p) => {
@@ -246,7 +255,7 @@ export default function SnagDetailsScreen() {
   };
 
   const roomLabel = roomSelection
-    ? [roomSelection.reference, roomSelection.name].filter(Boolean).join(" — ")
+    ? roomSelection.name?.trim() || roomSelection.reference
     : "";
 
   const pickRoom = (room: ProjectRoom | undefined) => {
@@ -494,12 +503,12 @@ export default function SnagDetailsScreen() {
           projectId={projectId}
           onConnected={connectedRooms}
         />
-        {roomsResult?.fromCache && !roomsError ? (
+        {roomsResult?.fromCache && !roomsError && !roomsAccessLost ? (
           <ThemedText>
             Pièces hors ligne — copie précédemment autorisée, non actualisée.
           </ThemedText>
         ) : null}
-        {roomsError ? (
+        {roomsError || roomsAccessLost ? (
           <Pressable onPress={() => refetchRooms()} style={styles.staleHintRow}>
             <Feather name="alert-circle" size={13} color={theme.textTertiary} />
             <ThemedText
@@ -617,7 +626,7 @@ export default function SnagDetailsScreen() {
                 <ThemedText style={styles.emptyPicker}>
                   {roomsLoading
                     ? "Chargement des pièces…"
-                    : roomsError
+                    : roomsError || roomsAccessLost
                       ? `${roomErrorLabel}. Saisissez une localisation libre.`
                       : "Aucune pièce disponible pour ce projet"}
                 </ThemedText>
@@ -646,7 +655,7 @@ export default function SnagDetailsScreen() {
                 >
                   <View style={styles.contractorTextWrap}>
                     <ThemedText style={styles.contractorName}>
-                      {[item.reference, item.name].filter(Boolean).join(" — ")}
+                      {item.name.trim() ? item.name : item.reference}
                     </ThemedText>
                   </View>
                   {roomSelection?.reference === item.reference ? (
