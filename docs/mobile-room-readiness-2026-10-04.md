@@ -2,6 +2,9 @@
 
 ## Verdict
 
+This section records the pre-implementation assessment. The owner subsequently
+approved implementing native room reads; see the implementation update below.
+
 **No-go for a rooms-only test inside the native picker. Republishing unchanged
 code will not fix this.** The approved Safari room-list page is already verified
 by the owner. Continue using that page; no further publication is required for
@@ -44,3 +47,50 @@ this assessment. Do not disable the production pilot boundary to enable it.
 
 No application code, settings, schema, captures or credentials changed.
 No publication, upload, device test or new native build was performed.
+
+## Subsequent implementation
+
+The owner approved the native rooms-only plan and requested implementation.
+
+- A standalone Rooms tab now provides a read-only list without project browsing,
+  capture mode, media or capture submission. Its capture button is hidden.
+- A no-store bootstrap exposes only whether the production pilot is enabled and
+  its pinned project. No account identity, session or room content is exposed.
+- Native Bearer access is allowed only for project-scoped status and rooms under
+  the enabled pilot. Every read verifies the native client, exact room-read
+  scope, current token validity and the approved subject/project. Browser
+  start/callback/pilot/logout routes are not opened to native Bearer requests.
+- The native device-code flow remains mounted when the app returns from the
+  external consent browser. Room labels are cleared on access loss, disconnect
+  and backgrounding, and stale list responses are discarded.
+- Production settings, database schema and capture/delivery permissions were
+  not changed.
+
+### Verification and release boundary
+
+211 focused server OAuth/pilot/capture-boundary and native OAuth protocol tests
+passed. TypeScript and the server production build passed.
+
+Production-mode Expo exports succeeded for both iOS and Android. Focused lint
+has no errors (two generation-ref cleanup warnings in the new screen).
+The Expo web browser pass used explicit synthetic API fixtures: Rooms was
+accessible despite the separate Projects CORS failure, showed label/reference
+fallback, hid the capture button, refreshed, and cleared labels on logout without
+restoring a deliberately delayed response. The disabled bootstrap state was also
+verified. These fixtures are not evidence of a real native grant.
+
+After that pass, initial room reads were deferred until connected status is
+confirmed, and refresh is disabled until connected. This prevents an eager
+unauthenticated room read from cancelling pending device consent. TypeScript,
+focused lint and both production-mode native exports passed on the final source.
+
+The live ARCHIDOC discovery document advertises device-code and refresh-token
+grants and the room-read scope. No live OAuth flow was initiated: native client
+registration, successful owner consent and the actual phone-loaded bundle still
+require a post-publication device check.
+
+Publish OUVRO using its existing build, which rebuilds Expo iOS/Android bundles
+and the backend. Reload the published entry in Expo Go, open Rooms and complete
+the explicit ARCHIDOC connection for the approved account/project. Do not infer
+success from the previously verified Safari page. No ARCHIDOC code change or
+publication has been established as necessary.

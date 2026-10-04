@@ -25,7 +25,10 @@ export function ArchidocConnection({
     const check = () =>
       authStatus(projectId)
         .then((s) => {
-          if (mounted) setStatus(s);
+          if (mounted) {
+            setStatus(s);
+            if (s.connected) onConnected();
+          }
         })
         .catch(() => {
           if (mounted) setError("Connexion ARCHIDOC indisponible. Réessayez.");
@@ -48,7 +51,7 @@ export function ArchidocConnection({
       foreground.remove();
       if (Platform.OS !== "web") nativeOAuth.cancel();
     };
-  }, [projectId]);
+  }, [projectId, onConnected]);
   useEffect(() => {
     if (!device) return;
     let mounted = true;
@@ -57,10 +60,13 @@ export function ArchidocConnection({
         .poll(AppState.currentState === "active")
         .then(async (grant) => {
           if (grant && mounted) {
-            setDevice(undefined);
-            setBusy(false);
-            setStatus(await authStatus(projectId));
-            onConnected();
+            const current = await authStatus(projectId);
+            if (mounted) {
+              setDevice(undefined);
+              setBusy(false);
+              setStatus(current);
+              if (current.connected) onConnected();
+            }
           }
         })
         .catch((e) => {

@@ -892,6 +892,98 @@ test("callback issuer must exactly match canonical identity and cannot be duplic
     await f.close();
   }
 });
+test("production native room bootstrap exposes only the pinned project", async () => {
+  const f = await fixture(async () => {
+    throw new Error("bootstrap must not contact ARCHIDOC");
+  });
+  try {
+    const r = await f.request("/auth/archidoc/native-rooms");
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await r.json(), { enabled: true, projectId: "p" });
+    assert.equal(f.store.calls, 0);
+    assert.equal(
+      (await f.request("/auth/archidoc/native-rooms?projectId=q")).status,
+      400,
+    );
+  } finally {
+    await f.close();
+  }
+  const disabled = await fixture(async () => json({}), false);
+  try {
+    assert.deepEqual(
+      await (await disabled.request("/auth/archidoc/native-rooms")).json(),
+      { enabled: false },
+    );
+  } finally {
+    await disabled.close();
+  }
+});
+
+test("production native reads require pinned identity and never use browser cookies", async () => {
+  for (const patch of [
+    {},
+    { sub: "other-account" },
+    { client_id: "ouvro-web" },
+    { project_ids: ["q"] },
+    { scope: "ouvro:captures:write" },
+    { active: false },
+    { exp: 1 },
+  ]) {
+    let reads = 0;
+    const f = await fixture(async (url, init) => {
+      if (url.endsWith("/introspect"))
+        return json({ ...identity("ouvro-expo-go"), ...patch });
+      reads++;
+      assert.equal(url, "https://archiouvro.com/api/ouvro/projects/p/rooms");
+      assert.deepEqual(init.headers, {
+        Authorization: "Bearer native-read",
+        "X-OUVRO-API-Key": config.integrationKey,
+      });
+      return json({
+        projectId: "p",
+        rooms: [{ reference: "SALON", name: "", floor: "", roomNumber: "" }],
+      });
+    });
+    try {
+      const allowed = Object.keys(patch).length === 0;
+      const headers = {
+        Authorization: "Bearer native-read",
+        Cookie: "untrusted=x",
+      };
+      const r = await f.request("/project-rooms?projectId=p", { headers });
+      assert.equal(r.status === 200, allowed);
+      assert.equal(reads, allowed ? 1 : 0);
+      const status = await f.request("/auth/archidoc/status?projectId=p", {
+        headers,
+      });
+      assert.equal(status.status === 200, allowed);
+      if (allowed) {
+        const body = await status.json();
+        assert.equal(body.connected, true);
+        assert.equal(body.projectId, "p");
+        assert.equal(body.subject, "user");
+        assert.equal(body.csrfToken, undefined);
+      }
+      assert.equal(f.store.calls, 0);
+      assert.equal(
+        (await f.request("/project-rooms?projectId=q", { headers })).status,
+        403,
+      );
+      assert.equal(
+        (await f.request("/auth/archidoc/pilot", { headers })).status,
+        403,
+      );
+      assert.equal(
+        (await f.request("/auth/archidoc/start", { method: "POST", headers }))
+          .status,
+        403,
+      );
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test("native authenticated identity and rooms enforce exact introspection each request", async () => {
   let introspections = 0,
     reads = 0;

@@ -23,6 +23,19 @@ Do not claim ARCHIDOC is still cleared for another publication:
 the handoff says its previous approval was invalidated by subsequent changes;
 renew upstream release checks only if an upstream publication becomes necessary.
 
+The owner subsequently approved building a true read-only Rooms screen in the
+normal mobile app, including narrowly scoped native authorization for the
+already approved account/project.
+
+**Why:** On 2026-10-04 the owner said “build it” after the plan explicitly
+identified the capture-dependent entry point and blanket native rejection.
+
+**How to apply:** Native room-read implementation is now in scope; a Safari
+shortcut is not the requested replacement. Preserve exact account/project/client
+and scope verification, all capture/delivery restrictions and the user-controlled
+publication step. Live discovery advertising device authorization is not proof
+that the owner's device has completed consent or loaded the new bundle.
+
 For the bounded restricted-photo release/test, the owner accepts proceeding without a viable OUVRO production backup. Do not keep requesting that waived evidence as a prerequisite.
 
 **Why:** On 2026-10-04 the owner reported enabling backups with seven-day retention, stated that no viable backup was ready, and explicitly authorized continuing without one. Retention configuration is not proof of a usable restore point.

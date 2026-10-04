@@ -2845,7 +2845,8 @@ function createOAuthRouter(options = {}) {
         if (!allowed.includes(key) || params.getAll(key).length !== 1)
           throw new OAuthError(400, "invalid_request");
       const native = bearer(req);
-      if (native && production) throw new OAuthError(403, "PILOT_WEB_ONLY");
+      if (native && production && (!pilot?.enabled || !["status", "rooms"].includes(kind) || typeof req.query.projectId !== "string"))
+        throw new OAuthError(403, "PILOT_WEB_ONLY");
       if (native && (kind === "start" || kind === "logout" || kind === "callback"))
         throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
       const invalidatePolicy = async (session, locked) => {
@@ -3324,6 +3325,19 @@ function createOAuthRouter(options = {}) {
       return res.status(safe.status).json({ error: safe.code });
     }
   };
+  router.get("/auth/archidoc/native-rooms", (req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      Pragma: "no-cache",
+      "Referrer-Policy": "no-referrer"
+    });
+    if (Object.keys(req.query).length || req.headers.authorization)
+      return res.status(400).json({ error: "INVALID_REQUEST" });
+    const config = (options.config || configuration)();
+    if (config?.profile !== "production" || !config.pilot?.enabled)
+      return res.json({ enabled: false });
+    return res.json({ enabled: true, projectId: config.pilot.projectId });
+  });
   router.get("/auth/archidoc/status", run("status"));
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/start", run("start"));
