@@ -10,9 +10,16 @@ confirmation and cleanup. They are not prerequisites for reading rooms.
 opening an authorized project and seeing its correct room labels, with no
 additional infrastructure burden.
 
-**How to apply:** Reuse existing project-scoped ARCHIDOC authorization and keep
-capture/delivery disabled. Preserve DQE/document access without weakening
-permissions. Do not claim ARCHIDOC is still cleared for another publication:
+The owner explicitly selected “Finish room labels only” on 2026-10-04 after
+being told that production DQE/document routes are deliberately blocked.
+
+**Why:** This resolves the handoff's ambiguity about preserving document access:
+the owner chose not to extend this production pilot to projects/DQE/documents.
+
+**How to apply:** Reuse existing project-scoped ARCHIDOC authorization, keep
+capture/delivery disabled, and leave the production DQE/document restrictions
+intact. Do not make DQE/document verification a prerequisite for finishing rooms.
+Do not claim ARCHIDOC is still cleared for another publication:
 the handoff says its previous approval was invalidated by subsequent changes;
 renew upstream release checks only if an upstream publication becomes necessary.
 

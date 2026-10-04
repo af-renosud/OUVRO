@@ -5,6 +5,11 @@
 Rooms only: existing project-scoped authorization, no photo uploads, storage
 configuration, cleanup, permission changes or production setting changes.
 
+The owner explicitly confirmed “Finish room labels only” on 4 October 2026.
+Production DQE/document restrictions remain intact; their browser verification is
+out of scope and is not a release prerequisite for this room-only work. Use the
+existing authorized browser room pilot without entering the capture flow.
+
 ## Findings and minimal changes
 
 The client already maps ARCHIDOC project_id (falling back to id) into the project
