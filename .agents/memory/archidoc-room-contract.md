@@ -3,14 +3,15 @@ name: ARCHIDOC room text and access contract
 description: Maintainer-confirmed text-only room selection and cross-app authorization constraints.
 ---
 
-The owner confirmed the published Safari room pilot returned five room labels
-on 2026-10-04, with a screenshot. Treat browser room reads as live-verified.
+The owner confirmed both the published Safari room pilot and the separate
+native iPhone Rooms screen returned five room labels on 2026-10-04, with
+screenshots after connection. Treat both room-reading paths as live-verified.
 
 **Why:** This is owner-provided live evidence beyond synthetic fixtures.
 
-**How to apply:** Do not reopen storage/CORS or upstream publication work for
-this already-working room read. Do not extend the confirmation to native
-authentication, the capture-form picker, DQE or documents.
+**How to apply:** Do not reopen native login, storage/CORS or upstream publication
+work for these already-working room reads. Do not extend this confirmation to
+selection in the capture-form picker, saved capture readback, DQE or documents.
 
 Room selection is a text convenience, not a structured room relationship. Preserve the exact room reference in `location`, optionally followed by additional detail; do not invent stable IDs.
 

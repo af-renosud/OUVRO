@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { ArchidocConnection } from "@/components/ArchidocConnection";
+import { ArchidocRoomPicker } from "@/components/ArchidocRoomPicker";
 import { onRoomAccessLoss } from "@/lib/archidoc-auth";
 import {
   View,
@@ -38,7 +39,6 @@ import {
 import type {
   SnagSeverity,
   Contractor,
-  ProjectRoom,
   RoomSelection,
 } from "@/lib/archidoc-types";
 import type {
@@ -142,14 +142,12 @@ export default function SnagDetailsScreen() {
   const [roomSelection, setRoomSelection] = useState<
     RoomSelection | undefined
   >();
-  const [showRoomPicker, setShowRoomPicker] = useState(false);
   const [roomProject, setRoomProject] = useState(projectId);
   // Navigation can reuse this screen for another project. Clear the selection
   // synchronously, before it can be displayed or submitted for the new project.
   if (roomProject !== projectId) {
     setRoomProject(projectId);
     setRoomSelection(undefined);
-    setShowRoomPicker(false);
     setRoomsAccessLost(false);
   }
   useEffect(
@@ -157,13 +155,20 @@ export default function SnagDetailsScreen() {
       onRoomAccessLoss((p) => {
         if (!p || p === projectId) {
           setRoomSelection(undefined);
-          setShowRoomPicker(false);
           setRoomsAccessLost(true);
         }
       }),
     [projectId],
   );
-  if (roomsError && roomSelection) setRoomSelection(undefined);
+  if (
+    roomSelection &&
+    (roomsError ||
+      roomsAccessLost ||
+      roomSelection.projectId !== projectId ||
+      (!roomsLoading &&
+        !rooms.some((room) => room.reference === roomSelection.reference)))
+  )
+    setRoomSelection(undefined);
   const connectedRooms = useCallback(() => {
     void refetchRooms();
   }, [refetchRooms]);
@@ -252,15 +257,6 @@ export default function SnagDetailsScreen() {
       setContractorId(undefined);
     }
     setShowContractorPicker(false);
-  };
-
-  const roomLabel = roomSelection
-    ? roomSelection.name?.trim() || roomSelection.reference
-    : "";
-
-  const pickRoom = (room: ProjectRoom | undefined) => {
-    setRoomSelection(room ? { ...room, projectId } : undefined);
-    setShowRoomPicker(false);
   };
 
   const handleSave = async () => {
@@ -466,21 +462,14 @@ export default function SnagDetailsScreen() {
         />
 
         <ThemedText style={styles.label}>Localisation</ThemedText>
-        <Pressable
-          onPress={() => setShowRoomPicker(true)}
-          style={[
-            styles.input,
-            styles.pickerInput,
-            { borderColor: theme.border },
-          ]}
-        >
-          <ThemedText
-            style={{ color: roomSelection ? theme.text : theme.textTertiary }}
-          >
-            {roomLabel || "Choisir une pièce ARCHIDOC"}
-          </ThemedText>
-          <Feather name="chevron-down" size={18} color={theme.textSecondary} />
-        </Pressable>
+        <ArchidocRoomPicker
+          projectId={projectId}
+          rooms={rooms}
+          value={roomSelection}
+          onChange={setRoomSelection}
+          loading={roomsLoading}
+          error={roomsError || roomsAccessLost}
+        />
         <TextInput
           style={[
             styles.input,
@@ -599,84 +588,6 @@ export default function SnagDetailsScreen() {
           </ThemedText>
         </Pressable>
       </KeyboardAwareScrollViewCompat>
-
-      <Modal
-        visible={showRoomPicker}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowRoomPicker(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalContent,
-              { paddingBottom: insets.bottom + Spacing.lg },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <ThemedText style={styles.modalTitle}>Localisation</ThemedText>
-              <Pressable onPress={() => setShowRoomPicker(false)}>
-                <Feather name="x" size={22} color={BrandColors.primary} />
-              </Pressable>
-            </View>
-            <FlatList
-              data={rooms}
-              keyExtractor={(item) => item.reference}
-              ListEmptyComponent={
-                <ThemedText style={styles.emptyPicker}>
-                  {roomsLoading
-                    ? "Chargement des pièces…"
-                    : roomsError || roomsAccessLost
-                      ? `${roomErrorLabel}. Saisissez une localisation libre.`
-                      : "Aucune pièce disponible pour ce projet"}
-                </ThemedText>
-              }
-              ListHeaderComponent={
-                roomSelection ? (
-                  <Pressable
-                    onPress={() => pickRoom(undefined)}
-                    style={styles.contractorRow}
-                  >
-                    <Feather
-                      name="x-circle"
-                      size={16}
-                      color={BrandColors.primary}
-                    />
-                    <ThemedText style={styles.contractorFreeText}>
-                      Effacer la sélection
-                    </ThemedText>
-                  </Pressable>
-                ) : null
-              }
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => pickRoom(item)}
-                  style={styles.contractorRow}
-                >
-                  <View style={styles.contractorTextWrap}>
-                    <ThemedText style={styles.contractorName}>
-                      {item.name.trim() ? item.name : item.reference}
-                    </ThemedText>
-                  </View>
-                  {roomSelection?.reference === item.reference ? (
-                    <Feather
-                      name="check"
-                      size={18}
-                      color={BrandColors.primary}
-                    />
-                  ) : (
-                    <Feather
-                      name="chevron-right"
-                      size={18}
-                      color={BrandColors.primary}
-                    />
-                  )}
-                </Pressable>
-              )}
-            />
-          </View>
-        </View>
-      </Modal>
 
       <Modal
         visible={showContractorPicker}

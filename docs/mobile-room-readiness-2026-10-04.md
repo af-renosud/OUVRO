@@ -1,5 +1,28 @@
 # Mobile room readiness — 4 October 2026
 
+## Latest result: iPhone connection confirmed; shared picker implemented
+
+After publication, the owner supplied an iPhone screenshot showing five real
+room labels in the native Rooms tab. Native connection and room retrieval are
+now confirmed; the earlier device-check caveats below are historical.
+
+The same controlled room dropdown is now used in Rooms and in SnagDetails for
+both défaut and réserve. Selecting, changing, clearing, closing and exact
+reference display were browser-tested with synthetic fixtures at phone size.
+Logout during a delayed refresh cleared both selection and rooms permanently.
+Rooms selection is explicitly temporary; it creates no record.
+
+The capture form preserves manual location detail and the existing roomSelection
+payload. Invalid or cross-project selections are cleared. Thirty room-reference,
+room-route and snag tests passed, as did TypeScript and both production-mode
+iOS/Android exports. Focused lint has zero errors and three hook warnings.
+
+The capture form itself was inspected in source, not browser-driven: its Projects
+entry was blocked by the existing web-only CORS failure, and the tester did not
+start a real capture. No saved-record readback or live upload is claimed.
+Publish the new frontend to make the shared picker available on the iPhone.
+No backend authorization or production delivery settings changed.
+
 ## Verdict
 
 This section records the pre-implementation assessment. The owner subsequently

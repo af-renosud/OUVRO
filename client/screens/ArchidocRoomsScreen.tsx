@@ -3,6 +3,7 @@ import { AppState, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { ArchidocConnection } from "@/components/ArchidocConnection";
+import { ArchidocRoomPicker } from "@/components/ArchidocRoomPicker";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
@@ -10,6 +11,7 @@ import { getApiUrl } from "@/lib/query-client";
 import { logoutArchidoc, onRoomAccessLoss } from "@/lib/archidoc-auth";
 import { OAuthError } from "@/lib/archidoc-oauth-protocol";
 import { ProjectRoomsApiError } from "@/lib/archidoc-api";
+import type { RoomSelection } from "@/lib/archidoc-types";
 import {
   getProjectRoomsOfflineFirst,
   type ProjectRoomListResult,
@@ -139,6 +141,7 @@ function ProjectRooms({ projectId }: { projectId: string }) {
   const [disconnecting, setDisconnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
+  const [roomSelection, setRoomSelection] = useState<RoomSelection>();
   const mounted = useRef(false);
   const generation = useRef(0);
   const disconnectPending = useRef(false);
@@ -146,6 +149,7 @@ function ProjectRooms({ projectId }: { projectId: string }) {
   const reload = useCallback(() => {
     if (!mounted.current || disconnectPending.current) return;
     const request = ++generation.current;
+    setRoomSelection(undefined);
     setState({ kind: "loading" });
     void getProjectRoomsOfflineFirst(projectId).then(
       (result) => {
@@ -171,6 +175,7 @@ function ProjectRooms({ projectId }: { projectId: string }) {
     mounted.current = true;
     const stop = onRoomAccessLoss((project, preserved) => {
       if (project && project !== projectId) return;
+      setRoomSelection(undefined);
       if (!preserved) setConnected(false);
       ++generation.current;
       setState({
@@ -182,6 +187,7 @@ function ProjectRooms({ projectId }: { projectId: string }) {
     });
     const foreground = AppState.addEventListener("change", (next) => {
       if (next !== "active") {
+        setRoomSelection(undefined);
         ++generation.current;
         setState({
           kind: "message",
@@ -203,6 +209,7 @@ function ProjectRooms({ projectId }: { projectId: string }) {
   const disconnect = async () => {
     if (disconnectPending.current) return;
     disconnectPending.current = true;
+    setRoomSelection(undefined);
     setConnected(false);
     ++generation.current;
     setState({
@@ -239,6 +246,13 @@ function ProjectRooms({ projectId }: { projectId: string }) {
   };
 
   const result = state.kind === "ready" ? state.result : undefined;
+  const validSelection =
+    roomSelection?.projectId === projectId &&
+    result?.rooms.some((room) => room.reference === roomSelection.reference)
+      ? roomSelection
+      : undefined;
+  // Hide stale selections synchronously; never carry them through reauthorization.
+  if (roomSelection && !validSelection) setRoomSelection(undefined);
   return (
     <FlatList
       data={result?.rooms ?? []}
@@ -284,6 +298,29 @@ function ProjectRooms({ projectId }: { projectId: string }) {
               {disconnectError}
             </ThemedText>
           ) : null}
+          <View style={styles.selection}>
+            <ThemedText type="h4">Choisir une pièce</ThemedText>
+            <ArchidocRoomPicker
+              projectId={projectId}
+              rooms={result?.rooms ?? []}
+              value={validSelection}
+              onChange={setRoomSelection}
+              loading={state.kind === "loading"}
+              error={state.kind === "message"}
+              disabled={disconnecting}
+            />
+            {validSelection ? (
+              <>
+                <ThemedText type="small">
+                  Référence de localisation exacte
+                </ThemedText>
+                <ThemedText selectable>{validSelection.reference}</ThemedText>
+              </>
+            ) : null}
+            <ThemedText type="small" style={{ color: theme.textSecondary }}>
+              Sélection temporaire, non enregistrée et non envoyée.
+            </ThemedText>
+          </View>
           {result ? (
             <View style={styles.summary}>
               <ThemedText type="h3">
@@ -517,6 +554,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   summary: { gap: Spacing.xs, marginTop: Spacing.sm },
+  selection: { gap: Spacing.sm },
   message: {
     borderWidth: 1,
     borderRadius: BorderRadius.lg,
