@@ -35,10 +35,20 @@ were changed. This review does not authorize publication or capture activation.
 
 ## Verdict and remaining evidence
 
-Technical checks passed for a capture-disabled release. Final publication
-clearance remains pending OUVRO-specific production backup evidence: a recent
-restore point, timestamp/timezone and retention setting. ARCHIDOC's backup does
-not cover OUVRO. No restore was attempted or independently verified.
+Technical checks passed for a capture-disabled release. On 4 October 2026 the
+owner reported enabling backups with seven-day retention, confirmed that no
+viable backup is ready, and explicitly authorized continuing the restricted test
+without it. The missing-backup prerequisite is waived for this bounded release
+and test, not satisfied: recovery to a usable pre-release restore point is not
+established. No restore was attempted or independently verified.
+
+Following that approval, the application source and dependencies were confirmed
+unchanged from the reviewed candidate (only review/memory documentation changed).
+A fresh platform schema comparison again returned no changes or warnings.
+Production capture-pilot and capture-dispatch switches remain absent/off; the
+existing OAuth room-pilot boundary remains enabled and development OAuth is off.
+OUVRO is cleared for user-initiated capture-disabled publication with this
+explicitly accepted backup risk. This is not certification of ARCHIDOC's release.
 
 After owner-approved disabled publication, verify the newly published protected
 routes and existing authenticated room access. Local room/OAuth fixtures are not
