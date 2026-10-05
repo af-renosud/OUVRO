@@ -1,0 +1,67 @@
+Copy this to the **OUVRO agent**:
+
+---
+
+## Handoff: one real-device photo test using the published OUVRO app
+
+I want to test the normal photo workflow on my phone, using the live app—not Incognito or the separate “One test record” screen.
+
+### ARCHIDOC status
+
+- The delegated capture endpoints are already published for the **same approved account and CLIVE GARDEN project**.
+- ARCHIDOC verified locally that they accept ordinary défaut titles and fresh capture UUIDs. There is no server requirement for a `TEST —` prefix or a nominated capture ID.
+- Two distinct UUIDs created separate records in automated tests; identical replays returned the original records without duplicates.
+- These tests used disposable PostgreSQL and substituted storage transport. **A production photo transfer remains unverified.**
+- Normal-browser login previously failed with `csrf_token_mismatch`. Origin was accepted.
+- ARCHIDOC has prepared changes to prevent service-worker caching of OAuth pages and offer safe recovery from stale login forms. **Those changes are not yet published, and the original iOS failure is not proven resolved.**
+
+### Prepare the live test
+
+1. Confirm the published OUVRO app contains the normal photo workflow and local-save fix.
+2. Keep general delivery off and preserve all existing drafts without sending them.
+3. Coordinate with ARCHIDOC to confirm whether its pending login changes have been published. Do not tell me those fixes are live without confirmation.
+4. Arrange **one deliberate send of one newly created record**, without enabling automatic queue dispatch. If your switch would release existing drafts, do not enable it—provide a selected-record-only path first.
+
+### Test scope
+
+Use the existing approved account and **CLIVE GARDEN**, in my normal browser:
+
+- One non-sensitive JPEG.
+- One new capture UUID.
+- Type: **défaut**.
+- Severity: **Minor**.
+- Ordinary title, for example: **Photo transfer verification**.
+- Description: **Controlled integration check—not a request for remedial work.**
+- Leave optional room/location and contractor blank for this first transfer.
+
+Saving must not send. After the local save succeeds, let me deliberately send **only that record once**.
+
+If normal-browser login, local saving, or delivery fails, **stop and preserve the record and error evidence**. Do not switch to Incognito, clear browser storage, or retry an uncertain submission automatically.
+
+### Existing API contract
+
+Continue using:
+
+- `POST /api/ouvro/capture-pilot/projects/:projectId/uploads`
+- The returned signed upload URL and required headers.
+- `POST /api/ouvro/capture-pilot/projects/:projectId/snags`
+
+Use the existing delegated authentication, server-side integration credential, and upload-ticket binding. Ordinary titles and UUIDs require no contract change. Preserve the same `localId` for the record throughout upload, creation, and any later reconciled retry.
+
+### Verify the actual outcome
+
+An HTTP success or “Sent” label alone is not enough. Coordinate with ARCHIDOC to confirm:
+
+- Exactly one new record exists in the approved project.
+- It is a **défaut**, not a réserve.
+- The title and description match.
+- The actual photo opens correctly.
+- No older draft or unrelated record was sent.
+
+Record the capture UUID, returned ARCHIDOC record ID, timestamp, and non-sensitive status/error details for reconciliation. Do not expose tokens, upload tickets, or signed URLs.
+
+Do not broaden account/project access, change storage permissions, delete test evidence, or turn on general delivery as part of this test.
+
+**Please do the technical preparation yourself, then give me only the short phone steps needed for this single live attempt.**
+
+---

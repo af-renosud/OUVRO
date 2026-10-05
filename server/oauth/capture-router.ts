@@ -101,11 +101,28 @@ export function createCaptureRouter(
         const policy = config.pilot;
         const normal = req.path.startsWith("/photo-captures/");
         const testLocalId = captureTestId(config.captureTestLocalId);
+        const singleCaptureLocalId = captureTestId(config.singleCaptureLocalId);
+        const single =
+          normal &&
+          !!singleCaptureLocalId &&
+          req.body?.localId === singleCaptureLocalId;
         // The controlled release may upload/submit only one explicitly nominated
         // record across tabs, sessions and devices. Never drain an existing queue.
         if (action === "uploads" || action === "snags") {
-          if (normal && !config.normalCaptureEnabled)
+          if (singleCaptureLocalId && !normal)
+            throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+          if (normal && singleCaptureLocalId && !single)
+            throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+          if (normal && !config.normalCaptureEnabled && !single)
             throw new OAuthError(503, "NORMAL_CAPTURE_NOT_AVAILABLE");
+          if (
+            single &&
+            action === "snags" &&
+            (req.body?.severity !== "minor" ||
+              req.body?.location ||
+              req.body?.contractorName)
+          )
+            throw new OAuthError(400, "INVALID_REQUEST");
           if (!testLocalId)
             throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
           if (!normal && req.body?.localId !== testLocalId)
@@ -122,7 +139,11 @@ export function createCaptureRouter(
         }
         // Consent and synthetic upload authorization may be approved before
         // creating any item. Publishing or enabling consent never enables sends.
-        if (action === "snags" && config.captureDispatchEnabled !== true)
+        if (
+          action === "snags" &&
+          config.captureDispatchEnabled !== true &&
+          !single
+        )
           throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
         if (req.headers.authorization !== undefined)
           throw new OAuthError(403, "PILOT_WEB_ONLY");
@@ -195,6 +216,7 @@ export function createCaptureRouter(
               dispatchEnabled: config.captureDispatchEnabled === true,
               testLocalId: testLocalId ?? null,
               normalCaptureEnabled: config.normalCaptureEnabled === true,
+              singleCaptureLocalId: singleCaptureLocalId ?? null,
               projectId: policy.projectId,
             });
           const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

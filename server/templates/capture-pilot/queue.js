@@ -31,6 +31,7 @@ const RECORD_KEYS = new Set([
   "acknowledgedAt",
   "archidocSnagId",
   "workflow",
+  "lastAttemptAt",
 ]);
 const KNOWN_CODES = new Set([
   "NORMAL_CAPTURE_NOT_AVAILABLE",
@@ -392,6 +393,7 @@ export class Dispatcher {
         for (const r of records) {
           const access = this.access();
           if (!navigator.onLine || !access.ready) break;
+          if (access.singleAttemptOnly && r.attempts > 0) continue;
           if (
             r.state === "acknowledged" ||
             r.state === "blocked" ||
@@ -420,6 +422,7 @@ export class Dispatcher {
           }
           if (r.nextAttemptAt > Date.now()) continue;
           r.attempts += 1;
+          r.lastAttemptAt = new Date().toISOString();
           r.state = "sending";
           await putRecord(r);
           this.notify();
@@ -535,6 +538,7 @@ export class Dispatcher {
           (r) =>
             r.projectId === this.access().projectId &&
             r.localId === this.access().testLocalId &&
+            (!this.access().singleAttemptOnly || r.attempts === 0) &&
             r.state === "queued" &&
             r.attempts < MAX_ATTEMPTS,
         );

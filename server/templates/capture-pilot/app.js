@@ -12,6 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const normalMode = location.pathname.replace(/\/$/, "") === "/photo-capture";
 let normalCaptureEnabled = false;
+let singleCaptureLocalId = null;
 let explicitKick = false;
 let committedDraftId = null;
 let pendingDraftId = null;
@@ -86,6 +87,7 @@ function clearSelection() {
 function eligibleNormal(record) {
   return !!(
     record?.workflow === "photo-defaut" &&
+    (!singleCaptureLocalId || record.localId === singleCaptureLocalId) &&
     UUID.test(record.localId) &&
     record.projectId === approvedProjectId &&
     record.fields?.localId === record.localId &&
@@ -100,7 +102,9 @@ function eligibleRecord(record) {
   return normalMode ? eligibleNormal(record) : eligibleTest(record);
 }
 function deliveryEnabled() {
-  return normalMode ? normalCaptureEnabled : dispatchEnabled;
+  return normalMode
+    ? normalCaptureEnabled || !!singleCaptureLocalId
+    : dispatchEnabled;
 }
 function eligibleTest(record) {
   return !!(
@@ -126,6 +130,7 @@ function canSendTest() {
     navigator.onLine &&
     dispatcher.supported() &&
     eligibleRecord(testRecord) &&
+    (!singleCaptureLocalId || testRecord.attempts === 0) &&
     testRecord.localId === testLocalId &&
     ["queued", "sending", "retry"].includes(testRecord.state) &&
     !(testRecord.nextAttemptAt > Date.now())
@@ -164,7 +169,8 @@ function controls() {
     !!committedDraftId ||
     localSaveFailure?.stage === "readback" ||
     (!normalMode && (!testLocalId || !!testRecord));
-  $("new-draft").hidden = !normalMode || !committedDraftId;
+  $("new-draft").hidden =
+    !normalMode || !committedDraftId || !!singleCaptureLocalId;
   $("new-draft").disabled = busy;
   $("save").textContent = normalMode
     ? "Save draft locally"
@@ -175,7 +181,9 @@ function controls() {
   $("test-message").textContent = normalMode
     ? approvedProjectId && enabled
       ? deliveryEnabled()
-        ? "Save locally, then select and confirm one draft to send. Nothing is sent automatically."
+        ? singleCaptureLocalId
+          ? "One new photo record is authorized. Save locally, select it, then confirm one send. Older drafts stay paused. After any delivery failure, stop for reconciliation."
+          : "Save locally, then select and confirm one draft to send. Nothing is sent automatically."
         : "Local saving is available with verified capture access. ARCHIDOC rollout is pending for sending; your drafts stay in this browser."
       : "Connect and verify scoped capture access to save your photo drafts. Nothing is sent automatically."
     : !testLocalId
@@ -236,6 +244,7 @@ function pauseAccess(code) {
   clearSelection();
   dispatchEnabled = false;
   normalCaptureEnabled = false;
+  singleCaptureLocalId = null;
   if (code === "CAPTURE_DISPATCH_PAUSED") {
     dispatcher.stop();
     $("connection-message").textContent =
@@ -276,6 +285,7 @@ const dispatcher = new Dispatcher({
     projectId: approvedProjectId,
     testLocalId,
     manualRetryOnly: normalMode,
+    singleAttemptOnly: normalMode && !!singleCaptureLocalId,
   }),
   changed: renderQueue,
   paused: pauseAccess,
@@ -349,7 +359,10 @@ async function renderQueue() {
       const labels = {
         queued: "Saved · waiting",
         sending: "Sending",
-        retry: "Paused · retry available",
+        retry:
+          singleCaptureLocalId === r.localId
+            ? "Paused · reconciliation required"
+            : "Paused · retry available",
         blocked: "Stopped · correction needed",
         excluded: "Excluded · retained",
         acknowledged: "Response received · not verified",
@@ -381,10 +394,26 @@ async function renderQueue() {
         ),
       );
       const date = Date.parse(r.fields?.capturedAt);
+      if (r.lastAttemptAt)
+        item.append(
+          textNode("p", `Last attempt: ${r.lastAttemptAt}`, "queue-meta"),
+        );
+      if (
+        singleCaptureLocalId === r.localId &&
+        r.attempts > 0 &&
+        r.state !== "acknowledged"
+      )
+        item.append(
+          textNode(
+            "p",
+            "An attempt has been recorded. Do not retry; keep this draft and its evidence for reconciliation.",
+            "note",
+          ),
+        );
       item.append(
         textNode(
           "p",
-          `${Number.isFinite(date) ? new Date(date).toLocaleString() : "Capture time unavailable"} · ${r.stage === "submit" ? "Submission checkpoint" : "Photo checkpoint"}\nID ${r.localId} · ${r.attempts || 0} / 5 attempts`,
+          `${Number.isFinite(date) ? new Date(date).toLocaleString() : "Capture time unavailable"} · ${r.stage === "submit" ? "Submission checkpoint" : "Photo checkpoint"}\nID ${r.localId} · ${r.attempts || 0} / ${singleCaptureLocalId === r.localId ? 1 : 5} attempts`,
           "queue-meta",
         ),
       );
@@ -410,7 +439,7 @@ async function renderQueue() {
         item.append(
           textNode(
             "p",
-            `ARCHIDOC response received, not verified. ARCHIDOC record ID: ${r.archidocSnagId || "not available"}. Check the actual photo, défaut classification and location in ARCHIDOC. This record will not be sent again.`,
+            `ARCHIDOC response received, not verified. ARCHIDOC record ID: ${r.archidocSnagId || "not available"}. Response time: ${r.acknowledgedAt || "not available"}. Check the actual photo, défaut classification and location in ARCHIDOC. This record will not be sent again.`,
             "note",
           ),
         );
@@ -587,6 +616,12 @@ async function checkAccess() {
     enabled = status.enabled === true;
     dispatchEnabled = status.dispatchEnabled === true;
     normalCaptureEnabled = status.normalCaptureEnabled === true;
+    if (
+      status.singleCaptureLocalId != null &&
+      !UUID.test(status.singleCaptureLocalId)
+    )
+      throw new CaptureError(0, "INVALID_RESPONSE");
+    singleCaptureLocalId = status.singleCaptureLocalId || null;
     if (
       !normalMode &&
       status.testLocalId !== null &&
@@ -1238,7 +1273,8 @@ $("capture-form").onsubmit = async (event) => {
   // A failed/uncertain save retains its ID in memory. Never mint a replacement
   // for a possibly committed draft, and never retry a write automatically.
   const localId =
-    pendingDraftId || (normalMode ? crypto.randomUUID() : testLocalId);
+    pendingDraftId ||
+    (normalMode ? singleCaptureLocalId || crypto.randomUUID() : testLocalId);
   pendingDraftId = localId;
   const projectId = approvedProjectId;
   const version = generation;
@@ -1267,7 +1303,9 @@ $("capture-form").onsubmit = async (event) => {
       committedDraftId = localId;
       if (!normalMode) testRecord = existing;
       $("form-message").textContent = normalMode
-        ? `Draft ${localId} is already saved locally. Nothing was sent. Your photo and details remain; choose Start another capture when ready.`
+        ? singleCaptureLocalId
+          ? `Draft ${localId} is already retained. It was not overwritten and nothing was sent. Keep the existing record for this one attempt.`
+          : `Draft ${localId} is already saved locally. Nothing was sent. Your photo and details remain; choose Start another capture when ready.`
         : "This configured test ID is already retained. It cannot be overwritten or corrected into another record.";
       return;
     }

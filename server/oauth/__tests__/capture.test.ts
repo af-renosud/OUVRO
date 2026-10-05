@@ -42,7 +42,7 @@ const capture = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-async function fixture(expectedLocation = "SALON") {
+async function fixture(expectedLocation: string | null = "SALON") {
   const config: Config = {
     profile: "production",
     captureEnabled: true,
@@ -167,7 +167,7 @@ async function fixture(expectedLocation = "SALON") {
     if (path.endsWith("/snags")) {
       const body = JSON.parse(init.body as string);
       assert.equal(body.uploadTicket, ticket);
-      assert.equal(body.location, expectedLocation);
+      assert.equal(body.location, expectedLocation ?? undefined);
       const duplicate = committed;
       committed = true;
       if (loseResponse) {
@@ -444,6 +444,64 @@ test("normal photo writes remain disabled until separately enabled, then preserv
     assert.equal(
       (await f.request(`${base}/snags`, { ...fields, type: "reserve" })).status,
       400,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("one nominated normal UUID can send with general and legacy delivery off; all others stay blocked", async () => {
+  const f = await fixture(null);
+  try {
+    const selected = "33333333-3333-4333-8333-333333333333";
+    f.config.singleCaptureLocalId = selected;
+    f.config.normalCaptureEnabled = false;
+    f.config.captureDispatchEnabled = false;
+    const base = "/photo-captures/projects/approved";
+    const { location: _location, ...original } = capture;
+    const fields = {
+      ...original,
+      localId: selected,
+      severity: "minor",
+      title: "Photo transfer verification",
+      description:
+        "Controlled integration check—not a request for remedial work.",
+    };
+    const status = await (await f.request("/capture-pilot/status")).json();
+    assert.equal(status.normalCaptureEnabled, false);
+    assert.equal(status.dispatchEnabled, false);
+    assert.equal(status.singleCaptureLocalId, selected);
+    assert.equal((await f.request(`${base}/uploads`, photo)).status, 403);
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/snags", capture))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await f.request(`${base}/uploads`, { ...photo, localId: selected }))
+        .status,
+      201,
+    );
+    assert.equal(
+      (await f.request(`${base}/snags`, { ...fields, severity: "major" }))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await f.request(`${base}/snags`, { ...fields, location: "SALON" }))
+        .status,
+      400,
+    );
+    assert.equal((await f.request(`${base}/snags`, fields)).status, 201);
+    assert.equal(
+      (await f.request("/photo-captures/projects/other/snags", fields)).status,
+      403,
+    );
+    const submits = f.calls.filter((call) => call.path.endsWith("/snags"));
+    assert.equal(submits.length, 1);
+    assert.equal(
+      JSON.parse(submits[0].init.body as string).title,
+      fields.title,
     );
   } finally {
     await f.close();

@@ -135,6 +135,7 @@ async function run(record, request, opts = {}) {
       projectId: record.projectId,
       testLocalId: opts.unconfigured ? undefined : record.localId,
       manualRetryOnly: opts.manualRetryOnly,
+      singleAttemptOnly: opts.singleAttemptOnly,
     }),
     changed: async () => {},
     paused: (code) => {
@@ -269,6 +270,20 @@ test("submit checkpoint replay never requests another upload", async () => {
   assert.equal(calls.length, 1);
   assert.match(calls[0], /\/snags$/);
   assert.equal(result.state, "acknowledged");
+});
+
+test("single live attempt cannot resume automatically or from a second tab after uncertainty", async () => {
+  const r = fixture("submit");
+  r.attempts = 1;
+  r.state = "sending";
+  const result = await run(
+    r,
+    async () => {
+      assert.fail("A previous attempt must be reconciled before replay");
+    },
+    { singleAttemptOnly: true },
+  );
+  assert.deepEqual(result, r);
 });
 test("exact photo PUT omits credentials and submission checkpoint is durable", async () => {
   const r = fixture();

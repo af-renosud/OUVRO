@@ -2509,6 +2509,7 @@ function configuration(env = process.env) {
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
     captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
+    singleCaptureLocalId: captureTestId(env.ARCHIDOC_PHOTO_SINGLE_LOCAL_ID),
     normalCaptureEnabled: capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
     captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
   };
@@ -3746,9 +3747,17 @@ function createCaptureRouter(options = {}) {
       const policy = config.pilot;
       const normal = req.path.startsWith("/photo-captures/");
       const testLocalId = captureTestId(config.captureTestLocalId);
+      const singleCaptureLocalId = captureTestId(config.singleCaptureLocalId);
+      const single = normal && !!singleCaptureLocalId && req.body?.localId === singleCaptureLocalId;
       if (action === "uploads" || action === "snags") {
-        if (normal && !config.normalCaptureEnabled)
+        if (singleCaptureLocalId && !normal)
+          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+        if (normal && singleCaptureLocalId && !single)
+          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
+        if (normal && !config.normalCaptureEnabled && !single)
           throw new OAuthError(503, "NORMAL_CAPTURE_NOT_AVAILABLE");
+        if (single && action === "snags" && (req.body?.severity !== "minor" || req.body?.location || req.body?.contractorName))
+          throw new OAuthError(400, "INVALID_REQUEST");
         if (!testLocalId)
           throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
         if (!normal && req.body?.localId !== testLocalId)
@@ -3758,7 +3767,7 @@ function createCaptureRouter(options = {}) {
         if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !normal && !req.body.title.startsWith("TEST \u2014 ")))
           throw new OAuthError(400, "CAPTURE_TEST_ONLY");
       }
-      if (action === "snags" && config.captureDispatchEnabled !== true)
+      if (action === "snags" && config.captureDispatchEnabled !== true && !single)
         throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
       if (req.headers.authorization !== void 0)
         throw new OAuthError(403, "PILOT_WEB_ONLY");
@@ -3811,6 +3820,7 @@ function createCaptureRouter(options = {}) {
             dispatchEnabled: config.captureDispatchEnabled === true,
             testLocalId: testLocalId ?? null,
             normalCaptureEnabled: config.normalCaptureEnabled === true,
+            singleCaptureLocalId: singleCaptureLocalId ?? null,
             projectId: policy.projectId
           });
         const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;

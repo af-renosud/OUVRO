@@ -3,6 +3,22 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+The later 2026-10-05 handoff authorizes exactly one NEW photo défaut from the
+normal published browser workflow, with ordinary title, Minor severity, blank
+location/contractor, and a deliberate send after local saving. Keep general
+delivery off; no Incognito, storage clearing or automatic uncertain retries.
+
+**Why:** ARCHIDOC reports ordinary titles and fresh UUIDs accepted in disposable
+database tests with substituted storage. That confirms the contract, not a real
+production photo transfer. Its login recovery/cache changes were still unpublished
+in this handoff, and the original iOS CSRF failure was not proven resolved.
+
+**How to apply:** Use a fresh release-wide nominated UUID without reusing or
+rewriting older drafts. Stop after a failed/uncertain attempt for reconciliation.
+Require explicit upstream login publication confirmation before phone instructions
+are treated as ready to execute. Verify actual photo and record through ARCHIDOC,
+not just a receipt. This narrower authorization supersedes general-rollout requests.
+
 On 2026-10-05 the owner replaced the manual one-test-screen process with a request
 for the normal OUVRO browser photo-backed défaut workflow. New normal captures
 must not have test-only wording or forced TEST prefixes. Native-mobile work,

@@ -28,3 +28,17 @@ mtime_ms = 1791207561948
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:1bc12285-51be-45e6-8280-f1108f78c1ea/ef7fb89b-9d90-4547-ae51-593e2a1ac728/a56f83eb-9c17-45e1-bbf9-80113594a4e0"
 storage_version_token = "1791207584108371"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "e5E6DXpNJaNZd1ufVv0TX"
+uri = "file://docs/single-photo-live-attempt.md"
+type = "text"
+title = "Single-photo attempt: ARCHIDOC confirmation and reconciliation"
+description = "Prepared UUID, required login-publication confirmation, phone steps and actual-record verification checklist."
+logical_id = "115bf047-fb4a-43ac-bb6d-274e2b7510e9"
+content_hash = "sha256:7dda580e1919ca652af738393575e43a9f08639d70b0ba532aed48a5e9bd7685"
+size = 4252
+mtime_ms = 1791217598573
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:1bc12285-51be-45e6-8280-f1108f78c1ea/115bf047-fb4a-43ac-bb6d-274e2b7510e9/2e337db9-2e0b-42cf-9316-5b546e95ccaf"
+storage_version_token = "1791217603935989"
+content_type = "text/markdown"
