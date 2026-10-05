@@ -413,6 +413,43 @@ test("older write consent cannot authorize this test; fresh callback is required
   }
 });
 
+test("normal photo writes remain disabled until separately enabled, then preserve ordinary titles", async () => {
+  const f = await fixture();
+  try {
+    const normalId = "22222222-2222-4222-8222-222222222222";
+    const upload = { ...photo, localId: normalId };
+    const fields = {
+      ...capture,
+      localId: normalId,
+      title: "Cracked window frame",
+    };
+    const base = "/photo-captures/projects/approved";
+    assert.equal((await f.request(`${base}/uploads`, upload)).status, 503);
+    assert.equal(f.calls.length, 0);
+    f.config.normalCaptureEnabled = true;
+    assert.equal((await f.request(`${base}/uploads`, upload)).status, 201);
+    assert.equal((await f.request(`${base}/snags`, fields)).status, 201);
+    const sent = f.calls.find((call) => call.path.endsWith("/snags"))!;
+    assert.equal(JSON.parse(sent.init.body as string).title, fields.title);
+    assert.equal(
+      (await f.request("/capture-pilot/projects/approved/uploads", upload))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await f.request("/photo-captures/projects/other/uploads", upload))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await f.request(`${base}/snags`, { ...fields, type: "reserve" })).status,
+      400,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
 test("previously issued non-JPEG uploads cannot be submitted after activation", async () => {
   const f = await fixture();
   try {
@@ -486,7 +523,7 @@ test("capture callback persists approved scopes and returns to restricted page",
     assert.equal(result.status, 303);
     assert.equal(
       result.headers.get("location"),
-      `${ORIGIN}/capture-pilot?archidocAuth=connected`,
+      `${ORIGIN}/photo-capture?archidocAuth=connected`,
     );
     assert.equal(f.session.grants.approved.scope, CAPTURE_SCOPE);
     assert.equal(f.session.grants.approved.captureTestLocalId, id);

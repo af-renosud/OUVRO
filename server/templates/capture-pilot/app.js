@@ -6,9 +6,34 @@ import {
   reasons,
   responseError,
   pilotDisabled,
+  localSaveDiagnostic,
 } from "./queue.js";
 
 const $ = (id) => document.getElementById(id);
+const normalMode = location.pathname.replace(/\/$/, "") === "/photo-capture";
+let normalCaptureEnabled = false;
+let explicitKick = false;
+let committedDraftId = null;
+let pendingDraftId = null;
+let localSaveFailure = null;
+if (normalMode) {
+  $("fieldbook-nav").hidden = false;
+  $("intro-copy").textContent =
+    "Photograph a défaut, add your observations, and save it in your fieldbook. Send one saved draft when you’re ready.";
+  $("workflow-status").setAttribute("aria-label", "Photo workflow");
+  $("capture-heading").textContent = "Capture a défaut";
+  $("queue-heading").textContent = "Saved drafts";
+  $("photo-help").textContent =
+    "Choose one non-sensitive JPEG from your device.";
+  $("photo-status").textContent =
+    "One non-sensitive JPEG. Maximum 12 MiB and 20 million pixels.";
+  $("title-help").textContent =
+    "Use your own title. Your observations are saved as entered, without generated wording.";
+  $("save-help").textContent =
+    "Saved in this browser only. Select one saved draft and confirm separately to send it to ARCHIDOC.";
+  $("send-test").textContent = "Send selected draft";
+  $("test-message").textContent = "Checking capture access…";
+}
 let csrf = "";
 let enabled = false;
 let connected = false;
@@ -44,6 +69,39 @@ function showError(text = "") {
   $("global-error").textContent = text;
   $("global-error").hidden = !text;
 }
+function diagnosticText(error) {
+  // The queue owns sanitization. Never render Error.message, record fields,
+  // request bodies, credentials, or IndexedDB source values here.
+  const diagnostic = localSaveDiagnostic(error);
+  return `stage: ${diagnostic.stage}; name: ${diagnostic.name}${diagnostic.issues?.length ? `; issues: ${diagnostic.issues.join(", ")}` : ""}`;
+}
+function clearSelection() {
+  sendRequested = false;
+  explicitKick = false;
+  if (normalMode) {
+    testLocalId = null;
+    testRecord = null;
+  }
+}
+function eligibleNormal(record) {
+  return !!(
+    record?.workflow === "photo-defaut" &&
+    UUID.test(record.localId) &&
+    record.projectId === approvedProjectId &&
+    record.fields?.localId === record.localId &&
+    record.fields.type === "defaut" &&
+    record.contentType === "image/jpeg" &&
+    record.blob?.type === "image/jpeg" &&
+    typeof record.fields.title === "string" &&
+    record.fields.title.trim()
+  );
+}
+function eligibleRecord(record) {
+  return normalMode ? eligibleNormal(record) : eligibleTest(record);
+}
+function deliveryEnabled() {
+  return normalMode ? normalCaptureEnabled : dispatchEnabled;
+}
 function eligibleTest(record) {
   return !!(
     testLocalId &&
@@ -61,13 +119,14 @@ function canSendTest() {
   return (
     enabled &&
     connected &&
-    dispatchEnabled &&
+    deliveryEnabled() &&
     !!csrf &&
     !busy &&
     storageReady &&
     navigator.onLine &&
     dispatcher.supported() &&
-    eligibleTest(testRecord) &&
+    eligibleRecord(testRecord) &&
+    testRecord.localId === testLocalId &&
     ["queued", "sending", "retry"].includes(testRecord.state) &&
     !(testRecord.nextAttemptAt > Date.now())
   );
@@ -95,25 +154,41 @@ function controls() {
   $("capture-fields").disabled =
     !approvedProjectId ||
     !enabled ||
-    !testLocalId ||
-    !!testRecord ||
+    consentRequired ||
+    (!normalMode && (!testLocalId || !!testRecord)) ||
     !storageReady ||
     busy ||
     !crypto.subtle;
-  $("save").disabled = !photo || !testLocalId || !!testRecord;
-  $("save").textContent = dispatchEnabled
-    ? "Save test locally · send separately"
-    : "Save test locally only";
+  $("save").disabled =
+    !photo ||
+    !!committedDraftId ||
+    localSaveFailure?.stage === "readback" ||
+    (!normalMode && (!testLocalId || !!testRecord));
+  $("new-draft").hidden = !normalMode || !committedDraftId;
+  $("new-draft").disabled = busy;
+  $("save").textContent = normalMode
+    ? "Save draft locally"
+    : dispatchEnabled
+      ? "Save test locally · send separately"
+      : "Save test locally only";
   $("send-test").disabled = !canSendTest() || sendRequested;
-  $("test-message").textContent = !testLocalId
-    ? enabled && !connected
-      ? "Connect with fresh capture consent to load the configured test. Nothing will be sent automatically."
-      : "Test not configured or unavailable. Saving and sending are disabled."
-    : testRecord
-      ? "This test ID already has a retained record. Saving another photo or replacing it is disabled, including after reload."
-      : "One configured défaut test. Save one photo locally, then explicitly send it.";
+  $("test-message").textContent = normalMode
+    ? approvedProjectId && enabled
+      ? deliveryEnabled()
+        ? "Save locally, then select and confirm one draft to send. Nothing is sent automatically."
+        : "Local saving is available with verified capture access. ARCHIDOC rollout is pending for sending; your drafts stay in this browser."
+      : "Connect and verify scoped capture access to save your photo drafts. Nothing is sent automatically."
+    : !testLocalId
+      ? enabled && !connected
+        ? "Connect with fresh capture consent to load the configured test. Nothing will be sent automatically."
+        : "Test not configured or unavailable. Saving and sending are disabled."
+      : testRecord
+        ? "This test ID already has a retained record. Saving another photo or replacing it is disabled, including after reload."
+        : "One configured défaut test. Save one photo locally, then explicitly send it.";
   $("test-id").textContent = testLocalId
-    ? `Configured test ID: ${testLocalId}`
+    ? normalMode
+      ? `Selected draft ID: ${testLocalId}`
+      : `Configured test ID: ${testLocalId}`
     : "";
   $("reload-rooms").disabled = busy || !connected || !navigator.onLine;
   $("network-state").textContent = navigator.onLine
@@ -125,6 +200,11 @@ function controls() {
   }
 }
 async function request(path, body) {
+  if (normalMode)
+    path = path.replace(
+      /^\/api\/capture-pilot\/projects\//,
+      "/api/photo-captures/projects/",
+    );
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
   try {
@@ -153,8 +233,9 @@ async function request(path, body) {
 }
 function pauseAccess(code) {
   ++generation;
-  sendRequested = false;
+  clearSelection();
   dispatchEnabled = false;
+  normalCaptureEnabled = false;
   if (code === "CAPTURE_DISPATCH_PAUSED") {
     dispatcher.stop();
     $("connection-message").textContent =
@@ -186,7 +267,7 @@ const dispatcher = new Dispatcher({
     ready:
       enabled &&
       connected &&
-      dispatchEnabled &&
+      deliveryEnabled() &&
       !!testLocalId &&
       sendRequested &&
       storageReady &&
@@ -194,6 +275,7 @@ const dispatcher = new Dispatcher({
       !busy,
     projectId: approvedProjectId,
     testLocalId,
+    manualRetryOnly: normalMode,
   }),
   changed: renderQueue,
   paused: pauseAccess,
@@ -201,7 +283,24 @@ const dispatcher = new Dispatcher({
   message: (text) => {
     $("dispatcher-message").textContent = text;
   },
+  storageError: (error) => {
+    storageReady = false;
+    clearSelection();
+    dispatcher.stop();
+    showError(
+      `Local storage is unavailable. ${diagnosticText(error)}. Your current photo and details remain in this tab.`,
+    );
+    controls();
+  },
 });
+// Normal mode never starts an attempt from queue broadcasts, timers or
+// connectivity events. Only an explicit, confirmed user action grants a kick.
+const dispatcherKick = dispatcher.kick.bind(dispatcher);
+dispatcher.kick = () => {
+  if (normalMode && !explicitKick) return;
+  explicitKick = false;
+  dispatcherKick();
+};
 
 function textNode(tag, text, className) {
   const el = document.createElement(tag);
@@ -215,6 +314,14 @@ async function renderQueue() {
       (a, b) => b.createdAt - a.createdAt,
     );
     storageReady = true;
+    if (pendingDraftId && localSaveFailure) {
+      const retained = records.find((r) => r.localId === pendingDraftId);
+      if (retained) {
+        committedDraftId = pendingDraftId;
+        $("form-message").textContent =
+          `Draft ${pendingDraftId} is present in local storage. Nothing was sent. Your photo and details remain in this tab. Previous save diagnostic: ${diagnosticText(localSaveFailure.error)}. ${normalMode ? "Choose Start another capture only when ready." : "The fixed test record is retained and cannot be replaced."}`;
+      }
+    }
     testRecord = records.find((r) => r.localId === testLocalId) || null;
     $("queue-count").textContent = `(${records.length})`;
     const fragment = document.createDocumentFragment();
@@ -249,7 +356,9 @@ async function renderQueue() {
       };
       const excludedProject =
         r.projectId !== approvedProjectId && r.state !== "acknowledged";
-      const unrelated = !eligibleTest(r);
+      const unrelated = !eligibleRecord(r);
+      if (normalMode && r.localId === testLocalId)
+        item.classList.add("selected");
       item.append(
         textNode(
           "h3",
@@ -262,7 +371,9 @@ async function renderQueue() {
         textNode(
           "span",
           unrelated
-            ? "Paused · outside this controlled test"
+            ? normalMode
+              ? "Retained · sending disabled for this record"
+              : "Paused · outside this controlled test"
             : excludedProject
               ? "Paused · different approved project"
               : labels[r.state] || "Retained · not dispatched",
@@ -287,7 +398,9 @@ async function renderQueue() {
               "PHOTO_CONTENT_MISMATCH",
               "ROOM_NOT_IN_PROJECT",
             ].includes(r.reason)
-              ? "Delivery stopped. The original record is retained; corrected copies are disabled for this controlled test."
+              ? normalMode
+                ? "Delivery stopped. The original draft is retained. Capture a new photo draft if a correction is needed."
+                : "Delivery stopped. The original record is retained; corrected copies are disabled for this controlled test."
               : reasons[r.reason]) ||
               "Delivery stopped. The original record is retained for review.",
             "queue-reason",
@@ -303,7 +416,29 @@ async function renderQueue() {
         );
       const actions = document.createElement("div");
       actions.className = "queue-actions";
-      if (r.state === "retry") {
+      if (
+        normalMode &&
+        !unrelated &&
+        ["queued", "sending", "retry"].includes(r.state)
+      ) {
+        const select = textNode(
+          "button",
+          r.localId === testLocalId ? "Selected draft" : "Select to send",
+        );
+        select.type = "button";
+        select.disabled = busy || dispatcher.running;
+        select.setAttribute("aria-pressed", String(r.localId === testLocalId));
+        select.onclick = () => {
+          if (busy || dispatcher.running) return;
+          clearSelection();
+          dispatcher.stop();
+          testLocalId = r.localId;
+          testRecord = r;
+          void renderQueue();
+        };
+        actions.append(select);
+      }
+      if (!normalMode && r.state === "retry") {
         const retry = textNode("button", "Retry same record");
         retry.type = "button";
         retry.dataset.action = "retry";
@@ -338,6 +473,7 @@ async function renderQueue() {
           );
       }
       if (
+        !normalMode &&
         r.state === "blocked" &&
         [
           "INVALID_REQUEST",
@@ -359,12 +495,12 @@ async function renderQueue() {
     }
     $("queue").replaceChildren(fragment);
     controls();
-  } catch {
+  } catch (error) {
     storageReady = false;
-    sendRequested = false;
+    clearSelection();
     dispatcher.stop();
     showError(
-      "Local photo storage is unavailable. Saving and delivery are disabled; allow this site's browser storage and check access again.",
+      `Local photo storage is unavailable. ${diagnosticText(error)}. Saving and delivery are paused; your current photo and details remain in this tab. Allow browser storage and check access manually.`,
     );
     controls();
   }
@@ -432,7 +568,7 @@ async function checkAccess() {
   if (busy) return;
   const version = ++generation;
   busy = true;
-  sendRequested = false;
+  clearSelection();
   connected = false;
   dispatcher.stop();
   controls();
@@ -450,7 +586,9 @@ async function checkAccess() {
     if (version !== generation) return;
     enabled = status.enabled === true;
     dispatchEnabled = status.dispatchEnabled === true;
+    normalCaptureEnabled = status.normalCaptureEnabled === true;
     if (
+      !normalMode &&
       status.testLocalId !== null &&
       status.testLocalId !== undefined &&
       (typeof status.testLocalId !== "string" || !UUID.test(status.testLocalId))
@@ -458,7 +596,7 @@ async function checkAccess() {
       testLocalId = null;
       throw new CaptureError(0, "INVALID_RESPONSE");
     }
-    testLocalId = status.testLocalId || null;
+    if (!normalMode) testLocalId = status.testLocalId || null;
     if (!enabled) {
       approvedProjectId = "";
       rooms = [];
@@ -512,7 +650,7 @@ async function checkAccess() {
       rooms = [];
       roomsReady = false;
       setRoomOptions();
-      resetPhoto();
+      // Keep the in-tab capture intact while checking or changing access.
     }
     approvedProjectId = p.id;
     $("project").replaceChildren(
@@ -540,12 +678,18 @@ async function checkAccess() {
       );
     }
     if (version !== generation) return;
-    $("connection-message").textContent = dispatchEnabled
-      ? "Capture access verified. Save the one configured test locally, then deliberately choose Send this test. Nothing is sent by opening this page or checking access."
-      : "Capture access verified; delivery remains disabled. Records can be saved locally, but no queued photo will be uploaded or submitted.";
-    $("dispatcher-message").textContent = dispatcher.supported()
-      ? "Delivery is waiting for your explicit Send this test action. Other records remain paused and retained."
-      : "";
+    $("connection-message").textContent = normalMode
+      ? deliveryEnabled()
+        ? "Capture access verified. Save locally and explicitly confirm one selected draft to send. Opening this page and checking access never send photos."
+        : "Capture access verified. Local saving is available; ARCHIDOC rollout is pending for sending. No photo will be uploaded or submitted."
+      : dispatchEnabled
+        ? "Capture access verified. Save the one configured test locally, then deliberately choose Send this test. Nothing is sent by opening this page or checking access."
+        : "Capture access verified; delivery remains disabled. Records can be saved locally, but no queued photo will be uploaded or submitted.";
+    $("dispatcher-message").textContent = normalMode
+      ? "Select one saved draft, then confirm Send selected draft. Existing test drafts remain retained with sending disabled."
+      : dispatcher.supported()
+        ? "Delivery is waiting for your explicit Send this test action. Other records remain paused and retained."
+        : "";
   } catch (error) {
     if (version !== generation) return;
     if (pilotDisabled(error)) {
@@ -586,7 +730,7 @@ $("reload-rooms").onclick = () => {
 $("connect").onclick = async () => {
   if (busy || !enabled || connected || !csrf) return;
   busy = true;
-  sendRequested = false;
+  clearSelection();
   controls();
   dispatcher.stop();
   showError();
@@ -630,7 +774,7 @@ $("connect").onclick = async () => {
 $("logout").onclick = async () => {
   if (busy || !csrf) return;
   busy = true;
-  sendRequested = false;
+  clearSelection();
   ++generation;
   dispatcher.stop();
   controls();
@@ -645,7 +789,7 @@ $("logout").onclick = async () => {
     rooms = [];
     roomsReady = false;
     setRoomOptions();
-    resetPhoto();
+    // Disconnect does not erase an unsaved in-tab capture.
     consentRequired = true;
     dispatcher.disconnect();
     $("project").replaceChildren(
@@ -686,22 +830,27 @@ $("send-test").onclick = async () => {
     }
     if (
       !confirm(
-        `Send this one test to ARCHIDOC?\nID: ${testLocalId}\nThis creates a real défaut record with its photo in the approved project. A received response does not verify the photo, classification or location; check them in ARCHIDOC.`,
+        `Send this one ${normalMode ? "selected draft" : "test"} to ARCHIDOC?\nID: ${testLocalId}\nThis creates a real défaut record with its photo in the approved project. A received response does not verify the photo, classification or location; check them in ARCHIDOC.`,
       )
     )
       return;
     sendRequested = true;
     controls();
-    $("dispatcher-message").textContent =
-      "Sending explicitly authorized for this test in this tab only. Other records remain paused.";
+    $("dispatcher-message").textContent = normalMode
+      ? "Sending explicitly authorized for this selected draft in this tab only. All other drafts remain paused."
+      : "Sending explicitly authorized for this test in this tab only. Other records remain paused.";
+    explicitKick = true;
     if (testRecord.state === "retry") await dispatcher.retry(testLocalId);
     else dispatcher.kick();
+    explicitKick = false;
     await renderQueue();
   } catch {
-    sendRequested = false;
+    clearSelection();
     dispatcher.stop();
     showError(
-      "Could not safely start this test. It is retained; check access and try again.",
+      normalMode
+        ? "Could not safely start this draft. It is retained; check access manually before another confirmed attempt."
+        : "Could not safely start this test. It is retained; check access and try again.",
     );
     controls();
   }
@@ -904,7 +1053,11 @@ async function preparePhoto(file) {
   let blob = file;
   const inputBytes = new Uint8Array(await file.arrayBuffer());
   if (imageInfo(inputBytes).type !== "image/jpeg")
-    throw new Error("Choose one non-sensitive JPEG for this controlled test.");
+    throw new Error(
+      normalMode
+        ? "Choose one non-sensitive JPEG photograph."
+        : "Choose one non-sensitive JPEG for this controlled test.",
+    );
   const heic =
     ascii(inputBytes, 4, 4) === "ftyp" &&
     /heic|heix|hevc|hevx|mif1|msf1/.test(
@@ -1026,30 +1179,37 @@ $("capture-form").onsubmit = async (event) => {
     busy ||
     !approvedProjectId ||
     !enabled ||
+    consentRequired ||
     !storageReady ||
-    !testLocalId ||
-    testRecord ||
+    (!normalMode && (!testLocalId || testRecord)) ||
+    committedDraftId ||
+    localSaveFailure?.stage === "readback" ||
     !photo ||
     !crypto.subtle
   )
     return;
   let manualTitle = $("title").value.trim();
-  while (manualTitle === "TEST —" || manualTitle.startsWith("TEST — ")) {
+  while (
+    !normalMode &&
+    (manualTitle === "TEST —" || manualTitle.startsWith("TEST — "))
+  ) {
     manualTitle =
       manualTitle === "TEST —"
         ? ""
         : manualTitle.slice("TEST — ".length).trim();
   }
   if (!manualTitle) {
-    $("form-message").textContent =
-      "Enter a manual title after the TEST — prefix.";
+    $("form-message").textContent = normalMode
+      ? "Enter a title for this défaut."
+      : "Enter a manual title after the TEST — prefix.";
     $("title").focus();
     return;
   }
-  const title = `TEST — ${manualTitle}`;
+  const title = normalMode ? manualTitle : `TEST — ${manualTitle}`;
   if (title.length > 240) {
-    $("form-message").textContent =
-      "Title including the TEST — prefix must be at most 240 characters.";
+    $("form-message").textContent = normalMode
+      ? "Title must be at most 240 characters."
+      : "Title including the TEST — prefix must be at most 240 characters.";
     $("title").focus();
     return;
   }
@@ -1067,6 +1227,7 @@ $("capture-form").onsubmit = async (event) => {
     return;
   }
   if (
+    !normalMode &&
     dispatchEnabled &&
     !confirm(
       "This test is intended to create a real ARCHIDOC défaut record with one photo in the approved project. Save it locally now? Nothing will be sent until you separately choose Send this test.",
@@ -1074,7 +1235,11 @@ $("capture-form").onsubmit = async (event) => {
   )
     return;
   const location = locationValue();
-  const localId = testLocalId;
+  // A failed/uncertain save retains its ID in memory. Never mint a replacement
+  // for a possibly committed draft, and never retry a write automatically.
+  const localId =
+    pendingDraftId || (normalMode ? crypto.randomUUID() : testLocalId);
+  pendingDraftId = localId;
   const projectId = approvedProjectId;
   const version = generation;
   const fields = {
@@ -1090,28 +1255,32 @@ $("capture-form").onsubmit = async (event) => {
     fields.contractorName = $("contractor").value.trim();
   if (location) fields.location = location;
   busy = true;
-  sendRequested = false;
+  clearSelection();
   dispatcher.stop();
   controls();
+  let saved = false;
   try {
     // Protect an existing configured ID, including records restored after reload
     // or created by another tab. saveRecord also uses atomic add, never put.
     const existing = (await listRecords()).find((r) => r.localId === localId);
     if (existing) {
-      testRecord = existing;
-      $("form-message").textContent =
-        "This configured test ID is already retained. It cannot be overwritten or corrected into another record.";
+      committedDraftId = localId;
+      if (!normalMode) testRecord = existing;
+      $("form-message").textContent = normalMode
+        ? `Draft ${localId} is already saved locally. Nothing was sent. Your photo and details remain; choose Start another capture when ready.`
+        : "This configured test ID is already retained. It cannot be overwritten or corrected into another record.";
       return;
     }
     if (
       version !== generation ||
-      localId !== testLocalId ||
+      (!normalMode && localId !== testLocalId) ||
       projectId !== approvedProjectId ||
       !enabled
     )
       return;
     await saveRecord({
       ...photo,
+      ...(normalMode ? { workflow: "photo-defaut" } : {}),
       localId,
       projectId,
       fields,
@@ -1121,35 +1290,72 @@ $("capture-form").onsubmit = async (event) => {
       nextAttemptAt: 0,
       createdAt: Date.now(),
     });
-    $("capture-form").reset();
-    resetPhoto();
-    $("form-message").textContent = dispatchEnabled
-      ? `Test ${localId} saved locally only. Choose Send this test to create the real ARCHIDOC record. No other records will be sent.`
-      : `Test ${localId} saved locally only. Delivery is disabled; no photo will be uploaded or submitted.`;
-    validateLocation();
-    dispatcher.notify();
-  } catch {
+    saved = true;
+    committedDraftId = localId;
+    localSaveFailure = null;
+  } catch (error) {
+    const diagnostic = localSaveDiagnostic(error);
+    localSaveFailure = { stage: diagnostic.stage, localId, error };
     $("form-message").textContent =
-      "Could not save locally. Nothing was sent. Keep the form and retry after checking browser storage.";
+      `Local save could not be confirmed. ${diagnosticText(error)}. Nothing was sent. Your photo and details remain in this tab with draft ID ${localId}. ${diagnostic.stage === "readback" ? "The write may have committed. New saving is paused until a read-only storage check finds this ID; use Check access manually." : "Check browser storage before another explicit save; this draft will keep the same ID."}`;
   } finally {
     busy = false;
     controls();
-    await renderQueue();
+  }
+  // This is deliberately outside the save catch: a committed record must never
+  // be reported as not saved because reset or rendering failed.
+  if (saved) {
+    $("form-message").textContent = normalMode
+      ? `Draft ${localId} saved locally. Nothing was sent. ${deliveryEnabled() ? "Select this draft in Saved drafts and confirm separately to send." : "ARCHIDOC rollout is pending for sending."}`
+      : dispatchEnabled
+        ? `Test ${localId} saved locally only. Choose Send this test to create the real ARCHIDOC record. No other records will be sent.`
+        : `Test ${localId} saved locally only. Delivery is disabled; no photo will be uploaded or submitted.`;
+    try {
+      $("capture-form").reset();
+      resetPhoto();
+      validateLocation();
+      pendingDraftId = null;
+      committedDraftId = null;
+    } catch (error) {
+      $("form-message").textContent =
+        `Draft ${localId} is saved locally. Form cleanup could not finish (${diagnosticText(error)}). Nothing was sent; do not save this capture again.`;
+    }
+  }
+  await renderQueue();
+};
+$("new-draft").onclick = () => {
+  if (!normalMode || !committedDraftId || busy) return;
+  // Explicitly starting a new capture is distinct from retrying an old save.
+  try {
+    $("capture-form").reset();
+    resetPhoto();
+    validateLocation();
+    pendingDraftId = null;
+    committedDraftId = null;
+    localSaveFailure = null;
+    $("form-message").textContent =
+      "Ready for another photo draft. The previous draft remains saved.";
+    controls();
+  } catch (error) {
+    $("form-message").textContent =
+      `The saved draft is retained. Form cleanup could not finish (${diagnosticText(error)}).`;
   }
 };
 window.addEventListener("offline", () => {
-  sendRequested = false;
+  clearSelection();
   dispatcher.stop();
   controls();
   $("dispatcher-message").textContent =
     "Offline: delivery is paused. Approved project captures can still be saved to this browser.";
 });
 window.addEventListener("online", () => {
-  sendRequested = false;
+  clearSelection();
   controls();
   $("dispatcher-message").textContent =
-    connected && dispatchEnabled
-      ? "Back online. Nothing resumes automatically. Deliberately choose Send this test to continue."
+    connected && deliveryEnabled()
+      ? normalMode
+        ? "Back online. Nothing resumes automatically. Select a draft and confirm separately to send."
+        : "Back online. Nothing resumes automatically. Deliberately choose Send this test to continue."
       : "Back online. Check access or reconnect explicitly; authorization never refreshes automatically.";
   void renderQueue();
 });

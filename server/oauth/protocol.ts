@@ -50,6 +50,7 @@ export interface Config {
   captureEnabled?: boolean;
   captureDispatchEnabled?: boolean;
   captureTestLocalId?: string;
+  normalCaptureEnabled?: boolean;
 }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
@@ -79,6 +80,8 @@ export function configuration(env = process.env): Config | undefined {
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
     captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
+    normalCaptureEnabled:
+      capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
     captureDispatchEnabled:
       capturePilotEnabled(env) &&
       env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true",

@@ -6,6 +6,8 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 
 const records = new Map();
+let failAddName;
+let failGetName;
 Object.defineProperty(globalThis, "navigator", {
   configurable: true,
   value: {
@@ -34,14 +36,22 @@ globalThis.indexedDB = {
                 req.result = fn();
                 req.onsuccess?.();
                 tx.oncomplete?.();
-              } catch {
+              } catch (error) {
+                tx.error = error;
                 tx.onerror?.();
               }
             });
             return req;
           };
           tx.objectStore = () => ({
-            get: (id) => operation(() => structuredClone(records.get(id))),
+            get: (id) =>
+              operation(() => {
+                if (failGetName)
+                  throw Object.assign(new Error("private read failure"), {
+                    name: failGetName,
+                  });
+                return structuredClone(records.get(id));
+              }),
             getAll: () =>
               operation(() =>
                 [...records.values()].map((r) => structuredClone(r)),
@@ -53,6 +63,11 @@ globalThis.indexedDB = {
               }),
             add: (r) =>
               operation(() => {
+                if (failAddName)
+                  throw Object.assign(
+                    new Error("private content must never appear"),
+                    { name: failAddName },
+                  );
                 if (records.has(r.localId)) throw new Error("duplicate");
                 records.set(r.localId, structuredClone(r));
                 return r.localId;
@@ -67,10 +82,16 @@ globalThis.indexedDB = {
   },
 };
 const source = await readFile(new URL("./queue.js", import.meta.url), "utf8");
-const { Dispatcher, CaptureError, saveRecord, validRecord, responseError } =
-  await import(
-    `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
-  );
+const {
+  Dispatcher,
+  CaptureError,
+  saveRecord,
+  validRecord,
+  responseError,
+  localSaveDiagnostic,
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+);
 const fixture = (stage = "upload") => {
   const localId = randomUUID();
   return {
@@ -113,6 +134,7 @@ async function run(record, request, opts = {}) {
       ready,
       projectId: record.projectId,
       testLocalId: opts.unconfigured ? undefined : record.localId,
+      manualRetryOnly: opts.manualRetryOnly,
     }),
     changed: async () => {},
     paused: (code) => {
@@ -138,6 +160,56 @@ test("photo-only contract excludes extra submission fields and secret storage", 
   const secret = fixture();
   secret.uploadTicket = "must-not-be-stored";
   assert.equal(validRecord(secret), false);
+});
+
+test("local diagnostics preserve exact storage exception name, not private messages", async () => {
+  for (const name of [
+    "QuotaExceededError",
+    "DataCloneError",
+    "ConstraintError",
+    "SecurityError",
+  ]) {
+    failAddName = name;
+    try {
+      await assert.rejects(saveRecord(fixture()), (error) => {
+        assert.deepEqual(localSaveDiagnostic(error), { stage: "write", name });
+        assert.ok(
+          !JSON.stringify(localSaveDiagnostic(error)).includes("private"),
+        );
+        return true;
+      });
+    } finally {
+      failAddName = undefined;
+    }
+  }
+});
+
+test("normal drafts save and read back without rewriting retained test records", async () => {
+  const r = { ...fixture(), workflow: "photo-defaut" };
+  r.fields.title = "Cracked frame";
+  await saveRecord(r);
+  assert.deepEqual(records.get(r.localId), r);
+  await assert.rejects(saveRecord(r));
+  assert.deepEqual(records.get(r.localId), r);
+});
+
+test("post-commit readback failure is distinguished from a failed write and retains the record", async () => {
+  const r = { ...fixture(), workflow: "photo-defaut" };
+  failGetName = "UnknownError";
+  try {
+    await assert.rejects(saveRecord(r), (error) => {
+      assert.deepEqual(localSaveDiagnostic(error), {
+        stage: "readback",
+        name: "UnknownError",
+      });
+      return true;
+    });
+    assert.deepEqual(records.get(r.localId), r);
+  } finally {
+    failGetName = undefined;
+  }
+  await assert.rejects(saveRecord(r));
+  assert.deepEqual(records.get(r.localId), r);
 });
 
 test("only the nominated record dispatches; other queued records remain untouched", async () => {
@@ -167,6 +239,24 @@ test("missing nominated ID sends nothing and does not spend retries", async () =
     { unconfigured: true },
   );
   assert.deepEqual(result, nominated);
+});
+
+test("normal submissions with uncertain outcomes wait for explicit same-ID retry", async () => {
+  const r = fixture("submit");
+  let calls = 0;
+  const result = await run(
+    r,
+    async () => {
+      calls++;
+      throw new CaptureError(0);
+    },
+    { manualRetryOnly: true },
+  );
+  assert.equal(calls, 1);
+  assert.equal(result.state, "retry");
+  assert.equal(result.localId, r.localId);
+  assert.equal(result.stage, "submit");
+  assert.deepEqual(result.fields, r.fields);
 });
 test("submit checkpoint replay never requests another upload", async () => {
   const r = fixture("submit");

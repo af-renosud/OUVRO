@@ -11,13 +11,22 @@
     <header>
       <div class="wordmark">OUVRO</div>
       <div class="edition">Architect's fieldbook<br />Photo capture</div>
+      <nav
+        id="fieldbook-nav"
+        class="fieldbook-nav"
+        aria-label="Fieldbook"
+        hidden
+      >
+        <a href="#capture-panel">Capture</a>
+        <a href="#saved-drafts">Saved drafts</a>
+      </nav>
     </header>
     <main>
       <div class="intro">
         <div>
           <div class="eyebrow">On site / Evidence, not automation</div>
           <h1>A photo. A clear record.</h1>
-          <p class="muted">
+          <p id="intro-copy" class="muted">
             One controlled défaut photo test for your approved account and
             project.
           </p>
@@ -36,7 +45,7 @@
       </section>
       <p id="auth-outcome" class="status error" role="alert" hidden></p>
       <p id="global-error" class="status error" role="alert" hidden></p>
-      <section class="status" aria-label="Controlled test">
+      <section id="workflow-status" class="status" aria-label="Controlled test">
         <p id="test-message" role="status" aria-live="polite">
           Checking test configuration…
         </p>
@@ -51,16 +60,16 @@
         <span class="skeleton"></span><span class="skeleton"></span>
       </div>
       <div class="layout">
-        <section class="panel">
+        <section id="capture-panel" class="panel">
           <div class="panel-head">
-            <h2>One test record</h2>
+            <h2 id="capture-heading">One test record</h2>
             <span class="step">01 / CAPTURE</span>
           </div>
           <form id="capture-form">
             <fieldset id="capture-fields" disabled>
               <div class="photo-box">
                 <label for="photo"><strong>One photograph</strong></label>
-                <p class="note">
+                <p id="photo-help" class="note">
                   Choose one non-sensitive JPEG from your device.
                 </p>
                 <input id="photo" type="file" accept="image/jpeg,.jpg,.jpeg" />
@@ -102,7 +111,7 @@
                   maxlength="240"
                   placeholder="e.g. Crack at window reveal"
               /></label>
-              <p class="note">
+              <p id="title-help" class="note">
                 The title is saved with exactly one “TEST — ” prefix (240
                 characters total).
               </p>
@@ -160,7 +169,7 @@
               <div class="submit-bar">
                 <button id="save" type="submit" class="primary">
                   Save test locally</button
-                ><span class="note"
+                ><span id="save-help" class="note"
                   >Local save only. Then deliberately choose “Send this test”.
                   Keep this browser's data and check the actual result in
                   ARCHIDOC.</span
@@ -174,10 +183,16 @@
             aria-live="polite"
             class="note"
           ></p>
+          <button id="new-draft" type="button" class="quiet" hidden>
+            Start another capture
+          </button>
         </section>
-        <section class="panel">
+        <section id="saved-drafts" class="panel">
           <div class="panel-head">
-            <h2>Delivery log <span id="queue-count" class="muted"></span></h2>
+            <h2>
+              <span id="queue-heading">Delivery log</span>
+              <span id="queue-count" class="muted"></span>
+            </h2>
             <span class="step">02 / SEND &amp; REVIEW</span>
           </div>
           <p id="dispatcher-message" class="note" aria-live="polite"></p>

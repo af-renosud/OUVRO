@@ -2509,6 +2509,7 @@ function configuration(env = process.env) {
     pilot: readPilotPolicy(env),
     captureEnabled: capturePilotEnabled(env),
     captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
+    normalCaptureEnabled: capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
     captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
   };
 }
@@ -3230,7 +3231,7 @@ function createOAuthRouter(options = {}) {
           throw new OAuthError(400, "INVALID_STATE");
         }
         validatedCallback = true;
-        const returnPath = production ? pending.scope === CAPTURE_SCOPE ? "/capture-pilot" : "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
+        const returnPath = production ? pending.scope === CAPTURE_SCOPE ? "/photo-capture" : "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
         safeReturnPath = returnPath;
         delete session.pending;
         diagnostic?.at("state_consumption");
@@ -3743,15 +3744,18 @@ function createCaptureRouter(options = {}) {
         throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
       }
       const policy = config.pilot;
+      const normal = req.path.startsWith("/photo-captures/");
       const testLocalId = captureTestId(config.captureTestLocalId);
       if (action === "uploads" || action === "snags") {
+        if (normal && !config.normalCaptureEnabled)
+          throw new OAuthError(503, "NORMAL_CAPTURE_NOT_AVAILABLE");
         if (!testLocalId)
           throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
-        if (req.body?.localId !== testLocalId)
+        if (!normal && req.body?.localId !== testLocalId)
           throw new OAuthError(403, "CAPTURE_TEST_ONLY");
         if (action === "uploads" && req.body?.contentType !== "image/jpeg")
           throw new OAuthError(400, "CAPTURE_TEST_ONLY");
-        if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !req.body.title.startsWith("TEST \u2014 ")))
+        if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !normal && !req.body.title.startsWith("TEST \u2014 ")))
           throw new OAuthError(400, "CAPTURE_TEST_ONLY");
       }
       if (action === "snags" && config.captureDispatchEnabled !== true)
@@ -3806,6 +3810,7 @@ function createCaptureRouter(options = {}) {
             connected: true,
             dispatchEnabled: config.captureDispatchEnabled === true,
             testLocalId: testLocalId ?? null,
+            normalCaptureEnabled: config.normalCaptureEnabled === true,
             projectId: policy.projectId
           });
         const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;
@@ -3916,6 +3921,14 @@ function createCaptureRouter(options = {}) {
     "/capture-pilot",
     (_req, res) => res.status(403).json({ error: "ACCESS_DENIED" })
   );
+  router.get("/photo-captures/projects/:projectId", run("project"));
+  router.get("/photo-captures/projects/:projectId/rooms", run("rooms"));
+  router.post("/photo-captures/projects/:projectId/uploads", run("uploads"));
+  router.post("/photo-captures/projects/:projectId/snags", run("snags"));
+  router.use(
+    "/photo-captures",
+    (_req, res) => res.status(403).json({ error: "ACCESS_DENIED" })
+  );
   return router;
 }
 var captureRouter = createCaptureRouter();
@@ -3964,9 +3977,9 @@ function createCapturePageRouter(env = process.env) {
     const platform = req.header("expo-platform");
     if (platform === "ios" || platform === "android") return next();
     if (!capturePilotEnabled(env)) return next();
-    res.set("Cache-Control", "no-store").redirect(302, "/capture-pilot");
+    res.set("Cache-Control", "no-store").redirect(302, "/photo-capture");
   });
-  router.use("/capture-pilot", (_req, res, next) => {
+  router.use(["/capture-pilot", "/photo-capture"], (_req, res, next) => {
     res.set({
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
@@ -3976,7 +3989,7 @@ function createCapturePageRouter(env = process.env) {
     next();
   });
   router.get(
-    "/capture-pilot",
+    ["/capture-pilot", "/photo-capture"],
     (_req, res) => res.sendFile(resolve3("server/templates/capture-pilot/index.html"))
   );
   router.get(

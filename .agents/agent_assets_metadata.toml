@@ -14,3 +14,17 @@ mtime_ms = 1790701605839
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:1bc12285-51be-45e6-8280-f1108f78c1ea/75f890ba-66d3-416c-be34-a65947689a2f/dbfe1aa9-5653-4476-940b-103ea2584651"
 storage_version_token = "1790701623324694"
 content_type = "image/png"
+
+[[outputs]]
+id = "GSX4SsldUzFiMWYm4Ubcb"
+uri = "file://docs/normal-photo-workflow-handoff.md"
+type = "text"
+title = "Photo workflow: verification and ARCHIDOC handoff"
+description = "Implemented changes, tested safeguards, unresolved iOS save evidence and the precise normal-browser login investigation needed."
+logical_id = "ef7fb89b-9d90-4547-ae51-593e2a1ac728"
+content_hash = "sha256:bb172c549bac040395f6d7e72a663d438ea35e50b6917a65ddc10cd1fefb812e"
+size = 5817
+mtime_ms = 1791207561948
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:1bc12285-51be-45e6-8280-f1108f78c1ea/ef7fb89b-9d90-4547-ae51-593e2a1ac728/a56f83eb-9c17-45e1-bbf9-80113594a4e0"
+storage_version_token = "1791207584108371"
+content_type = "text/markdown"

@@ -30,8 +30,10 @@ const RECORD_KEYS = new Set([
   "reason",
   "acknowledgedAt",
   "archidocSnagId",
+  "workflow",
 ]);
 const KNOWN_CODES = new Set([
+  "NORMAL_CAPTURE_NOT_AVAILABLE",
   "CAPTURE_PILOT_DISABLED",
   "CAPTURE_NOT_AVAILABLE",
   "CAPTURE_DISPATCH_PAUSED",
@@ -46,6 +48,7 @@ const KNOWN_CODES = new Set([
 ]);
 export const pilotDisabled = (error) =>
   [
+    "NORMAL_CAPTURE_NOT_AVAILABLE",
     "CAPTURE_PILOT_DISABLED",
     "CAPTURE_NOT_AVAILABLE",
     "CAPTURE_DISPATCH_PAUSED",
@@ -54,6 +57,37 @@ export const pilotDisabled = (error) =>
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let database;
+
+const SAFE_NAMES = new Set([
+  "AbortError",
+  "ConstraintError",
+  "DataCloneError",
+  "DataError",
+  "InvalidStateError",
+  "NotFoundError",
+  "QuotaExceededError",
+  "SecurityError",
+  "TransactionInactiveError",
+  "UnknownError",
+  "VersionError",
+]);
+export class LocalSaveError extends Error {
+  constructor(stage, cause, issues) {
+    super("Local capture operation failed");
+    this.stage = stage;
+    this.safeName = SAFE_NAMES.has(cause?.name) ? cause.name : "UnknownError";
+    this.issues = issues;
+  }
+}
+export function localSaveDiagnostic(error) {
+  return error instanceof LocalSaveError
+    ? {
+        stage: error.stage,
+        name: error.safeName,
+        ...(error.issues ? { issues: error.issues } : {}),
+      }
+    : { stage: "form", name: "UnknownError" };
+}
 
 export class CaptureError extends Error {
   constructor(status = 0, code = "NETWORK", retryAfter = 0) {
@@ -95,28 +129,46 @@ export async function responseError(response) {
 async function db() {
   if (!database)
     database = new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
+      let request;
+      try {
+        request = indexedDB.open(DB_NAME, 1);
+      } catch (error) {
+        reject(new LocalSaveError("open", error));
+        return;
+      }
       request.onupgradeneeded = () =>
         request.result.createObjectStore(STORE, { keyPath: "localId" });
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Local storage unavailable"));
-      request.onblocked = () => reject(new Error("Local storage blocked"));
+      request.onerror = () => reject(new LocalSaveError("open", request.error));
+      request.onblocked = () => reject(new LocalSaveError("open-blocked"));
     });
   return database;
 }
 
-async function transaction(mode, action) {
+async function transaction(mode, action, stage = "read") {
   const connection = await db();
   return new Promise((resolve, reject) => {
-    const tx = connection.transaction(STORE, mode);
+    let tx;
+    try {
+      tx = connection.transaction(STORE, mode);
+    } catch (error) {
+      reject(new LocalSaveError(stage, error));
+      return;
+    }
     let result;
-    const request = action(tx.objectStore(STORE));
+    let request;
+    try {
+      request = action(tx.objectStore(STORE));
+    } catch (error) {
+      reject(new LocalSaveError(stage, error));
+      return;
+    }
     request.onsuccess = () => {
       result = request.result;
     };
     tx.oncomplete = () => resolve(result);
     tx.onerror = tx.onabort = () =>
-      reject(new Error("Could not preserve local record"));
+      reject(new LocalSaveError(stage, tx.error || request.error));
   });
 }
 
@@ -124,7 +176,7 @@ export const listRecords = () =>
   transaction("readonly", (store) => store.getAll());
 const getRecord = (id) => transaction("readonly", (store) => store.get(id));
 const putRecord = (record) =>
-  transaction("readwrite", (store) => store.put(record));
+  transaction("readwrite", (store) => store.put(record), "checkpoint");
 
 export function validRecord(record) {
   const f = record?.fields;
@@ -133,6 +185,7 @@ export function validRecord(record) {
     UUID.test(record.localId) &&
     record.localId === f.localId &&
     Object.keys(record).every((key) => RECORD_KEYS.has(key)) &&
+    (record.workflow === undefined || record.workflow === "photo-defaut") &&
     [
       "queued",
       "sending",
@@ -172,9 +225,35 @@ export function validRecord(record) {
 }
 
 export async function saveRecord(record) {
-  if (!validRecord(record)) throw new Error("Invalid capture");
+  if (!validRecord(record)) {
+    const issues = [];
+    if (!UUID.test(record?.localId)) issues.push("invalid-local-id");
+    if (record?.localId !== record?.fields?.localId) issues.push("id-mismatch");
+    if (!(record?.blob instanceof Blob)) issues.push("missing-photo-blob");
+    if (record?.blob?.type !== record?.contentType)
+      issues.push("photo-type-mismatch");
+    if (!record?.projectId) issues.push("missing-project");
+    if (Object.keys(record || {}).some((key) => !RECORD_KEYS.has(key)))
+      issues.push("unsupported-record-field");
+    if (!issues.length) issues.push("invalid-photo-or-fields");
+    throw new LocalSaveError("validate", undefined, issues);
+  }
   // add, not put: a UUID can never silently replace an existing capture.
-  await transaction("readwrite", (store) => store.add(record));
+  await transaction("readwrite", (store) => store.add(record), "write");
+  // A readback failure is explicitly ambiguous: never retry or mint a new ID.
+  const stored = await transaction(
+    "readonly",
+    (store) => store.get(record.localId),
+    "readback",
+  );
+  if (
+    !stored ||
+    stored.sha256 !== record.sha256 ||
+    stored.blob?.size !== record.blob.size ||
+    JSON.stringify(stored.fields) !== JSON.stringify(record.fields)
+  ) {
+    throw new LocalSaveError("readback", undefined, ["saved-record-mismatch"]);
+  }
 }
 
 export const reasons = {
@@ -212,7 +291,15 @@ export const reasons = {
 };
 
 export class Dispatcher {
-  constructor({ request, access, changed, paused, roomInvalid, message }) {
+  constructor({
+    request,
+    access,
+    changed,
+    paused,
+    roomInvalid,
+    message,
+    storageError,
+  }) {
     Object.assign(this, {
       request,
       access,
@@ -220,6 +307,7 @@ export class Dispatcher {
       paused,
       roomInvalid,
       message,
+      storageError,
     });
     this.running = false;
     this.timer = null;
@@ -421,7 +509,11 @@ export class Dispatcher {
                 e.code === "UPLOAD_EXPIRED" ||
                 e.code === "PHOTO_NOT_UPLOADED";
               r.state =
-                transient && r.attempts < MAX_ATTEMPTS ? "queued" : "retry";
+                transient &&
+                r.attempts < MAX_ATTEMPTS &&
+                !this.access().manualRetryOnly
+                  ? "queued"
+                  : "retry";
               r.reason =
                 e.status === 429
                   ? "RATE_LIMIT"
@@ -457,11 +549,12 @@ export class Dispatcher {
           );
         }
       })
-      .catch(() =>
+      .catch((error) => {
+        this.storageError?.(error);
         this.message(
           "Delivery paused: local storage could not be updated safely. Check browser storage, then check access.",
-        ),
-      )
+        );
+      })
       .finally(() => {
         this.running = false;
       });

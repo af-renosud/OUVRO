@@ -3,6 +3,22 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+On 2026-10-05 the owner replaced the manual one-test-screen process with a request
+for the normal OUVRO browser photo-backed défaut workflow. New normal captures
+must not have test-only wording or forced TEST prefixes. Native-mobile work,
+réserves, other modules and bulk sending are explicitly excluded.
+
+**Why:** The owner wants engineering-led diagnosis and automated verification,
+not another prolonged screenshot-by-screenshot pilot. The upstream endpoint is
+still pilot-scoped, and Incognito login is not a permanent solution.
+
+**How to apply:** Preserve old records, explicit write consent, project/account
+restrictions, local-first saving and duplicate protection. Never silently send
+old queues. Coordinate normal-delivery permission with ARCHIDOC; do not infer it
+from pilot activation. Diagnose normal-browser CSRF and local-save failures with
+sanitized evidence, not assumptions about cache, cookies or private browsing.
+Storage/CORS changes require demonstrated need and separate approval.
+
 On 2026-10-04, after confirming the shared room picker worked, the owner said
 “agreed, build it” to a controlled test: enable delivery for the existing approved
 account/project, create one clearly labelled défaut with one photo and selected

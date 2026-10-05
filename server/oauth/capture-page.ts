@@ -9,9 +9,9 @@ export function createCapturePageRouter(env = process.env) {
     const platform = req.header("expo-platform");
     if (platform === "ios" || platform === "android") return next();
     if (!capturePilotEnabled(env)) return next();
-    res.set("Cache-Control", "no-store").redirect(302, "/capture-pilot");
+    res.set("Cache-Control", "no-store").redirect(302, "/photo-capture");
   });
-  router.use("/capture-pilot", (_req, res, next) => {
+  router.use(["/capture-pilot", "/photo-capture"], (_req, res, next) => {
     res.set({
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
@@ -21,7 +21,7 @@ export function createCapturePageRouter(env = process.env) {
     });
     next();
   });
-  router.get("/capture-pilot", (_req, res) =>
+  router.get(["/capture-pilot", "/photo-capture"], (_req, res) =>
     res.sendFile(resolve("server/templates/capture-pilot/index.html")),
   );
   router.get("/capture-pilot/assets/heic2any.js", (_req, res) =>

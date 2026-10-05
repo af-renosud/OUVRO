@@ -666,7 +666,7 @@ export function createOAuthRouter(
           validatedCallback = true;
           const returnPath = production
             ? pending.scope === CAPTURE_SCOPE
-              ? "/capture-pilot"
+              ? "/photo-capture"
               : "/archidoc-pilot"
             : oauthReturnPath(profile, pending.project, process.env);
           safeReturnPath = returnPath;

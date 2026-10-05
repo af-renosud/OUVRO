@@ -33,7 +33,7 @@ test("enabled browser pilot does not intercept native manifest requests", async 
     }
     const browser = await fetch(base, { redirect: "manual" });
     assert.equal(browser.status, 302);
-    assert.equal(browser.headers.get("location"), "/capture-pilot");
+    assert.equal(browser.headers.get("location"), "/photo-capture");
     assert.match(browser.headers.get("vary") || "", /expo-platform/i);
     assert.equal(browser.headers.get("cache-control"), "no-store");
   } finally {
