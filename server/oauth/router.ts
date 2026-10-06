@@ -791,6 +791,20 @@ export function createOAuthRouter(
           error instanceof OAuthError
             ? error
             : new OAuthError(503, "AUTH_NOT_AVAILABLE");
+        if (kind === "status" || kind === "rooms") {
+          // Explicit allowlist: never log request queries, tokens, identities,
+          // cookies, upstream bodies or untrusted upstream error strings.
+          const known = new Set([
+            "PILOT_PROJECT_FORBIDDEN", "PILOT_WEB_ONLY", "PILOT_NOT_AVAILABLE",
+            "invalid_token", "insufficient_scope", "invalid_request",
+            "INVALID_INTEGRATION_CREDENTIAL", "AUTH_NOT_AVAILABLE",
+            "OAUTH_DISCOVERY_INVALID", "SESSION_REQUIRED",
+          ]);
+          console.warn("oauth_read_failure", {
+            kind, status: safe.status,
+            code: known.has(safe.code) ? safe.code : "OTHER_AUTH_FAILURE",
+          });
+        }
         if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
         if (safe.code === "invalid_token")
           res.set("WWW-Authenticate", 'Bearer error="invalid_token"');

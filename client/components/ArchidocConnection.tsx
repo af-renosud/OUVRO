@@ -8,6 +8,7 @@ import {
   onRoomAccessLoss,
 } from "../lib/archidoc-auth";
 import type { Status } from "../lib/archidoc-oauth-protocol";
+import { connectionCheckError } from "../lib/archidoc-connection-error";
 
 export function ArchidocConnection({
   projectId,
@@ -29,11 +30,12 @@ export function ArchidocConnection({
         .then((s) => {
           if (mounted) {
             setStatus(s);
+            setError("");
             if (s.connected) onConnected(s);
           }
         })
-        .catch(() => {
-          if (mounted) setError("Connexion ARCHIDOC indisponible. Réessayez.");
+        .catch((e) => {
+          if (mounted) setError(connectionCheckError(e));
         });
     void check();
     const stop = onRoomAccessLoss((p, connectionPreserved) => {
@@ -105,7 +107,9 @@ export function ArchidocConnection({
   return (
     <View style={{ gap: 8, marginVertical: 8 }}>
       <ThemedText>
-        {writeConsent
+        {!status
+          ? "Statut ARCHIDOC non vérifié."
+          : writeConsent
           ? !status?.normalConsentEnabled
             ? "Autorisation normale non activée. Les captures restent en pause."
             : status.writeConnected
@@ -164,7 +168,7 @@ export function ArchidocConnection({
                 setError("");
                 if (s.connected) onConnected(s);
               })
-              .catch(() => setError("Vérification indisponible"));
+              .catch((e) => setError(connectionCheckError(e)));
           }}
         >
           <ThemedText>Vérifier la connexion</ThemedText>

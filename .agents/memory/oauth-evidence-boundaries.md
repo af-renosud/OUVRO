@@ -9,6 +9,12 @@ Treat code issuance, redirect completion, callback arrival, exchange dispatch, p
 
 **How to apply:** Do not infer no token request from an unconsumed code, no callback from absent logs, or browser receipt from a completed server response. Keep local diagnostic IDs distinct from cross-app tracing, and diagnostic-format versions distinct from deployed revision identifiers. Diagnostic-only approval does not authorize speculative session/concurrency fixes, publication or another owner-led production attempt.
 
+Generic redacted API logs do not identify an OAuth failure.
+
+**Why:** During the pilot, unrelated legacy API denials were also labelled `delegated-auth`. Their fast 403 responses were mistakenly used to suggest a wrong-project connection failure.
+
+**How to apply:** Require endpoint-specific, allowlisted error diagnostics before attributing a denial to OAuth or project restrictions. An unauthenticated status check cannot verify the phone's credential-bearing request. Never log tokens, query strings, project/account identifiers or raw upstream bodies to resolve this ambiguity.
+
 Production pilot recovery is intentionally more restrictive than development session renewal.
 
 **Why:** A controlled connection test must not silently become a broader recovery exercise or conceal an initial room-read failure behind eventual success. Refreshing during a status check or introspection would exceed the intended room-only recovery scope.
