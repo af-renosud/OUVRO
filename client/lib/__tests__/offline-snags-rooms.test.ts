@@ -9,6 +9,8 @@ const lib = (name: string) =>
 const storage = new Map<string, string>();
 let uploads = 0;
 let allowed = true;
+let writeAllowed = true;
+const writeChecks: string[] = [];
 let rejectOnce = false;
 const submitted: SnagSubmitParams[] = [];
 mock.module("@react-native-async-storage/async-storage", {
@@ -37,6 +39,15 @@ mock.module("@react-native-community/netinfo", {
 });
 mock.module(lib("capture-dispatch-policy.ts"), {
   namedExports: { legacyCaptureDispatchAllowed: async () => allowed },
+});
+mock.module(lib("archidoc-auth.ts"), {
+  namedExports: {
+    normalWriteCredentials: async (projectId: string, subject: string) => {
+      writeChecks.push(`${projectId}:${subject}`);
+      if (!writeAllowed) throw new Error("WRITE_CONSENT_REQUIRED");
+      return { projectId, subject, headers: { Authorization: "Bearer fixture" } };
+    },
+  },
 });
 mock.module(lib("query-client.ts"), {
   namedExports: { getApiUrl: () => "https://example.invalid" },
@@ -145,5 +156,31 @@ test("normal snag drafts preserve room/manual detail/media and validate before u
       } finally { service.destroy(); }
     });
   }
+  await t.test("only new consent-bound records dispatch; old records and revoked grants stay untouched", async () => {
+    storage.clear(); uploads = 0; submitted.length = 0;
+    allowed = false; writeAllowed = false; writeChecks.length = 0;
+    const service = new OfflineSnagService();
+    await service.initialize();
+    try {
+      await service.addCapture({
+        projectId: "p", projectName: "Fixture", type: "reserve", title: "Old", media,
+      });
+      await service.addCapture({
+        projectId: "p", projectName: "Fixture", type: "defaut", title: "New", media,
+        normalWriteSubject: "user-a",
+      });
+      const before = storage.get("ouvro_pending_snags");
+      await service.syncAllPending();
+      assert.equal(storage.get("ouvro_pending_snags"), before);
+      assert.equal(uploads, 0);
+      writeAllowed = true;
+      await service.syncAllPending();
+      assert.equal(uploads, 3);
+      assert.equal(submitted.length, 1);
+      assert.equal(submitted[0].title, "New");
+      assert.equal(service.getCaptures().find(c => c.title === "Old")?.syncState, "pending");
+      assert.ok(writeChecks.every(c => c === "p:user-a"));
+    } finally { service.destroy(); }
+  });
   mock.restoreAll();
 });

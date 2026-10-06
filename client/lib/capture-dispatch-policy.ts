@@ -3,7 +3,6 @@
  * changing state or touching media. No affirmative server permission => paused.
  */
 export async function legacyCaptureDispatchAllowed(): Promise<boolean> {
-  if (process.env.NODE_ENV !== "production") return true;
   return readLegacyDispatchPermission(async () => {
     const { getApiUrl } = await import("./query-client");
     return fetch(new URL("/api/health", getApiUrl()), {

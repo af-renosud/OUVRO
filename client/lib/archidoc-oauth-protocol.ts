@@ -1,4 +1,5 @@
 // Opaque OAuth credentials. This module has no platform dependencies.
+import { NORMAL_WRITE_SCOPE, ROOM_READ_SCOPE, hasNormalWriteScope } from "../../shared/normal-write-policy";
 import {
   ARCHIDOC_ISSUER,
   oauthOrigin,
@@ -14,6 +15,8 @@ export type Status = {
   projectId?: string;
   expiresAt?: number;
   csrfToken?: string;
+  normalWritesEnabled?: boolean;
+  writeConnected?: boolean;
 };
 export type Grant = {
   access_token: string;
@@ -21,6 +24,7 @@ export type Grant = {
   subject: string;
   projectId: string;
   expiresAt: number;
+  scope?: string;
 };
 export type Device = {
   device_code: string;
@@ -29,6 +33,7 @@ export type Device = {
   expiresAt: number;
   interval: number;
   nextAt: number;
+  scope?: string;
 };
 export class OAuthError extends Error {
   constructor(
@@ -266,7 +271,11 @@ export class NativeOAuth {
         typeof body.error === "string" ? body.error : "STATUS_FAILED",
         res.status,
       );
-    return body;
+    return {
+      ...body,
+      normalWritesEnabled: body.normalWritesEnabled === true ||
+        res.headers.get("X-Ouvro-Normal-Writes") === "true",
+    };
   }
   private async accept(
     project: string,
@@ -274,6 +283,7 @@ export class NativeOAuth {
     epoch: number,
     generation = this.generation(project),
     expectedSubject?: string,
+    expectedScope = ROOM_READ_SCOPE,
   ): Promise<Grant> {
     this.current(project, epoch, generation);
     if (
@@ -282,7 +292,9 @@ export class NativeOAuth {
       typeof body.refresh_token !== "string" ||
       !body.refresh_token ||
       body.token_type?.toLowerCase() !== "bearer" ||
-      body.scope !== "ouvro:rooms:read" ||
+      (expectedScope === NORMAL_WRITE_SCOPE
+        ? !hasNormalWriteScope(body.scope)
+        : body.scope !== ROOM_READ_SCOPE) ||
       !Number.isFinite(body.expires_in) ||
       body.expires_in <= 0
     )
@@ -292,6 +304,7 @@ export class NativeOAuth {
     if (
       !status.enabled ||
       !status.connected ||
+      (expectedScope === NORMAL_WRITE_SCOPE && !status.writeConnected) ||
       status.projectId !== project ||
       !status.subject ||
       !Number.isFinite(status.expiresAt) ||
@@ -305,6 +318,7 @@ export class NativeOAuth {
       refresh_token: body.refresh_token,
       projectId: project,
       subject: status.subject,
+      scope: body.scope,
       expiresAt: Math.min(
         status.expiresAt!,
         this.d.now() + body.expires_in * 1000,
@@ -313,15 +327,18 @@ export class NativeOAuth {
     await this.persist(project, grant, epoch, generation);
     return grant;
   }
-  async begin(project: string): Promise<Device> {
+  async begin(project: string, writeConsent = false): Promise<Device> {
     this.cancel();
     await this.load();
     const epoch = this.epoch;
-    if (!(await this.status(project)).enabled)
+    const status = await this.status(project);
+    if (!status.enabled)
       throw new OAuthError("ROOM_AUTH_UNAVAILABLE");
+    if (writeConsent && !status.normalWritesEnabled)
+      throw new OAuthError("NORMAL_WRITES_NOT_READY");
     if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
     const b = await this.form("/oauth/device_authorization", {
-      scope: "ouvro:rooms:read",
+      scope: writeConsent ? NORMAL_WRITE_SCOPE : ROOM_READ_SCOPE,
       resource: `${ISSUER}/api/ouvro`,
       project_id: project,
     });
@@ -352,6 +369,7 @@ export class NativeOAuth {
     const interval = Math.max(5000, (b.interval ?? 5) * 1000);
     this.deviceProject = project;
     this.device = {
+      scope: writeConsent ? NORMAL_WRITE_SCOPE : ROOM_READ_SCOPE,
       device_code: b.device_code,
       user_code: b.user_code,
       url,
@@ -385,7 +403,7 @@ export class NativeOAuth {
         device_code: device.device_code,
       });
       if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
-      const grant = await this.accept(project, body, epoch, generation);
+      const grant = await this.accept(project, body, epoch, generation, undefined, device.scope);
       this.device = undefined;
       return grant;
     } catch (e) {
@@ -456,6 +474,7 @@ export class NativeOAuth {
         epoch,
         generation,
         old.subject,
+        hasNormalWriteScope(old.scope) ? NORMAL_WRITE_SCOPE : ROOM_READ_SCOPE,
       );
       return grant;
     } catch (e) {

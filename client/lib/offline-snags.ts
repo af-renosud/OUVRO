@@ -40,6 +40,7 @@ type SnagEventListener = (
 ) => void;
 
 export type AddSnagParams = {
+  normalWriteSubject?: string;
   projectId: string;
   projectName: string;
   type: SnagType;
@@ -220,6 +221,7 @@ export class OfflineSnagService {
     }
 
     const capture: PendingSnagCapture = {
+      normalWriteSubject: params.normalWriteSubject,
       localId,
       projectId: params.projectId,
       projectName: params.projectName,
@@ -370,7 +372,12 @@ export class OfflineSnagService {
       throw new Error(`Snag media file missing: ${media.localUri}`);
     }
     const size = info.size ?? media.fileSize ?? 0;
-    const upload = await requestUploadUrl(media.fileName, media.mimeType, size);
+    const write = capture.normalWriteSubject
+      ? await (await import("./archidoc-auth")).normalWriteCredentials(
+          capture.projectId, capture.normalWriteSubject,
+        )
+      : undefined;
+    const upload = await requestUploadUrl(media.fileName, media.mimeType, size, write);
     const blob = await this.fetchUriAsBlob(media.localUri);
     await uploadFileToSignedUrl(upload.uploadURL, blob, media.mimeType);
     media.objectPath = upload.objectPath;
@@ -381,9 +388,18 @@ export class OfflineSnagService {
   }
 
   private async syncCapture(localId: string): Promise<void> {
-    if (!(await legacyCaptureDispatchAllowed())) return;
     const capture = this.captures.get(localId);
     if (!capture || capture.syncState !== "pending") return;
+    if (capture.normalWriteSubject) {
+      // Consent/activation loss is a pause, not a failed attempt or an upgrade.
+      try {
+        await (await import("./archidoc-auth")).normalWriteCredentials(
+          capture.projectId, capture.normalWriteSubject,
+        );
+      } catch {
+        return;
+      }
+    } else if (!(await legacyCaptureDispatchAllowed())) return;
 
     capture.syncState = "uploading_media";
     capture.lastSyncAttempt = new Date().toISOString();
@@ -450,10 +466,15 @@ export class OfflineSnagService {
       };
 
       const baseUrl = getApiUrl();
+      const write = capture.normalWriteSubject
+        ? await (await import("./archidoc-auth")).normalWriteCredentials(
+            capture.projectId, capture.normalWriteSubject,
+          )
+        : undefined;
       const result = await submitSnagCapture(
         baseUrl,
         params,
-        clientVersionHeaders(),
+        { ...clientVersionHeaders(), ...write?.headers },
       );
 
       capture.syncState = "complete";

@@ -12,9 +12,11 @@ import type { Status } from "../lib/archidoc-oauth-protocol";
 export function ArchidocConnection({
   projectId,
   onConnected,
+  writeConsent = false,
 }: {
   projectId: string;
-  onConnected: () => void;
+  onConnected: (status?: Status) => void;
+  writeConsent?: boolean;
 }) {
   const [status, setStatus] = useState<Status>();
   const [device, setDevice] = useState<{ user_code: string; url: string }>();
@@ -27,7 +29,7 @@ export function ArchidocConnection({
         .then((s) => {
           if (mounted) {
             setStatus(s);
-            if (s.connected) onConnected();
+            if (s.connected) onConnected(s);
           }
         })
         .catch(() => {
@@ -65,7 +67,7 @@ export function ArchidocConnection({
               setDevice(undefined);
               setBusy(false);
               setStatus(current);
-              if (current.connected) onConnected();
+              if (current.connected) onConnected(current);
             }
           }
         })
@@ -86,9 +88,9 @@ export function ArchidocConnection({
     setBusy(true);
     setError("");
     try {
-      if (Platform.OS === "web") await connectWeb(projectId);
+      if (Platform.OS === "web") await connectWeb(projectId, writeConsent);
       else {
-        const next = await nativeOAuth.begin(projectId);
+        const next = await nativeOAuth.begin(projectId, writeConsent);
         // Never put the private device code in React state or browser URLs.
         setDevice({ user_code: next.user_code, url: next.url });
         await Linking.openURL(next.url);
@@ -101,7 +103,13 @@ export function ArchidocConnection({
   return (
     <View style={{ gap: 8, marginVertical: 8 }}>
       <ThemedText>
-        {status?.enabled
+        {writeConsent
+          ? !status?.normalWritesEnabled
+            ? "Envoi normal non activé. Les anciennes captures restent en pause."
+            : status.writeConnected
+              ? "ARCHIDOC autorisé — pièces et envoi pour ce projet"
+              : "Autorisez explicitement l’envoi des réserves et défauts de ce projet."
+          : status?.enabled
           ? status.connected
             ? "ARCHIDOC connecté pour ce projet"
             : "Autorisez les pièces de ce projet dans ARCHIDOC"
@@ -134,13 +142,13 @@ export function ArchidocConnection({
             <ThemedText>Annuler la connexion</ThemedText>
           </Pressable>
         </>
-      ) : status?.connected ? null : (
+      ) : (writeConsent ? status?.writeConnected : status?.connected) ? null : (
         <Pressable
-          disabled={!status?.enabled || busy}
+          disabled={!status?.enabled || busy || (writeConsent && !status?.normalWritesEnabled)}
           onPress={connect}
           style={{ opacity: status?.enabled && !busy ? 1 : 0.45 }}
         >
-          <ThemedText>Connecter ARCHIDOC — ce projet</ThemedText>
+          <ThemedText>{writeConsent ? "Autoriser l’envoi — ce projet" : "Connecter ARCHIDOC — ce projet"}</ThemedText>
         </Pressable>
       )}
       {!device ? (
@@ -150,7 +158,7 @@ export function ArchidocConnection({
               .then((s) => {
                 setStatus(s);
                 setError("");
-                if (s.connected) onConnected();
+                if (s.connected) onConnected(s);
               })
               .catch(() => setError("Vérification indisponible"));
           }}

@@ -29,6 +29,8 @@ import { requirePilotProject } from "./pilot-policy";
 import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 import { readPilotRooms, type RoomLogger } from "./room-recovery";
 import { CAPTURE_SCOPE } from "./capture-policy";
+import { normalWritesEnabled } from "./normal-write-policy";
+import { hasNormalWriteScope } from "../../shared/normal-write-policy";
 
 const COOKIE = "__Host-ouvro";
 const random = () => randomBytes(32).toString("base64url");
@@ -114,6 +116,8 @@ export function createOAuthRouter(
         Pragma: "no-cache",
         "Referrer-Policy": "no-referrer",
       });
+      // Present on connected and disconnected responses; no implicit consent.
+      res.set("X-Ouvro-Normal-Writes", normalWritesEnabled() ? "true" : "false");
       let validatedCallback = false;
       let safeOrigin = new URL(oauthCallback("production")).origin;
       let safeReturnPath = "/";
@@ -132,6 +136,9 @@ export function createOAuthRouter(
         const production = profile === "production";
         const pilot = config.pilot;
         const enabled = !production || pilot?.enabled === true;
+        if (kind === "start" && req.path === "/auth/archidoc/normal/start" &&
+            !normalWritesEnabled())
+          throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
         if (
           kind === "start" &&
           req.path === "/auth/archidoc/capture/start" &&
@@ -287,6 +294,10 @@ export function createOAuthRouter(
               return res.json({
                 enabled: true,
                 connected: true,
+                normalWritesEnabled: normalWritesEnabled(),
+                writeConnected: normalWritesEnabled() && hasNormalWriteScope(identity.scope) &&
+                  (!session || (session.grants[projectId]?.normalWriteConsent === true &&
+                    !session.grants[projectId]?.captureTestLocalId)),
                 projectId,
                 ...(kind === "pilot" ? {} : identity),
                 ...(session ? { csrfToken: session.csrf } : {}),
@@ -551,15 +562,17 @@ export function createOAuthRouter(
             const state = random(),
               verifier = random();
             const captureConsent = req.path === "/auth/archidoc/capture/start";
+            const normalConsent = req.path === "/auth/archidoc/normal/start";
             if (captureConsent && (!production || !config.captureEnabled))
               throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
-            const requestedScope = captureConsent ? CAPTURE_SCOPE : SCOPE;
+            const requestedScope = captureConsent || normalConsent ? CAPTURE_SCOPE : SCOPE;
             session.pending = {
               state,
               verifier,
               project: projectId,
               expires: Date.now() + 600_000,
               scope: requestedScope,
+              ...(normalConsent ? { normalWrite: true } : {}),
             };
             await locked.save(session);
             const url = new URL("/oauth/authorize", protocol.origin);
@@ -664,7 +677,7 @@ export function createOAuthRouter(
             throw new OAuthError(400, "INVALID_STATE");
           }
           validatedCallback = true;
-          const returnPath = production
+          const returnPath = pending.normalWrite ? "/" : production
             ? pending.scope === CAPTURE_SCOPE
               ? "/photo-capture"
               : "/archidoc-pilot"
@@ -688,7 +701,9 @@ export function createOAuthRouter(
             );
           }
           diagnostic?.at("token_preparation");
-          if (pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
+          if (pending.normalWrite && !normalWritesEnabled())
+            throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
+          if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
             throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
           const tokens = await protocol.tokens(
             {
@@ -727,7 +742,8 @@ export function createOAuthRouter(
               refresh: tokens.refresh_token,
               subject: identity.subject,
               scope: tokens.scope,
-              ...(pending.scope === CAPTURE_SCOPE
+              ...(pending.normalWrite ? { normalWriteConsent: true } : {}),
+              ...(pending.scope === CAPTURE_SCOPE && !pending.normalWrite
                 ? { captureTestLocalId: config.captureTestLocalId }
                 : {}),
               expires: Math.min(
@@ -802,6 +818,7 @@ export function createOAuthRouter(
   });
   router.get("/auth/archidoc/status", run("status"));
   router.get("/auth/archidoc/pilot", run("pilot"));
+  router.post("/auth/archidoc/normal/start", run("start"));
   router.post("/auth/archidoc/start", run("start"));
   router.post("/auth/archidoc/capture/start", run("start"));
   router.get("/auth/archidoc/callback", run("callback"));

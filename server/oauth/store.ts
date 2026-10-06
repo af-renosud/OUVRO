@@ -16,6 +16,7 @@ export interface Grant {
   pilotRoomRecoveryUsed?: boolean;
   captureTestLocalId?: string;
   scope?: string;
+  normalWriteConsent?: boolean;
 }
 export interface Session {
   profile: OAuthProfile;
@@ -32,6 +33,7 @@ export interface Session {
     project: string;
     expires: number;
     scope?: string;
+    normalWrite?: boolean;
   };
 }
 export interface LockedStore {

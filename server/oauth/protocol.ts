@@ -301,7 +301,8 @@ export class Protocol {
       !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE))
     )
       throw new OAuthError(403, "insufficient_scope");
-    return { subject: data.sub as string, expiresAt: data.exp * 1000 };
+    return { subject: data.sub as string, expiresAt: data.exp * 1000,
+      scope: data.scope as string };
   }
   revoke(
     token: string,

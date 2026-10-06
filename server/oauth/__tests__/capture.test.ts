@@ -570,6 +570,33 @@ test("fresh explicit capture start uses exact scope set and S256; old start stay
   }
 });
 
+test("normal browser consent is distinct from the pilot and disabled by default", async () => {
+  const previous = process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  const f = await fixture();
+  try {
+    assert.equal((await f.request("/auth/archidoc/normal/start", { projectId: "approved" })).status, 503);
+    process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = "true";
+    const before = await f.request("/auth/archidoc/status?projectId=approved");
+    assert.equal((await before.json()).writeConnected, false);
+    const start = await f.request("/auth/archidoc/normal/start", { projectId: "approved" });
+    assert.equal(start.status, 200);
+    assert.equal(new URL((await start.json()).authorizationUrl).searchParams.get("scope"), CAPTURE_SCOPE);
+    assert.equal(f.session.pending?.normalWrite, true);
+    const state = f.session.pending!.state;
+    const response = await f.request(`/auth/archidoc/callback?code=synthetic&state=${state}`);
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")!).pathname, "/");
+    assert.equal(f.session.grants.approved.normalWriteConsent, true);
+    assert.equal(f.session.grants.approved.captureTestLocalId, undefined);
+    assert.equal(f.session.grants.approved.scope, CAPTURE_SCOPE);
+  } finally {
+    if (previous === undefined) delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+    else process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = previous;
+    await f.close();
+  }
+});
+
 test("capture callback persists approved scopes and returns to restricted page", async () => {
   const f = await fixture();
   try {

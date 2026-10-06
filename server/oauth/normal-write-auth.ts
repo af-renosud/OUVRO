@@ -11,8 +11,9 @@ import {
 import { CAPTURE_SCOPE, sameScopes } from "./capture-policy";
 import { PostgresSessionStore, type SessionStore } from "./store";
 import { oauthCallback } from "../../shared/archidoc-oauth-profile";
+import { requirePilotProject } from "./pilot-policy";
 
-type NormalWritePath = "/api/uploads/request-url" | "/api/ouvro/snags";
+type NormalWritePath = "/api/uploads/request-url" | "/api/ouvro/snags" | "/api/field-observations/upload-url";
 
 export interface AuthorizedNormalWrite {
   projectId: string;
@@ -27,8 +28,7 @@ export type NormalWriteAuthorizer = (
 ) => Promise<AuthorizedNormalWrite>;
 
 /**
- * Prepared adapter, deliberately NOT installed in the running route factories.
- * Readiness must be supplied explicitly after the coordinated upstream update.
+ * Default-off adapter for the retained routes. Production activation is separate.
  * Uses existing room authentication/session storage, not a second upload path.
  */
 export function createNormalWriteAuthorizer(options: {
@@ -45,6 +45,7 @@ export function createNormalWriteAuthorizer(options: {
     const parsed = project.safeParse(req.body?.projectId);
     if (!parsed.success) throw new OAuthError(400, "INVALID_PROJECT");
     const projectId = parsed.data;
+    if (config.profile === "production") requirePilotProject(config.pilot, projectId);
     const protocol = new Protocol(config, options.transport);
     const authorize = async (
       token: string,
@@ -52,15 +53,19 @@ export function createNormalWriteAuthorizer(options: {
       subject?: string,
     ): Promise<AuthorizedNormalWrite> => {
       const identity = await protocol.identity(
-        token, projectId, client, subject, CAPTURE_SCOPE,
+        token, projectId, client,
+        config.profile === "production" && config.pilot?.enabled ? config.pilot.subject : subject,
+        CAPTURE_SCOPE,
       );
+      if (subject && identity.subject !== subject)
+        throw new OAuthError(401, "invalid_token");
       return {
         projectId,
         subject: identity.subject,
         forward: async (path, payload) => {
           // Defense in depth: no arbitrary endpoint or substituted project.
           if (
-            !["/api/uploads/request-url", "/api/ouvro/snags"].includes(path) ||
+            !["/api/uploads/request-url", "/api/ouvro/snags", "/api/field-observations/upload-url"].includes(path) ||
             payload.projectId !== projectId
           ) throw new OAuthError(403, "PROJECT_FORBIDDEN");
           const body = path === "/api/ouvro/snags"
@@ -99,7 +104,7 @@ export function createNormalWriteAuthorizer(options: {
       const grant = Object.hasOwn(session.grants, projectId)
         ? session.grants[projectId] : undefined;
       if (
-        !grant || !sameScopes(grant.scope, CAPTURE_SCOPE) ||
+        !grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, CAPTURE_SCOPE) ||
         grant.captureTestLocalId
       ) throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
       // No automatic upgrade of room consent or refresh/replay of write grants.

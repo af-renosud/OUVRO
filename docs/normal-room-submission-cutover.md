@@ -23,21 +23,22 @@ This is NOT confirmation of ARCHIDOC production delivery or iPhone acceptance.
 
 ARCHIDOC has now specified user Bearer authorization plus server-only
 X-OUVRO-API-Key, projectId on upload authorization, and explicit
-ouvro:captures:write consent. It expressly says these checks are NOT implemented
-on the retained upstream endpoints yet and tells OUVRO not to switch headers.
+ouvro:captures:write consent. Its latest handoff reports development enforcement
+and local tests ready, but production is not cleared for activation.
 
-Prepared source (not activated):
+Connected development source (default-off, not activated):
 - An authorizer using existing token introspection and encrypted browser
   sessions, browser CSRF checks and native Bearer credentials. It requires an
-  explicit readiness callback and accepts only the two retained write paths.
+  explicit readiness callback and accepts only the retained write paths.
 - Optional authorization hooks in the existing upload and snag router factories.
-  Their running singleton instances do not install these hooks, so active
-  forwarding is unchanged. A configured hook's denial never falls back to the
-  integration-key-only forwarder.
+  The application selects delegated handlers when the switch is enabled or
+  delegated headers are present. A denial never falls back to integration-only
+  forwarding; requests with delegated headers are refused while disabled.
 - Forwarding carries the exact project and existing client-version header,
   uses the token subject for capturedBy, and keeps attachment/location payloads.
 - An opt-in upload-request argument carries projectId and user authorization or
-  browser CSRF headers. Existing snag and annotation callers do not pass it yet.
+  browser CSRF headers. New authorized snags use it; annotation callers remain
+  unchanged and their legacy queue stays held during the normal-write phase.
   Direct storage PUTs still receive only their existing media headers.
 
 Verification uses fake OAuth/storage responses, not live credentials or uploads.
@@ -46,20 +47,20 @@ expiry/revocation/project/client/audience rejection, browser CSRF, upstream
 rejection without fallback, both snag types, identity replacement, unchanged
 legacy routing and credential-free storage PUT.
 
-Still required before activation: normal mobile/browser write-consent UI and
-scope lifecycle, connection of these opt-in hooks/callers, shared annotation and
-field-observation authorization compatibility, old-queue hold policy, verified
-upstream permission/ownership enforcement, and coordinated pilot cleanup.
-This preparation is not a completed cutover or an end-to-end acceptance result.
+The normal consent UI, scope lifecycle, snag callers and old-queue hold are now
+connected. Still required for release: coordinated upstream publication and
+activation, the specific pilot restriction adjustment, mobile acceptance and
+subsequent dependency-safe cleanup. Wider annotation/observation metadata
+workflows remain held rather than being implicitly authorized by upload consent.
+This is not a completed cutover or an end-to-end acceptance result.
 
-ARCHIDOC's handoff explicitly states that normal snag intake currently checks
-the integration key and project existence, not equivalent delegated project
-access, and that runtime cleanup has not happened. The subsequent handoff agrees
-the contract above, but its implementation and verification are still outstanding.
+The original handoff identified integration-key-only authorization. The latest
+handoff reports that gap addressed in development, not verified in production.
 
 Consequently, the production boundary, dispatch policy, pilot routes, browser
-root routing, consent machinery and deployment settings have NOT been removed
-or changed. Normal production submissions have NOT been re-enabled by this
+root routing and deployment settings have NOT been removed.
+Normal consent is distinct from retained pilot consent. Normal production
+submissions have NOT been re-enabled by this
 work. Do not turn off pilot flags simply to make the normal endpoints reachable.
 
 The health boundary signal also controls automatic processing in several
@@ -86,15 +87,37 @@ delivery.
 
 ## Current message to ARCHIDOC
 
-> OUVRO has prepared and fixture-tested opt-in delegated authorization on its
-> existing upload and snag routes, using your dual-credential contract. Existing
-> media/location payloads and storage PUTs are retained. Nothing is activated.
+> OUVRO has connected the existing normal form, fresh consent and normal
+> upload/submission routes behind a separate default-off switch. Local tests
+> cover normal versus pilot consent, native scope renewal, delegated denial and
+> preservation of old queues. No production activation or live submission occurred.
 >
-> Please confirm when the retained endpoints enforce the agreed user/project
-> write checks, token-derived identity and attachment ownership, with shared
-> upload consumers accounted for. We can then finish normal-flow consent and
-> coordinate cutover/cleanup. No old queues or retained pilot evidence will be
-> replayed or migrated.
+> We acknowledge your development readiness. Before live acceptance, please
+> identify the exact remaining approved-project pilot restriction, its narrowly
+> scoped adjustment, and the publication/activation order on ARCHIDOC.
+> Production readiness and separate authorization for the two new submissions
+> are still required. Do not replay old records.
+
+## Development wiring and remaining limits
+
+- `ARCHIDOC_NORMAL_WRITES_ENABLED` is default-off and has not been set by this
+  work. It gates the new consent entry point and retained write authorization.
+- The BFF's retained snag route is `/api/snags/submit`; its upstream remains
+  `/api/ouvro/snags`. Only that POST and the existing upload POSTs are selected
+  ahead of the legacy boundary; unrelated routes remain protected.
+- Fresh browser consent is explicitly distinguished from single-test grants.
+  Native device consent preserves its requested scope through polling/refresh.
+- Only new captures saved in the normal form with verified write consent receive
+  the user binding needed to use the normal route. Existing records are not
+  upgraded by login, retry, restore or project assignment.
+- The health signal keeps legacy queues held while normal writes are enabled,
+  including in development. Do not clear the pilot switches during this phase.
+- Shared upload authorization supports the field-observation route. Annotation,
+  DQE and observation queues retain their existing hold: this is NOT a claim
+  that their full metadata/archive flows have been authorized or tested under
+  the new contract. Their unchanged callers must not be released as a side effect.
+- Pilot removal, browser root routing, broader shared-consumer cutover and live
+  mobile acceptance remain unfinished. This is not a completed release.
 
 ## Finish after authorization readiness
 

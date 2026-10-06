@@ -4,10 +4,12 @@ import { aiRouter } from "./routes/ai";
 import { archidocRouter } from "./routes/archidoc";
 import { syncRouter } from "./routes/sync";
 import { dqeRouter } from "./routes/dqe";
-import { snagsRouter } from "./routes/snags";
+import { snagsRouter, createSnagsRouter } from "./routes/snags";
 import { siteRemindersRouter } from "./routes/site-reminders";
 import { contractorsRouter } from "./routes/contractors";
-import { uploadsRouter } from "./routes/uploads";
+import { uploadsRouter, createUploadsRouter } from "./routes/uploads";
+import { authorizeNormalWrite, requiresNormalWrite } from "./oauth/normal-write-runtime";
+import { normalWritesEnabled, NORMAL_WRITE_ROUTES } from "./oauth/normal-write-policy";
 import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
@@ -28,7 +30,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // The production web bundle uses this signal to avoid independently
     // contacting ARCHIDOC's project endpoints during the pilot.
     res.set({
-      "X-Ouvro-Pilot-Boundary": pilotBoundaryEnabled() ? "true" : "false",
+      "X-Ouvro-Pilot-Boundary": pilotBoundaryEnabled() || normalWritesEnabled() ? "true" : "false",
       "Cache-Control": "no-store",
     });
     res.json({
@@ -41,6 +43,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Must precede legacy integration middleware; disabled auth never needs its config.
   app.use("/api", oauthRouter);
   app.use("/api", captureRouter);
+  const normalSnags = createSnagsRouter({ authorizeWrite: authorizeNormalWrite });
+  const normalUploads = createUploadsRouter({ authorizeWrite: authorizeNormalWrite });
+  // Narrow authenticated route selection, not removal of the legacy boundary.
+  app.use("/api", (req, res, next) => {
+    if (!requiresNormalWrite(req) || req.method !== "POST" || !NORMAL_WRITE_ROUTES.has(req.path)) return next();
+    if (req.path === "/snags/submit") return normalSnags(req, res, next);
+    if (req.path === "/uploads/request-url") return normalUploads(req, res, next);
+    if (req.path === "/archidoc/upload-url") return archidocRouter(req, res, next);
+    next();
+  });
   app.use("/api", pilotLegacyBoundary);
   app.use("/api", devCaptureRouter);
   app.use("/api", aiRouter);

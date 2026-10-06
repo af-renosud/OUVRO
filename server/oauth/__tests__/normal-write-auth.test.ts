@@ -14,6 +14,7 @@ test("prepared normal routes use delegated credentials without activating produc
   const config: Config = {
     secret: "fixture-secret", key: Buffer.alloc(32), databaseUrl: "unused",
     integrationKey: "fixture-integration", profile: "production",
+    pilot: { enabled: true, subject: "fixture-user", projectId: "p", fingerprint: "fixture" },
   };
   let ready = false;
   let identity = {
@@ -30,7 +31,7 @@ test("prepared normal routes use delegated credentials without activating produc
     profile: "production", credential: "b".repeat(43), csrf: "fixture-csrf",
     expires: Date.now() + 600_000,
     grants: { p: { access: "fixture-access", refresh: "fixture-refresh",
-      subject: "fixture-user", expires: Date.now() + 600_000, scope: CAPTURE_SCOPE } },
+      subject: "fixture-user", expires: Date.now() + 600_000, scope: CAPTURE_SCOPE, normalWriteConsent: true } },
   };
   const store: SessionStore = {
     lock: async (_id, work) => work({
@@ -165,6 +166,9 @@ test("prepared normal routes use delegated credentials without activating produc
       session.grants.p.captureTestLocalId = "old-pilot";
       assert.equal((await post("/uploads/request-url", upload, headers)).status, 403);
       delete session.grants.p.captureTestLocalId;
+      session.grants.p.normalWriteConsent = false;
+      assert.equal((await post("/uploads/request-url", upload, headers)).status, 403);
+      session.grants.p.normalWriteConsent = true;
       identity.sub = "other-user";
       assert.equal((await post("/uploads/request-url", upload, headers)).status, 401);
     });

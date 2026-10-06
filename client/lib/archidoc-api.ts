@@ -553,7 +553,7 @@ export async function requestUploadUrl(
         name: fileName, contentType, size,
         ...(write ? { projectId: write.projectId } : {}),
       }),
-      credentials: "include",
+      credentials: write?.headers.Authorization ? "omit" : "include",
     },
   );
 
@@ -682,7 +682,7 @@ export async function submitSnagCapture(
   const response = await fetch(url, {
     method: "POST",
     headers,
-    credentials: "include",
+    credentials: extraHeaders.Authorization ? "omit" : "include",
     body: JSON.stringify(params),
   });
   const data = (await response.json().catch(() => ({}))) as SnagSubmitResponse;

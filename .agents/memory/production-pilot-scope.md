@@ -39,8 +39,8 @@ X-OUVRO-API-Key for normal writes, with projectId on upload authorization.
 Explicit captures:write consent must survive pilot retirement; room-read
 consent alone never authorizes writes. Storage PUTs receive neither credential.
 
-**Why:** ARCHIDOC says normal endpoints do not enforce this contract yet.
-Switching headers before its coordinated update would break existing uploads;
+**Why:** At contract handoff, ARCHIDOC had not implemented endpoint enforcement.
+Development readiness alone does not establish published production readiness;
 removing capture consent altogether would broaden room-only permissions.
 
 **How to apply:** Prepare against the contract but gate active cutover on verified

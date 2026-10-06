@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { ArchidocConnection } from "@/components/ArchidocConnection";
 import { ArchidocRoomPicker } from "@/components/ArchidocRoomPicker";
 import { onRoomAccessLoss } from "@/lib/archidoc-auth";
+import type { Status } from "@/lib/archidoc-oauth-protocol";
 import {
   View,
   StyleSheet,
@@ -105,6 +106,14 @@ export default function SnagDetailsScreen() {
     retry: false,
   });
   const [roomsAccessLost, setRoomsAccessLost] = useState(false);
+  const [writeAccess, setWriteAccess] = useState<{ project: string; subject: string }>();
+  const connectedWrite = useCallback((status?: Status) => {
+    setWriteAccess(status?.writeConnected && status.subject
+      ? { project: projectId, subject: status.subject } : undefined);
+  }, [projectId]);
+  useEffect(() => onRoomAccessLoss((p) => {
+    if (!p || p === projectId) setWriteAccess(undefined);
+  }), [projectId]);
   const [previousRoomsUpdate, setPreviousRoomsUpdate] =
     useState(roomsUpdatedAt);
   if (previousRoomsUpdate !== roomsUpdatedAt) {
@@ -281,6 +290,7 @@ export default function SnagDetailsScreen() {
       const finalContractorName = contractorName.trim() || undefined;
       const finalTitle = title.trim() || "Sans titre";
       await addCapture({
+        normalWriteSubject: writeAccess?.project === projectId ? writeAccess.subject : undefined,
         projectId,
         projectName: projectName || "Unknown Project",
         type: mode,
@@ -516,6 +526,15 @@ export default function SnagDetailsScreen() {
           projectId={projectId}
           onConnected={connectedRooms}
         />
+        <ArchidocConnection
+          projectId={projectId}
+          writeConsent
+          onConnected={connectedWrite}
+        />
+        <ThemedText>
+          L’autorisation concerne uniquement les nouvelles captures enregistrées
+          ici. Les anciennes captures en attente ne sont pas envoyées.
+        </ThemedText>
         {roomsResult?.fromCache && !roomsError && !roomsAccessLost ? (
           <ThemedText>
             Pièces hors ligne — copie précédemment autorisée, non actualisée.

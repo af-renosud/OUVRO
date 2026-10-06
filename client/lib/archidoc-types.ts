@@ -453,6 +453,8 @@ export type PendingSnagMedia = {
 };
 
 export interface PendingSnagCapture {
+  /** Only new, explicitly authorized normal-form records carry this binding. */
+  normalWriteSubject?: string;
   localId: string;
   projectId: string;
   projectName: string;
