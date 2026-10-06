@@ -173,6 +173,15 @@ export default function SnagDetailsScreen() {
     void refetchRooms();
   }, [refetchRooms]);
   const [location, setLocation] = useState("");
+  const locationPreview = useMemo(() => {
+    try {
+      return { value: composeSnagLocation(location, roomSelection, projectId) };
+    } catch {
+      return {
+        error: "La localisation complète ne doit pas dépasser 500 caractères.",
+      };
+    }
+  }, [location, roomSelection, projectId]);
   const [showContractorPicker, setShowContractorPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -488,6 +497,21 @@ export default function SnagDetailsScreen() {
           value={location}
           onChangeText={setLocation}
         />
+        {locationPreview.error ? (
+          <ThemedText accessibilityRole="alert" style={{ color: theme.error }}>
+            {locationPreview.error}
+          </ThemedText>
+        ) : locationPreview.value ? (
+          <ThemedText type="small">
+            Localisation envoyée : {locationPreview.value}
+          </ThemedText>
+        ) : null}
+        {roomSelection ? (
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+            Référence enregistrée comme texte. Un changement de nom dans
+            ARCHIDOC ne modifiera pas cette capture.
+          </ThemedText>
+        ) : null}
         <ArchidocConnection
           projectId={projectId}
           onConnected={connectedRooms}
@@ -573,12 +597,12 @@ export default function SnagDetailsScreen() {
 
         <Pressable
           onPress={handleSave}
-          disabled={submitting}
+          disabled={submitting || !!locationPreview.error}
           style={({ pressed }) => [
             styles.saveButton,
             {
               backgroundColor: BrandColors.primary,
-              opacity: pressed || submitting ? 0.7 : 1,
+              opacity: pressed || submitting || locationPreview.error ? 0.7 : 1,
             },
           ]}
         >

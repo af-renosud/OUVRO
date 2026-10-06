@@ -84,7 +84,7 @@ function friendlySnagErrorMessage(err: SnagSubmitError): string {
   return err.message || "Échec de l'envoi du snag";
 }
 
-class OfflineSnagService {
+export class OfflineSnagService {
   private captures: Map<string, PendingSnagCapture> = new Map();
   private store = new DurableQueueStore<PendingSnagCapture>(
     "ouvro_pending_snags",
@@ -393,6 +393,25 @@ class OfflineSnagService {
     this.emit("stateChanged");
 
     try {
+      // Revalidate restored drafts before uploading any attachment. Old drafts
+      // may predate reference-based rooms or have been assigned another project.
+      try {
+        composeSnagLocation(
+          capture.location,
+          capture.roomSelection,
+          capture.projectId,
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Invalid location";
+        throw new SnagSubmitError(
+          message,
+          message === "ROOM_REFERENCE_UNAVAILABLE" ? 503 : 400,
+          message === "ROOM_REFERENCE_UNAVAILABLE"
+            ? message
+            : "VALIDATION_FAILED",
+        );
+      }
       for (const media of capture.media) {
         if (!media.uploaded) {
           await this.uploadOneMedia(capture, media);
