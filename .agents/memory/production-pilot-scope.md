@@ -3,6 +3,26 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+## Current direction — 2026-10-06
+
+The owner reports the established mobile submissions already work reliably for
+photos, video and audio, including both réserves and défauts. The requested
+addition is only wiring the existing room selector to those existing submissions.
+They explicitly want the parallel browser capture method retired and the
+established workflows retained.
+
+**Why:** The owner says they have had no problems with the original submissions;
+the separate authorization/upload pipeline expanded the work beyond their goal.
+
+**How to apply:** This supersedes continued development or testing of the separate
+capture pilot. Coordinate the smallest room-read and room-field contract with
+ARCHIDOC; distinguish reference text from a stable room relationship. Plan
+dependency-aware removal of redundant code without deleting evidence/drafts,
+dispatching queues or weakening access controls. The current request is for a
+handoff prompt, not immediate deletion, deployment changes or replay.
+
+## Earlier scope (historical)
+
 The later 2026-10-05 handoff authorizes exactly one NEW photo défaut from the
 normal published browser workflow, with ordinary title, Minor severity, blank
 location/contractor, and a deliberate send after local saving. Keep general
