@@ -1,0 +1,35 @@
+**No request was replayed, and I am not authorizing a retry yet.**
+
+### What production shows
+
+For capture `5deb1004-0e66-438f-80b0-8831db04482b`:
+
+| Time, UTC | Evidence |
+|---|---|
+| 08:16:47.309 | OAuth discovery completed: **200** |
+| 08:16:48.568 | Token introspection completed: **200** |
+| 08:16:50.985 | OUVRO reported **502 after 5,030 ms**, per your supplied evidence |
+
+A 200 introspection response alone does **not** prove the token was active. However, the production upload-grant counter records **one accepted entry during the 08:00–09:00 hour** for the approved account/project. That counter is reached only after delegated authorization and upload-request validation pass. It supports this attempt having reached the upload-grant operation, although the counter does not store its capture UUID.
+
+### Where the failure is narrowed to
+
+The likely failing operation is **upload-grant issuance**, not défaut creation. After that counter is committed, ARCHIDOC:
+1. Requests a signed upload URL from storage.
+2. Rechecks delegated authorization.
+3. Returns the upload grant.
+
+**I cannot distinguish a storage-signing failure, the final authorization check, or an OUVRO-side timeout from the available logs.** The route suppresses underlying exception details and returns a generic `CAPTURE_UNAVAILABLE` error for unexpected failures. It does not itself return 502.
+
+Therefore, the five-second duration suggests a timeout boundary, but does **not** establish its cause. No capture-specific exception or upload-grant completion appeared in the retrieved logs.
+
+### Existing records and objects
+
+- **Défaut record:** No production record matches this UUID through either its source identifier or creation-event metadata.
+- **Uploaded objects:** Read-only listing found **zero staging objects and zero final photo objects** under the approved account/project prefixes in the configured storage bucket. I have not independently established that the live deployment uses exactly that same storage mapping, so this is not yet an unconditional production-storage clearance.
+
+### Before any retry
+
+OUVRO should provide only the **sanitized failed operation path, upstream status/error code, timeout category, and correlation ID**, if recorded—**no credentials, tickets, or signed URLs**. We also need to confirm the live storage mapping.
+
+Keep the draft at **one attempt, reconciliation required**, with delivery paused. Nothing was uploaded, deleted, reprocessed, or changed by this investigation.
