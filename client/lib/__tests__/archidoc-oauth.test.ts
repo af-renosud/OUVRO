@@ -312,6 +312,42 @@ test("poll expiry and cancellation discard memory-only transaction", async () =>
   assert.equal(await f.oauth.poll(true), undefined);
   assert.equal(f.stored(), null);
 });
+test("uncertain token delivery stops polling instead of replaying the device code", async () => {
+  for (const unavailable of [false, true]) {
+    const f = fixture();
+    await f.oauth.begin("p1");
+    f.time(5000);
+    let exchanges = 0;
+    f.handler(async () => {
+      exchanges++;
+      if (unavailable) return json({ error: "temporarily_unavailable" }, 503);
+      throw new Error("connection lost after upstream consumed the code");
+    });
+    await assert.rejects(f.oauth.poll(true), /DEVICE_EXCHANGE_UNCERTAIN/);
+    f.time(60000);
+    assert.equal(await f.oauth.poll(true), undefined);
+    assert.equal(exchanges, 1);
+    assert.equal(f.stored(), null);
+  }
+});
+test("post-redemption status errors cannot restart device polling", async () => {
+  for (const error of ["temporarily_unavailable", "rate_limited", "authorization_pending"]) {
+    const f = fixture();
+    await f.oauth.begin("p1");
+    f.time(5000);
+    let exchanges = 0;
+    f.handler(async (url) => {
+      if (url.includes("/status")) return json({ error }, 503);
+      exchanges++;
+      return json(token);
+    });
+    await assert.rejects(f.oauth.poll(true), new RegExp(error));
+    f.time(60000);
+    assert.equal(await f.oauth.poll(true), undefined);
+    assert.equal(exchanges, 1);
+    assert.equal(f.stored(), null);
+  }
+});
 test("single in-flight poll and cancellation reject late redemption", async () => {
   const f = fixture();
   await f.oauth.begin("p1");

@@ -18,3 +18,4 @@
 - [Node test module mocking](node-test-module-mocks.md) — module mocks require the experimental flag on the Node CLI, not NODE_OPTIONS.
 - [Expo root negotiation](expo-root-negotiation.md) — browser activation redirects must not intercept native manifest requests at the root URL.
 - [ARCHIDOC public origin](archidoc-public-origin.md) — verify legacy mobile reads separately from OAuth; an obsolete hostname can time out despite healthy consent.
+- [Device redemption uncertainty](device-redemption-replay.md) — uncertain or completed token exchanges must not replay a device code; ARCHIDOC can revoke its token family.

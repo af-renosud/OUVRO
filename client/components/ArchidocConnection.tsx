@@ -73,7 +73,9 @@ export function ArchidocConnection({
         })
         .catch((e) => {
           if (mounted) {
-            setError(e instanceof Error ? e.message : "Connexion échouée");
+            setError(e instanceof Error && e.message === "DEVICE_EXCHANGE_UNCERTAIN"
+              ? "Réponse d’autorisation incertaine. Aucun nouvel essai automatique. Une nouvelle autorisation sera nécessaire."
+              : e instanceof Error ? e.message : "Connexion échouée");
             setDevice(undefined);
             setBusy(false);
           }

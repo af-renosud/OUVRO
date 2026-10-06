@@ -400,34 +400,39 @@ export class NativeOAuth {
     const epoch = this.epoch,
       project = this.deviceProject!,
       generation = this.generation(project);
+    let tokenResponseReceived = false;
     try {
       const body = await this.form("/oauth/token", {
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: device.device_code,
       });
       if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
-      const grant = await this.accept(project, body, epoch, generation, undefined, device.scope);
+      tokenResponseReceived = true;
+      // A successful exchange consumes the code. Verification/storage failures
+      // must never send it to the token endpoint a second time.
       this.device = undefined;
+      this.deviceProject = undefined;
+      const grant = await this.accept(project, body, epoch, generation, undefined, device.scope);
       return grant;
     } catch (e) {
       if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
       if (
+        !tokenResponseReceived &&
         e instanceof OAuthError &&
         [
           "authorization_pending",
           "slow_down",
-          "NETWORK_UNCERTAIN",
           "rate_limited",
-          "temporarily_unavailable",
         ].includes(e.code)
       ) {
         if (e.code === "slow_down") device.interval += 5000;
-        if (e.code === "NETWORK_UNCERTAIN")
-          device.interval = Math.min(device.interval * 2, 60000);
         device.nextAt = this.d.now() + Math.max(device.interval, e.retryAfter);
         return;
       }
       this.cancel();
+      if (!tokenResponseReceived && e instanceof OAuthError &&
+        ["NETWORK_UNCERTAIN", "temporarily_unavailable"].includes(e.code))
+        throw new OAuthError("DEVICE_EXCHANGE_UNCERTAIN");
       throw e;
     } finally {
       this.polling = false;
