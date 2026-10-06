@@ -92,7 +92,10 @@ must not have test-only wording or forced TEST prefixes. Native-mobile work,
 réserves, other modules and bulk sending are explicitly excluded.
 
 **Why:** The owner wants engineering-led diagnosis and automated verification,
-not another prolonged screenshot-by-screenshot pilot. The upstream endpoint is
+not another prolonged screenshot-by-screenshot pilot. On 2026-10-06, the owner
+explicitly said they would roll back and abandon room integration if it could
+not be resolved quickly. Treat this as a limit on open-ended troubleshooting,
+not authorization to perform a rollback. The upstream endpoint is
 still pilot-scoped, and Incognito login is not a permanent solution.
 
 **How to apply:** Preserve old records, explicit write consent, project/account
