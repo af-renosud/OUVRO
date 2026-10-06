@@ -40,6 +40,9 @@ mock.module("@react-native-community/netinfo", {
 mock.module(lib("capture-dispatch-policy.ts"), {
   namedExports: { legacyCaptureDispatchAllowed: async () => allowed },
 });
+mock.module(lib("upload-local-media.ts"), {
+  namedExports: { uploadLocalMedia: async () => {} },
+});
 mock.module(lib("archidoc-auth.ts"), {
   namedExports: {
     normalWriteCredentials: async (projectId: string, subject: string) => {
@@ -181,6 +184,42 @@ test("normal snag drafts preserve room/manual detail/media and validate before u
       assert.equal(service.getCaptures().find(c => c.title === "Old")?.syncState, "pending");
       assert.ok(writeChecks.every(c => c === "p:user-a"));
     } finally { service.destroy(); }
+  });
+  await t.test("attempted delegated records never replay via sync, retry, bulk retry or restart", async () => {
+    storage.clear(); uploads = 0; submitted.length = 0;
+    allowed = false; writeAllowed = true; rejectOnce = true;
+    const service = new OfflineSnagService();
+    await service.initialize();
+    let id = "";
+    try {
+      await service.addCapture({
+        projectId: "p", projectName: "Fixture", type: "defaut", title: "Bounded test",
+        media, normalWriteSubject: "user-a",
+      });
+      await service.syncAllPending();
+      const capture = service.getCaptures()[0];
+      id = capture.localId;
+      assert.equal(capture.syncState, "failed");
+      assert.ok(capture.lastSyncAttempt);
+      assert.match(capture.lastSyncError!, /Envoi en pause.*Erreur serveur ARCHIDOC/);
+      assert.doesNotMatch(capture.lastSyncError!, /automatique/);
+      await service.syncAllPending();
+      await service.retryCapture(id);
+      await service.retryAllFailed();
+      assert.equal(submitted.length, 1);
+      assert.equal(uploads, 3);
+    } finally { service.destroy(); }
+    const restored = new OfflineSnagService();
+    await restored.initialize();
+    try {
+      await restored.retryCapture(id);
+      await restored.retryAllFailed();
+      await restored.syncAllPending();
+      assert.equal(submitted.length, 1);
+      assert.equal(uploads, 3);
+      assert.equal(restored.getCaptures()[0].syncState, "failed");
+      assert.match(restored.getCaptures()[0].lastSyncError!, /Envoi en pause.*Erreur serveur ARCHIDOC/);
+    } finally { restored.destroy(); }
   });
   mock.restoreAll();
 });

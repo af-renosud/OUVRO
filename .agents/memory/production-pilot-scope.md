@@ -231,3 +231,14 @@ disabled, the owner explicitly approved enabling the two-record live test.
 bounded acceptance test. Do not send records on the owner's behalf, release
 old queues, replay failed records, clear evidence, or enable unrelated workflows.
 Do not imply the global normal-write switch itself enforces a two-record quota.
+
+Bounded normal-flow test records must stop after any failed or interrupted
+delivery attempt, including native-file transfer failures.
+
+**Why:** A network error does not establish whether storage or ARCHIDOC accepted
+part of an operation. Generic queue timer/reconnect/restart retry behavior can
+silently replay a test even when the user obeys "do not press Retry."
+
+**How to apply:** Require reconciliation and separate retry authorization before
+releasing attempted delegated records. Preserve their IDs, media and error
+evidence. Check automatic retry triggers as well as explicit Queue buttons.

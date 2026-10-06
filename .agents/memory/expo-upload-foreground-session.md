@@ -18,6 +18,15 @@ in the upload options for any active, user-initiated upload.
 app process is correct; background sessions only matter for true
 background-while-suspended uploads, which Expo Go does not support reliably.
 
+Prefer direct local-file foreground uploads on native instead of converting
+files to Blobs and sending them through browser-style fetch. Keep Blob transport
+for the browser.
+
+**Why:** This keeps native capture transport consistent with the established
+working media paths. A generic "network connection was lost" error alone does
+not prove which fetch failed; do not present the transport choice as a proven
+diagnosis of every network error.
+
 **How to apply:** every PUT-to-GCS upload site in the client needs it —
 observation media (`offline-sync.ts`), DQE video (`offline-dqe.ts`), and
 annotations (`offline-annotations.ts`). The server/GCS presigned-PUT path is

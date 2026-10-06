@@ -10,10 +10,10 @@ import {
 import { getApiUrl } from "./query-client";
 import {
   requestUploadUrl,
-  uploadFileToSignedUrl,
   submitSnagCapture,
   SnagSubmitError,
 } from "./archidoc-api";
+import { uploadLocalMedia } from "./upload-local-media";
 import { clientVersionHeaders } from "./client-version";
 import { composeSnagLocation } from "../../shared/snag-location";
 import type {
@@ -61,14 +61,15 @@ export type AddSnagParams = {
   sourceVoiceCommandId?: string;
 };
 
-function friendlySnagErrorMessage(err: SnagSubmitError): string {
+function friendlySnagErrorMessage(err: SnagSubmitError, automaticRetry = true): string {
   switch (err.code) {
     case "VALIDATION_FAILED":
       return `Données invalides : ${err.message}`;
     case "PROJECT_NOT_FOUND":
       return "Projet introuvable dans ARCHIDOC.";
     case "FEATURE_DISABLED":
-      return "L'envoi de snags n'est pas activé sur ARCHIDOC. Réessai automatique plus tard.";
+      return "L'envoi de snags n'est pas activé sur ARCHIDOC." +
+        (automaticRetry ? " Réessai automatique plus tard." : "");
     case "ROOM_REFERENCE_UNAVAILABLE":
       return "La pièce enregistrée n'a pas de référence. La capture reste en attente de correction.";
     case "MISSING_API_KEY":
@@ -80,7 +81,8 @@ function friendlySnagErrorMessage(err: SnagSubmitError): string {
     return "Authentification ARCHIDOC refusée.";
   }
   if (err.httpStatus >= 500) {
-    return "Erreur serveur ARCHIDOC. Nouvelle tentative automatique.";
+    return "Erreur serveur ARCHIDOC." +
+      (automaticRetry ? " Nouvelle tentative automatique." : "");
   }
   return err.message || "Échec de l'envoi du snag";
 }
@@ -106,6 +108,11 @@ export class OfflineSnagService {
     try {
       const parsed = await this.store.load();
       parsed.forEach((capture) => {
+        if (capture.normalWriteSubject && capture.lastSyncAttempt && capture.syncState !== "complete") {
+          capture.syncState = "failed";
+          capture.lastSyncError = capture.lastSyncError ||
+            "Envoi en pause — vérification ARCHIDOC requise avant toute nouvelle tentative.";
+        }
         if (
           capture.syncState === "uploading_media" ||
           capture.syncState === "uploading_metadata"
@@ -286,6 +293,7 @@ export class OfflineSnagService {
   async retryCapture(localId: string): Promise<void> {
     const capture = this.captures.get(localId);
     if (!capture) return;
+    if (capture.normalWriteSubject && capture.lastSyncAttempt) return;
     capture.syncState = "pending";
     capture.retryCount = 0;
     capture.lastSyncError = undefined;
@@ -299,6 +307,7 @@ export class OfflineSnagService {
   // pending, clear stale error. In-flight uploads are left untouched.
   private reviveIncomplete(): void {
     this.captures.forEach((capture) => {
+      if (capture.normalWriteSubject && capture.lastSyncAttempt) return;
       if (
         capture.syncState === "complete" ||
         capture.syncState === "uploading_media" ||
@@ -356,12 +365,6 @@ export class OfflineSnagService {
     return this.isSyncing;
   }
 
-  private async fetchUriAsBlob(uri: string): Promise<Blob> {
-    const res = await fetch(uri);
-    if (!res.ok) throw new Error(`Could not read local media at ${uri}`);
-    return await res.blob();
-  }
-
   private async uploadOneMedia(
     capture: PendingSnagCapture,
     media: PendingSnagMedia,
@@ -378,8 +381,7 @@ export class OfflineSnagService {
         )
       : undefined;
     const upload = await requestUploadUrl(media.fileName, media.mimeType, size, write);
-    const blob = await this.fetchUriAsBlob(media.localUri);
-    await uploadFileToSignedUrl(upload.uploadURL, blob, media.mimeType);
+    await uploadLocalMedia(upload.uploadURL, media.localUri, media.mimeType);
     media.objectPath = upload.objectPath;
     media.publicUrl = upload.publicUrl;
     media.uploaded = true;
@@ -390,6 +392,9 @@ export class OfflineSnagService {
   private async syncCapture(localId: string): Promise<void> {
     const capture = this.captures.get(localId);
     if (!capture || capture.syncState !== "pending") return;
+    // A failed/interrupted delegated test is evidence to reconcile, not permission
+    // to replay it on restart, reconnect, a timer, or either bulk retry button.
+    if (capture.normalWriteSubject && capture.lastSyncAttempt) return;
     if (capture.normalWriteSubject) {
       // Consent/activation loss is a pause, not a failed attempt or an upgrade.
       try {
@@ -404,7 +409,7 @@ export class OfflineSnagService {
     capture.syncState = "uploading_media";
     capture.lastSyncAttempt = new Date().toISOString();
     capture.modifiedAt = new Date().toISOString();
-    await this.persist();
+    await this.persist({ strict: !!capture.normalWriteSubject });
     this.emit("captureUpdated", { localId });
     this.emit("stateChanged");
 
@@ -493,11 +498,11 @@ export class OfflineSnagService {
         !err.isFeatureDisabled;
       const errMsg =
         err instanceof SnagSubmitError
-          ? friendlySnagErrorMessage(err)
+          ? friendlySnagErrorMessage(err, !capture.normalWriteSubject)
           : err instanceof Error
             ? err.message
             : "Échec de l'envoi du snag";
-      capture.syncState = isPermanent ? "failed" : "pending";
+      capture.syncState = capture.normalWriteSubject || isPermanent ? "failed" : "pending";
       if (
         !(
           err instanceof SnagSubmitError &&
@@ -507,7 +512,9 @@ export class OfflineSnagService {
       ) {
         capture.retryCount += 1;
       }
-      capture.lastSyncError = errMsg;
+      capture.lastSyncError = capture.normalWriteSubject
+        ? `Envoi en pause — vérification requise. ${errMsg}`
+        : errMsg;
       capture.modifiedAt = new Date().toISOString();
       await this.persist();
       if (isPermanent) {
