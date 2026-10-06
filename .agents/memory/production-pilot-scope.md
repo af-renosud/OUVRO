@@ -23,6 +23,18 @@ handoff prompt, not immediate deletion, deployment changes or replay.
 
 ## Earlier scope (historical)
 
+The 2026-10-06 ARCHIDOC handoff confirms the reset uses exact room-reference text
+in the established location field, not a rename-safe room relationship. Pilot
+cleanup must be coordinated with equivalent project authorization on retained
+routes; integration-key authentication plus project existence alone is not equivalent.
+
+**Why:** ARCHIDOC explicitly identified that authorization gap and had made no
+runtime cleanup changes at handoff. Simplifying media delivery does not authorize
+removing the project-access boundary.
+
+**How to apply:** Keep room-read authorization; do not unblock legacy writes
+before the coordinated access check is ready. Preserve paused pilot evidence.
+
 The later 2026-10-05 handoff authorizes exactly one NEW photo défaut from the
 normal published browser workflow, with ordinary title, Minor severity, blank
 location/contractor, and a deliberate send after local saving. Keep general

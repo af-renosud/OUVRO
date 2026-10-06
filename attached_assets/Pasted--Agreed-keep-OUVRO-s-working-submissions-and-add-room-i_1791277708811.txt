@@ -1,0 +1,30 @@
+**Agreed: keep OUVRO’s working submissions and add room identification only.** No replacement upload pipeline or separate test screen.
+
+### Confirmed smallest contract
+
+- **Read rooms:** `GET /api/ouvro/projects/:projectId/rooms`
+- **Response:** `{ projectId, rooms: [{ reference, name, floor, roomNumber }] }`
+- **Submit:** existing `POST /api/ouvro/snags`, for both `type: "reserve"` and `type: "defaut"`.
+- **Save selection:** send the selected room’s exact `reference` in the existing optional **`location`** field, maximum 500 UTF-16 code units. ARCHIDOC already persists it.
+- Existing media payloads and duplicate protection remain unchanged.
+
+**Important distinction:** `location` stores text. It is **not a structured room link**, and renaming a room does not automatically update previously submitted records. The room-list endpoint currently supplies no stable room ID.
+
+For the requested identification, saved reference text is the smallest solution. If rename-safe linking is required, the smallest backward-compatible extension would be an optional stable `roomId` in the room list, submission and stored record, validated against the project, while retaining `location` as readable snapshot text. That requires stable IDs in ARCHIDOC’s room model—not IDs derived from names or list positions.
+
+### Division of changes
+
+| ARCHIDOC | OUVRO |
+|---|---|
+| Keep the existing room-list endpoint and its project-access checks. | Add a room selector to the **normal réserve/défaut form**. |
+| Keep existing snag intake, media handling and `location` persistence. | Fetch the selected project’s rooms; retain the selection in the existing draft and send its reference as `location`. Preserve manual location text rather than silently overwriting it. |
+| Retire the three `/capture-pilot/projects/:projectId` routes, pilot-only signing/processing code, activation switch and capture-only OAuth restrictions through a dependency-checked cleanup. Preserve room-read authentication. | Remove pilot-only screens, upload-grant calls, activation controls and single-test dispatch logic after confirming the normal flow is in use. |
+| Replace/remove the pilot’s legacy-route blocker **only after confirming equivalent project authorization on the retained flow**. The normal snag handler currently checks an integration key and project existence; that alone is not equivalent to delegated project access. | Keep working authentication, upload endpoints, media payloads, offline queues and duplicate protection. Do not migrate or dispatch paused pilot drafts automatically. |
+
+### Cleanup and acceptance
+
+Coordinate the endpoint cutover before removing pilot code. Keep all existing drafts, attachments and investigation evidence; leave the failed UUID paused. **No storage clearing, replay or release of old queues.**
+
+Acceptance is one réserve and one défaut submitted through the **normal mobile interface**, each showing the selected room identification in ARCHIDOC with its attachments intact. Existing submissions without a room must continue working.
+
+This is the proposed handoff split based on the ARCHIDOC code. **No runtime cleanup or submission changes have been made, and OUVRO’s implementation still needs confirmation.**
