@@ -16,6 +16,7 @@ export type Status = {
   expiresAt?: number;
   csrfToken?: string;
   normalWritesEnabled?: boolean;
+  normalConsentEnabled?: boolean;
   writeConnected?: boolean;
 };
 export type Grant = {
@@ -275,6 +276,8 @@ export class NativeOAuth {
       ...body,
       normalWritesEnabled: body.normalWritesEnabled === true ||
         res.headers.get("X-Ouvro-Normal-Writes") === "true",
+      normalConsentEnabled: body.normalConsentEnabled === true ||
+        res.headers.get("X-Ouvro-Normal-Consent") === "true",
     };
   }
   private async accept(
@@ -334,8 +337,8 @@ export class NativeOAuth {
     const status = await this.status(project);
     if (!status.enabled)
       throw new OAuthError("ROOM_AUTH_UNAVAILABLE");
-    if (writeConsent && !status.normalWritesEnabled)
-      throw new OAuthError("NORMAL_WRITES_NOT_READY");
+    if (writeConsent && !status.normalConsentEnabled)
+      throw new OAuthError("NORMAL_CONSENT_NOT_READY");
     if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
     const b = await this.form("/oauth/device_authorization", {
       scope: writeConsent ? NORMAL_WRITE_SCOPE : ROOM_READ_SCOPE,

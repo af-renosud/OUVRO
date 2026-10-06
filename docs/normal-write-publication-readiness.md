@@ -6,6 +6,28 @@ acceptance or permission to activate writes. No application source, production
 configuration, credentials, storage permissions or queues were changed by this
 readiness check.
 
+## Consent-only correction (supersedes the original candidate)
+The corrected source separates consent from delivery and needs a new publication:
+- `ARCHIDOC_NORMAL_CONSENT_ENABLED=true` allows fresh normal consent with delivery
+  off. It does not permit upload/submission authorization.
+- `ARCHIDOC_NORMAL_WRITES_ENABLED` remains the separate delivery gate.
+- Status reports consent availability, verified write consent, and delivery
+  availability separately. The normal form states when consent is saved but
+  sending is disabled.
+- Records saved while delivery is off are not enrolled for later automatic
+  dispatch; old records and unrelated queues remain held.
+- 119 targeted regression checks passed, including consent-only browser callback,
+  native consent/refresh and denial of all retained write paths.
+- The corrected isolated production build passed for iOS, Android, all 28 assets,
+  manifests and server. No production settings were changed or live consent run.
+
+After user publication and live version verification, obtain explicit upstream
+activation approval. With ARCHIDOC enabled and OUVRO delivery still off, enable
+only OUVRO consent and obtain fresh consent. Then obtain separate authorization
+for the two NEW submissions before enabling OUVRO delivery. Pilot removal waits
+for successful readback acceptance. Do not treat this source correction as
+approval to change either production gate.
+
 ## Evidence
 - Deployment service confirms an existing successful public VM deployment at
   https://site-scout--clivegpalmer.replit.app. That does not prove this candidate

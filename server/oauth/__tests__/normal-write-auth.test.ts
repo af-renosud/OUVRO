@@ -3,12 +3,28 @@ import assert from "node:assert/strict";
 import express from "express";
 import { createServer } from "node:http";
 import { createNormalWriteAuthorizer } from "../normal-write-auth";
+import { normalConsentEnabled, normalWritesEnabled } from "../normal-write-policy";
 import { createUploadsRouter } from "../../routes/uploads";
 import { createSnagsRouter } from "../../routes/snags";
 import { AUDIENCE, ISSUER as ORIGIN, type Config } from "../protocol";
 import { CAPTURE_SCOPE } from "../capture-policy";
 import type { Session, SessionStore } from "../store";
 import { discoveryPaths } from "../../../shared/archidoc-oauth-profile";
+
+test("consent-only gate never permits an upload or submission", async () => {
+  const env = { ARCHIDOC_NORMAL_CONSENT_ENABLED: "true" };
+  assert.equal(normalConsentEnabled(env), true);
+  assert.equal(normalWritesEnabled(env), false);
+  const authorize = createNormalWriteAuthorizer({
+    ready: () => normalWritesEnabled(env),
+    config: () => { throw new Error("must not access credentials"); },
+    transport: async () => { throw new Error("must not call upstream"); },
+  });
+  for (const path of ["/uploads/request-url", "/snags/submit", "/archidoc/upload-url"]) {
+    await assert.rejects(authorize({ path } as express.Request),
+      (error: any) => error.code === "NORMAL_WRITES_NOT_READY" && error.status === 503);
+  }
+});
 
 test("prepared normal routes use delegated credentials without activating production", async (t) => {
   const config: Config = {

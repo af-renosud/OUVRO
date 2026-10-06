@@ -101,7 +101,9 @@ delivery.
 ## Development wiring and remaining limits
 
 - `ARCHIDOC_NORMAL_WRITES_ENABLED` is default-off and has not been set by this
-  work. It gates the new consent entry point and retained write authorization.
+  work. It gates retained write authorization. The independent default-off
+  `ARCHIDOC_NORMAL_CONSENT_ENABLED` allows fresh consent before delivery activation;
+  consent-only mode does not enroll captures for later automatic dispatch.
 - The BFF's retained snag route is `/api/snags/submit`; its upstream remains
   `/api/ouvro/snags`. Only that POST and the existing upload POSTs are selected
   ahead of the legacy boundary; unrelated routes remain protected.

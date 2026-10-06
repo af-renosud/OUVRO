@@ -5,6 +5,17 @@ description: Approved simplification of pilot identity and separate production a
 
 ## Current direction — 2026-10-06
 
+The coordinated order is upstream activation, fresh normal consent with OUVRO
+delivery still off, then separate approval of the two new submissions before
+OUVRO delivery activation. Publication and consent alone do not authorize sending.
+
+**Why:** The approved handoff expressly separates these approvals. Coupling
+consent availability to delivery forced premature activation.
+
+**How to apply:** Preserve a consent-only phase; verify that it cannot dispatch
+or enroll paused records for automatic release. Do not change pilot settings or
+storage permissions to bypass that order.
+
 The owner reports the established mobile submissions already work reliably for
 photos, video and audio, including both réserves and défauts. The requested
 addition is only wiring the existing room selector to those existing submissions.

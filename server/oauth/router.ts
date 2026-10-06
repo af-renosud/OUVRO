@@ -29,7 +29,7 @@ import { requirePilotProject } from "./pilot-policy";
 import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 import { readPilotRooms, type RoomLogger } from "./room-recovery";
 import { CAPTURE_SCOPE } from "./capture-policy";
-import { normalWritesEnabled } from "./normal-write-policy";
+import { normalWritesEnabled, normalConsentEnabled } from "./normal-write-policy";
 import { hasNormalWriteScope } from "../../shared/normal-write-policy";
 
 const COOKIE = "__Host-ouvro";
@@ -118,6 +118,7 @@ export function createOAuthRouter(
       });
       // Present on connected and disconnected responses; no implicit consent.
       res.set("X-Ouvro-Normal-Writes", normalWritesEnabled() ? "true" : "false");
+      res.set("X-Ouvro-Normal-Consent", normalConsentEnabled() ? "true" : "false");
       let validatedCallback = false;
       let safeOrigin = new URL(oauthCallback("production")).origin;
       let safeReturnPath = "/";
@@ -137,8 +138,8 @@ export function createOAuthRouter(
         const pilot = config.pilot;
         const enabled = !production || pilot?.enabled === true;
         if (kind === "start" && req.path === "/auth/archidoc/normal/start" &&
-            !normalWritesEnabled())
-          throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
+            !normalConsentEnabled())
+          throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
         if (
           kind === "start" &&
           req.path === "/auth/archidoc/capture/start" &&
@@ -295,7 +296,8 @@ export function createOAuthRouter(
                 enabled: true,
                 connected: true,
                 normalWritesEnabled: normalWritesEnabled(),
-                writeConnected: normalWritesEnabled() && hasNormalWriteScope(identity.scope) &&
+                normalConsentEnabled: normalConsentEnabled(),
+                writeConnected: hasNormalWriteScope(identity.scope) &&
                   (!session || (session.grants[projectId]?.normalWriteConsent === true &&
                     !session.grants[projectId]?.captureTestLocalId)),
                 projectId,
@@ -701,8 +703,8 @@ export function createOAuthRouter(
             );
           }
           diagnostic?.at("token_preparation");
-          if (pending.normalWrite && !normalWritesEnabled())
-            throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
+          if (pending.normalWrite && !normalConsentEnabled())
+            throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
           if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
             throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
           const tokens = await protocol.tokens(

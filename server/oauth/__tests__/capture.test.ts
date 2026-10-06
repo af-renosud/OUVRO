@@ -572,11 +572,13 @@ test("fresh explicit capture start uses exact scope set and S256; old start stay
 
 test("normal browser consent is distinct from the pilot and disabled by default", async () => {
   const previous = process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  const previousConsent = process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
   delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
   const f = await fixture();
   try {
     assert.equal((await f.request("/auth/archidoc/normal/start", { projectId: "approved" })).status, 503);
-    process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = "true";
+    process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = "true";
     const before = await f.request("/auth/archidoc/status?projectId=approved");
     assert.equal((await before.json()).writeConnected, false);
     const start = await f.request("/auth/archidoc/normal/start", { projectId: "approved" });
@@ -590,9 +592,22 @@ test("normal browser consent is distinct from the pilot and disabled by default"
     assert.equal(f.session.grants.approved.normalWriteConsent, true);
     assert.equal(f.session.grants.approved.captureTestLocalId, undefined);
     assert.equal(f.session.grants.approved.scope, CAPTURE_SCOPE);
+    const status = await f.request("/auth/archidoc/status?projectId=approved", undefined, {
+      ...f.headers,
+      Cookie: `${f.headers.Cookie.split(".")[0]}.${f.session.credential}`,
+      "X-CSRF-Token": f.session.csrf,
+    });
+    const body = await status.json();
+    assert.equal(body.normalConsentEnabled, true);
+    assert.equal(body.writeConnected, true);
+    assert.equal(body.normalWritesEnabled, false);
+    assert.equal(status.headers.get("X-Ouvro-Normal-Writes"), "false");
+    assert.equal(status.headers.get("X-Ouvro-Normal-Consent"), "true");
   } finally {
     if (previous === undefined) delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
     else process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = previous;
+    if (previousConsent === undefined) delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
+    else process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = previousConsent;
     await f.close();
   }
 });

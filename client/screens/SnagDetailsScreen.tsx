@@ -108,7 +108,7 @@ export default function SnagDetailsScreen() {
   const [roomsAccessLost, setRoomsAccessLost] = useState(false);
   const [writeAccess, setWriteAccess] = useState<{ project: string; subject: string }>();
   const connectedWrite = useCallback((status?: Status) => {
-    setWriteAccess(status?.writeConnected && status.subject
+    setWriteAccess(status?.normalWritesEnabled && status.writeConnected && status.subject
       ? { project: projectId, subject: status.subject } : undefined);
   }, [projectId]);
   useEffect(() => onRoomAccessLoss((p) => {

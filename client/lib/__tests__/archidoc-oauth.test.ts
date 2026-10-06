@@ -116,11 +116,11 @@ function fixture() {
 }
 test("normal write consent is explicit, scope-preserving on refresh and default-off", async () => {
   const f = fixture();
-  await assert.rejects(f.oauth.begin("p1", true), /NORMAL_WRITES_NOT_READY/);
+  await assert.rejects(f.oauth.begin("p1", true), /NORMAL_CONSENT_NOT_READY/);
   assert.equal(f.calls.some(c => c.url.includes("device_authorization")), false);
   f.handler(async (url) => {
     if (url.includes("/status")) return json({
-      enabled: true, connected: true, normalWritesEnabled: true, writeConnected: true,
+      enabled: true, connected: true, normalConsentEnabled: true, normalWritesEnabled: false, writeConnected: true,
       subject: "user-a", projectId: "p1", expiresAt: 2_000_000,
     });
     if (url.includes("device_authorization")) return json(device);
@@ -133,7 +133,7 @@ test("normal write consent is explicit, scope-preserving on refresh and default-
   assert.equal((await f.oauth.poll(true))?.scope, NORMAL_WRITE_SCOPE);
   assert.equal((await f.oauth.refresh("p1")).scope, NORMAL_WRITE_SCOPE);
   f.handler(async url => url.includes("/status") ? json({
-    enabled: true, connected: true, normalWritesEnabled: true, writeConnected: true,
+    enabled: true, connected: true, normalConsentEnabled: true, normalWritesEnabled: false, writeConnected: true,
     subject: "user-a", projectId: "p1", expiresAt: 2_000_000,
   }) : json(token));
   await assert.rejects(f.oauth.refresh("p1"), /INVALID_TOKEN_RESPONSE/);

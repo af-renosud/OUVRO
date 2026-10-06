@@ -175,6 +175,7 @@ export async function authStatus(project: string): Promise<Status> {
     }
     status = await res.json();
     status.normalWritesEnabled = res.headers.get("X-Ouvro-Normal-Writes") === "true";
+    status.normalConsentEnabled = res.headers.get("X-Ouvro-Normal-Consent") === "true";
     if (webBarrier?.isBlocked())
       status = {
         ...status,

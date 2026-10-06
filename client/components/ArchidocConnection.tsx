@@ -104,10 +104,12 @@ export function ArchidocConnection({
     <View style={{ gap: 8, marginVertical: 8 }}>
       <ThemedText>
         {writeConsent
-          ? !status?.normalWritesEnabled
-            ? "Envoi normal non activé. Les anciennes captures restent en pause."
+          ? !status?.normalConsentEnabled
+            ? "Autorisation normale non activée. Les captures restent en pause."
             : status.writeConnected
-              ? "ARCHIDOC autorisé — pièces et envoi pour ce projet"
+              ? status.normalWritesEnabled
+                ? "ARCHIDOC autorisé — pièces et envoi pour ce projet"
+                : "Consentement enregistré. Envoi désactivé : aucune capture ne sera envoyée."
               : "Autorisez explicitement l’envoi des réserves et défauts de ce projet."
           : status?.enabled
           ? status.connected
@@ -144,9 +146,9 @@ export function ArchidocConnection({
         </>
       ) : (writeConsent ? status?.writeConnected : status?.connected) ? null : (
         <Pressable
-          disabled={!status?.enabled || busy || (writeConsent && !status?.normalWritesEnabled)}
+          disabled={!status?.enabled || busy || (writeConsent && !status?.normalConsentEnabled)}
           onPress={connect}
-          style={{ opacity: status?.enabled && !busy ? 1 : 0.45 }}
+          style={{ opacity: status?.enabled && !busy && (!writeConsent || status.normalConsentEnabled) ? 1 : 0.45 }}
         >
           <ThemedText>{writeConsent ? "Autoriser l’envoi — ce projet" : "Connecter ARCHIDOC — ce projet"}</ThemedText>
         </Pressable>
