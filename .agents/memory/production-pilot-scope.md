@@ -18,10 +18,8 @@ the separate authorization/upload pipeline expanded the work beyond their goal.
 capture pilot. Coordinate the smallest room-read and room-field contract with
 ARCHIDOC; distinguish reference text from a stable room relationship. Plan
 dependency-aware removal of redundant code without deleting evidence/drafts,
-dispatching queues or weakening access controls. The current request is for a
-handoff prompt, not immediate deletion, deployment changes or replay.
-
-## Earlier scope (historical)
+dispatching queues or weakening access controls. Implementation authorization
+does not authorize production activation or replay.
 
 The 2026-10-06 ARCHIDOC handoff confirms the reset uses exact room-reference text
 in the established location field, not a rename-safe room relationship. Pilot
@@ -34,6 +32,23 @@ removing the project-access boundary.
 
 **How to apply:** Keep room-read authorization; do not unblock legacy writes
 before the coordinated access check is ready. Preserve paused pilot evidence.
+
+The subsequent ARCHIDOC credential handoff specifies the existing user OAuth
+token as Bearer authorization plus the backend-only integration key in
+X-OUVRO-API-Key for normal writes, with projectId on upload authorization.
+Explicit captures:write consent must survive pilot retirement; room-read
+consent alone never authorizes writes. Storage PUTs receive neither credential.
+
+**Why:** ARCHIDOC says normal endpoints do not enforce this contract yet.
+Switching headers before its coordinated update would break existing uploads;
+removing capture consent altogether would broaden room-only permissions.
+
+**How to apply:** Prepare against the contract but gate active cutover on verified
+upstream implementation, including current project permission, token-derived
+identity and attachment ownership. Account for shared upload consumers without
+a key-only fallback. This handoff does not authorize releasing old queues.
+
+## Earlier scope (historical)
 
 The later 2026-10-05 handoff authorizes exactly one NEW photo défaut from the
 normal published browser workflow, with ordinary title, Minor severity, blank
