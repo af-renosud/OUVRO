@@ -59,7 +59,7 @@ export function browserId(req: Request): string | undefined {
     throw new OAuthError(400, "invalid_request");
   return id;
 }
-function bearer(req: Request): string | undefined {
+export function bearer(req: Request): string | undefined {
   if (
     req.rawHeaders.filter(
       (v, i) => i % 2 === 0 && v.toLowerCase() === "authorization",

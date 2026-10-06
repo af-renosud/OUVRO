@@ -906,6 +906,566 @@ function composeSnagLocation(location, roomSelection, projectId) {
   return result;
 }
 
+// server/oauth/protocol.ts
+import { z as z2 } from "zod";
+
+// server/oauth/pilot-policy.ts
+import { createHash } from "node:crypto";
+function readPilotPolicy(env = process.env) {
+  const subject2 = env.ARCHIDOC_OAUTH_PILOT_SUBJECT;
+  const projectId = env.ARCHIDOC_OAUTH_PILOT_PROJECT_ID;
+  const valid = (value) => !!value && value.length <= 200 && value.trim() === value && !/[\x00-\x1f\x7f]/.test(value);
+  if (env.ARCHIDOC_OAUTH_PILOT_ENABLED !== "true" || !valid(subject2) || !valid(projectId))
+    return { enabled: false };
+  return {
+    enabled: true,
+    subject: subject2,
+    projectId,
+    fingerprint: createHash("sha256").update(JSON.stringify(["ouvro-production-pilot-v1", subject2, projectId])).digest("hex")
+  };
+}
+function requirePilotProject(policy, projectId) {
+  if (!policy?.enabled) throw new OAuthError(503, "PILOT_NOT_AVAILABLE");
+  if (policy.projectId !== projectId)
+    throw new OAuthError(403, "PILOT_PROJECT_FORBIDDEN");
+}
+
+// server/oauth/capture-policy.ts
+import { z } from "zod";
+var CAPTURE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+function captureTestId(value) {
+  return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+    value
+  ) ? value : void 0;
+}
+function sameScopes(actual, expected) {
+  if (typeof actual !== "string") return false;
+  const values = actual.split(" ");
+  return new Set(values).size === values.length && values.length === expected.split(" ").length && expected.split(" ").every((scope) => values.includes(scope));
+}
+function capturePilotEnabled(env = process.env) {
+  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true";
+}
+var photoSchema = z.object({
+  localId: z.string().uuid(),
+  fileName: z.string().min(1).max(200).regex(/^[^/\\\x00-\x1f\x7f]+$/),
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  size: z.number().int().positive().max(12 * 1024 * 1024),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/)
+}).strict();
+var captureSchema = z.object({
+  localId: z.string().uuid(),
+  type: z.enum(["defaut", "reserve"]),
+  title: z.string().min(1).max(500).refine((value) => !!value.trim()),
+  description: z.string().max(1e4).optional(),
+  severity: z.enum(["minor", "major", "critical"]).optional(),
+  contractorName: z.string().max(500).optional(),
+  location: z.string().max(500).optional(),
+  capturedAt: z.string().datetime({ offset: true })
+}).strict();
+
+// shared/archidoc-oauth-profile.ts
+var ARCHIDOC_ISSUER = "https://archiouvro.com";
+var ARCHIDOC_AUDIENCE = `${ARCHIDOC_ISSUER}/api/ouvro`;
+var ARCHIDOC_PRODUCTION_CALLBACK = "https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback";
+var ARCHIDOC_DEV_ORIGIN = "https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev";
+var OUVRO_DEV_ORIGIN = "https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev";
+var ARCHIDOC_DEV_CALLBACK = `${OUVRO_DEV_ORIGIN}/api/auth/archidoc/callback`;
+var OUVRO_DEV_INTEGRATION_PROJECT = "ouvro-dev-integration-project";
+var OUVRO_DEV_ROOMS_PATH = "/archidoc-dev-rooms";
+function oauthProfile(environment, enabled) {
+  return environment === "development" && enabled === "true" ? "development" : "production";
+}
+function oauthOrigin(profile) {
+  return profile === "development" ? ARCHIDOC_DEV_ORIGIN : ARCHIDOC_ISSUER;
+}
+function oauthCallback(profile) {
+  return profile === "development" ? ARCHIDOC_DEV_CALLBACK : ARCHIDOC_PRODUCTION_CALLBACK;
+}
+var discoveryPaths = {
+  authorization_endpoint: "/oauth/authorize",
+  device_authorization_endpoint: "/oauth/device_authorization",
+  token_endpoint: "/oauth/token",
+  introspection_endpoint: "/oauth/introspect",
+  revocation_endpoint: "/oauth/revoke"
+};
+function validateDiscovery(metadata, profile) {
+  const origin = oauthOrigin(profile);
+  if (!metadata || typeof metadata !== "object" || metadata.issuer !== ARCHIDOC_ISSUER)
+    throw new Error("OAUTH_DISCOVERY_INVALID");
+  for (const [field, path2] of Object.entries(discoveryPaths)) {
+    const value = metadata[field];
+    if (typeof value !== "string" || value !== `${origin}${path2}`)
+      throw new Error("OAUTH_DISCOVERY_INVALID");
+  }
+}
+
+// server/oauth/lifecycle.ts
+import { randomUUID } from "node:crypto";
+function safeDiagnosticLog(logger, entry) {
+  try {
+    void Promise.resolve(logger(entry)).catch(() => {
+    });
+  } catch {
+  }
+}
+var defaultLogger = (entry) => console.info("oauth_lifecycle", entry);
+var status = (value) => Number.isInteger(value) && value >= 100 && value <= 599 ? value : void 0;
+function isTimeout(error, signal) {
+  try {
+    if (signal?.aborted && signal.reason?.name === "TimeoutError") return true;
+    let current = error;
+    for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
+      const item = current;
+      if (item.name === "TimeoutError" || [
+        "ETIMEDOUT",
+        "UND_ERR_CONNECT_TIMEOUT",
+        "UND_ERR_HEADERS_TIMEOUT",
+        "UND_ERR_BODY_TIMEOUT"
+      ].includes(item.code))
+        return true;
+      current = item.cause;
+    }
+  } catch {
+  }
+  return false;
+}
+var CallbackLifecycle = class {
+  constructor(logger = defaultLogger) {
+    this.logger = logger;
+    this.emit("callback_received");
+  }
+  requestId = randomUUID();
+  stage = "callback_entry";
+  category = "none";
+  outcome = "failure";
+  attempted = false;
+  missingVerifier = false;
+  tokenStatus;
+  terminal = false;
+  emit(event, terminal) {
+    safeDiagnosticLog(this.logger, {
+      diagnosticVersion: "oauth-lifecycle-v1",
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      requestId: this.requestId,
+      event,
+      stage: this.stage,
+      tokenRequestAttempted: this.attempted,
+      pkceVerifierUnavailable: this.missingVerifier,
+      ...this.tokenStatus === void 0 ? {} : { tokenHttpStatus: this.tokenStatus },
+      ...terminal
+    });
+  }
+  at(stage) {
+    this.stage = stage;
+  }
+  result(category, outcome = "failure") {
+    this.category = category;
+    this.outcome = outcome;
+  }
+  verifier(unavailable) {
+    this.missingVerifier = unavailable;
+  }
+  dispatched() {
+    if (this.attempted) return;
+    this.attempted = true;
+    this.stage = "token_transport";
+    this.emit("token_request_dispatched");
+  }
+  tokenResponse(httpStatus, ok) {
+    this.tokenStatus = status(httpStatus);
+    this.at("token_body");
+    if (!ok) this.result("token_http_rejection");
+  }
+  invalidTokenResponse() {
+    if (this.category === "none") this.result("token_response_invalid");
+  }
+  tokenFailure(error, signal) {
+    if (this.category !== "none") return;
+    this.result(
+      !this.attempted ? "internal_failure" : isTimeout(error, signal) ? "token_timeout" : this.stage === "token_validation" ? "token_response_invalid" : "token_network_failure"
+    );
+  }
+  caught(code) {
+    if (this.category !== "none") return;
+    if (code === "AUTH_NOT_AVAILABLE") return this.result("auth_unavailable");
+    if (code === "SESSION_REQUIRED")
+      return this.result("session_unavailable", "rejected");
+    if (code === "invalid_request")
+      return this.result("request_rejected", "rejected");
+    if (code === "PILOT_SESSION_INVALID" || code === "PILOT_PROJECT_FORBIDDEN" || code === "PILOT_NOT_AVAILABLE" || code === "PILOT_WEB_ONLY")
+      return this.result("policy_rejected", "rejected");
+    const categories = {
+      session_lookup: "session_unavailable",
+      state_validation: "state_rejected",
+      state_consumption: "state_persistence_failure",
+      identity_validation: "identity_validation_failure",
+      token_persistence: "token_persistence_failure"
+    };
+    this.result(categories[this.stage] || "internal_failure");
+  }
+  complete(res, finished) {
+    if (this.terminal) return;
+    this.terminal = true;
+    const httpStatus = finished || res.headersSent ? status(res.statusCode) : void 0;
+    const entryRejected = this.stage === "callback_entry" && httpStatus !== void 0 && httpStatus >= 400;
+    this.emit("callback_outcome", {
+      outcome: finished ? entryRejected ? "rejected" : this.outcome : "interrupted",
+      category: !finished ? "response_closed" : entryRejected ? "request_rejected" : this.category === "none" && this.stage !== "success" ? "callback_incomplete" : this.category,
+      ...httpStatus === void 0 ? {} : { httpStatus },
+      responseCompletion: finished ? "finished" : "premature_close"
+    });
+  }
+};
+var callbacks = /* @__PURE__ */ new WeakMap();
+function callbackLifecycle(req, res, logger) {
+  const existing = callbacks.get(req);
+  if (existing) return existing;
+  const diagnostic = new CallbackLifecycle(logger);
+  callbacks.set(req, diagnostic);
+  res.once("finish", () => diagnostic.complete(res, true));
+  res.once("close", () => diagnostic.complete(res, res.writableFinished));
+  return diagnostic;
+}
+function callbackDiagnostics(logger) {
+  return (req, res, next) => {
+    if (/^\/api\/auth\/archidoc\/callback\/?$/i.test(req.url.split("?", 1)[0])) {
+      callbackLifecycle(req, res, logger);
+    }
+    next();
+  };
+}
+
+// server/oauth/discovery.ts
+var MAX_BYTES = 65536;
+var PATH = "/.well-known/oauth-authorization-server";
+var safeCodes = /* @__PURE__ */ new Set([
+  "ABORT_ERR",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "AbortError",
+  "TimeoutError"
+]);
+var contentTypes = /* @__PURE__ */ new Set([
+  "application/json",
+  "application/problem+json",
+  "text/html",
+  "text/plain",
+  "application/octet-stream"
+]);
+function safeCode(error) {
+  let current = error;
+  for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
+    const candidate = current;
+    if (typeof candidate.code === "string" && safeCodes.has(candidate.code))
+      return candidate.code;
+    if (typeof candidate.name === "string" && safeCodes.has(candidate.name))
+      return candidate.name;
+    current = candidate.cause;
+  }
+  return "unknown";
+}
+function safeUrl(value, pinned) {
+  if (!value) return "[redacted]";
+  try {
+    const url = new URL(value, pinned);
+    return !url.username && !url.password && url.origin + url.pathname === pinned ? pinned : "[redacted]";
+  } catch {
+    return "[redacted]";
+  }
+}
+async function discover(origin, profile, transport, logger) {
+  const url = `${origin}${PATH}`;
+  const started = performance.now();
+  let stage = "network";
+  let response;
+  let code;
+  const signal = AbortSignal.timeout(12e3);
+  try {
+    response = await transport(url, {
+      method: "GET",
+      redirect: "manual",
+      signal
+    });
+    stage = "redirect";
+    if (response.redirected || response.status >= 300 && response.status < 400)
+      throw new Error();
+    stage = "http";
+    if (!response.ok) throw new Error();
+    stage = "body";
+    if (Number(response.headers.get("content-length")) > MAX_BYTES)
+      throw new Error();
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    let bytes = 0;
+    if (reader) {
+      while (true) {
+        let part;
+        try {
+          part = await reader.read();
+        } catch (error) {
+          code = safeCode(error);
+          throw error;
+        }
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > MAX_BYTES) {
+          void reader.cancel().catch(() => {
+          });
+          throw new Error();
+        }
+        text += decoder.decode(part.value, { stream: true });
+      }
+      text += decoder.decode();
+    }
+    if (text.length > MAX_BYTES) throw new Error();
+    stage = "json";
+    const data = JSON.parse(text);
+    stage = "contract";
+    validateDiscovery(data, profile);
+  } catch (error) {
+    if (stage === "network") code = safeCode(error);
+    const rawType = response?.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+    const diagnostic = {
+      stage,
+      elapsedMs: Math.min(
+        12e4,
+        Math.max(0, Math.round(performance.now() - started))
+      ),
+      ...response && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? { status: response.status } : {},
+      ...rawType ? { contentType: contentTypes.has(rawType) ? rawType : "[other]" } : {},
+      ...response ? { finalUrl: safeUrl(response.url || url, url) } : {},
+      ...stage === "redirect" ? { redirectTarget: safeUrl(response?.headers.get("location"), url) } : {},
+      ...code ? { errorCode: code } : {}
+    };
+    safeDiagnosticLog(logger, diagnostic);
+    throw error;
+  }
+}
+
+// server/oauth/protocol.ts
+var ISSUER = ARCHIDOC_ISSUER;
+var AUDIENCE = ARCHIDOC_AUDIENCE;
+var SCOPE = "ouvro:rooms:read";
+var CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
+var ORIGIN = new URL(CALLBACK).origin;
+var opaque = z2.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
+var project = z2.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
+var OAuthError = class extends Error {
+  constructor(status2, code, retryAfter) {
+    super(code);
+    this.status = status2;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+};
+function configuration(env = process.env) {
+  if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
+  const {
+    ARCHIDOC_OAUTH_CLIENT_SECRET: secret,
+    ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded,
+    DATABASE_URL: databaseUrl,
+    OUVRO_API_KEY: integrationKey
+  } = env;
+  if (!secret || !encoded || !databaseUrl || !integrationKey || secret === integrationKey)
+    return;
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
+  const key = Buffer.from(encoded, "base64");
+  if (key.length !== 32) return;
+  return {
+    secret,
+    key,
+    databaseUrl,
+    integrationKey,
+    profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
+    pilot: readPilotPolicy(env),
+    captureEnabled: capturePilotEnabled(env),
+    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
+    singleCaptureLocalId: captureTestId(env.ARCHIDOC_PHOTO_SINGLE_LOCAL_ID),
+    normalCaptureEnabled: capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
+    captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
+  };
+}
+var tokenSchema = z2.object({
+  access_token: opaque,
+  refresh_token: opaque,
+  token_type: z2.literal("Bearer"),
+  expires_in: z2.number().int().positive().max(600),
+  scope: z2.string()
+});
+var Protocol = class {
+  constructor(config, transport = fetch, discoveryLogger = (diagnostic) => console.warn("oauth_discovery_failure", diagnostic)) {
+    this.config = config;
+    this.transport = transport;
+    this.discoveryLogger = discoveryLogger;
+  }
+  get origin() {
+    return oauthOrigin(this.config.profile || "production");
+  }
+  discovery;
+  ensureDiscovery() {
+    return this.discovery ??= (async () => {
+      try {
+        await discover(
+          this.origin,
+          this.config.profile || "production",
+          this.transport,
+          this.discoveryLogger
+        );
+      } catch {
+        throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID");
+      }
+    })();
+  }
+  async request(path2, form, token, diagnostic, onResponse, json, clientVersion) {
+    let signal;
+    try {
+      try {
+        await this.ensureDiscovery();
+      } catch (error) {
+        diagnostic?.result("discovery_failure");
+        throw error;
+      }
+      const url = `${this.origin}${path2}`;
+      const init = {
+        method: form || json ? "POST" : "GET",
+        redirect: "error",
+        signal: signal = AbortSignal.timeout(12e3),
+        headers: form ? {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
+        } : {
+          Authorization: `Bearer ${token}`,
+          "X-OUVRO-API-Key": this.config.integrationKey,
+          ...json ? { "Content-Type": "application/json" } : {},
+          ...clientVersion ? { "X-OUVRO-Client-Version": clientVersion } : {}
+        },
+        body: form ? new URLSearchParams(form).toString() : json ? JSON.stringify(json) : void 0
+      };
+      diagnostic?.dispatched();
+      const response = await this.transport(url, init);
+      onResponse?.(response.status);
+      diagnostic?.tokenResponse(response.status, response.ok);
+      let text = "";
+      const reader = response.body?.getReader();
+      if (reader) {
+        let size = 0;
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 2e6) {
+            diagnostic?.invalidTokenResponse();
+            await reader.cancel();
+            throw new Error("oversize");
+          }
+          text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+      }
+      diagnostic?.at("token_validation");
+      const data = text ? JSON.parse(text) : {};
+      if (!response.ok) {
+        const allowed = /* @__PURE__ */ new Set([
+          "invalid_grant",
+          "invalid_token",
+          "insufficient_scope",
+          "PROJECT_FORBIDDEN",
+          "PROJECT_NOT_FOUND",
+          "INVALID_INTEGRATION_CREDENTIAL",
+          "INTEGRATION_NOT_CONFIGURED",
+          "INVALID_ROOM_REFERENCES",
+          "ROOMS_READ_FAILED",
+          "rate_limited",
+          "temporarily_unavailable",
+          "CAPTURE_PILOT_DISABLED",
+          "IDEMPOTENCY_CONFLICT",
+          "UPLOAD_EXPIRED",
+          "PHOTO_NOT_UPLOADED",
+          "PHOTO_CONTENT_MISMATCH",
+          "INVALID_PHOTO",
+          "ROOM_NOT_IN_PROJECT",
+          "invalid_request",
+          "INVALID_REQUEST"
+        ]);
+        const code = allowed.has(data.error) ? data.error : "AUTH_UPSTREAM_FAILURE";
+        const retry = response.headers.get("retry-after");
+        throw new OAuthError(
+          response.status >= 400 && response.status <= 599 ? response.status : 503,
+          code,
+          retry && /^\d{1,6}$/.test(retry) ? retry : void 0
+        );
+      }
+      return data;
+    } catch (error) {
+      diagnostic?.tokenFailure(error, signal);
+      if (error instanceof OAuthError) throw error;
+      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    }
+  }
+  async tokens(form, diagnostic, onResponse, expectedScope = SCOPE) {
+    if (form.grant_type === "authorization_code") {
+      diagnostic?.at("token_preparation");
+      const verifier = form.code_verifier;
+      const unavailable = verifier === void 0 || verifier === null || verifier === "";
+      diagnostic?.verifier(unavailable);
+      if (typeof verifier !== "string" || verifier.length === 0) {
+        diagnostic?.result(
+          unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid"
+        );
+        throw new OAuthError(
+          400,
+          unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID"
+        );
+      }
+    }
+    const result = tokenSchema.safeParse(
+      await this.request(
+        "/oauth/token",
+        form,
+        void 0,
+        diagnostic,
+        onResponse
+      )
+    );
+    if (!result.success || !sameScopes(result.data.scope, expectedScope)) {
+      diagnostic?.invalidTokenResponse();
+      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
+    }
+    return result.data;
+  }
+  async identity(token, projectId, client, subject2, requiredScope = SCOPE) {
+    const data = await this.request("/oauth/introspect", {
+      token,
+      token_type_hint: "access_token"
+    });
+    if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
+      throw new OAuthError(401, "invalid_token");
+    }
+    if (!sameScopes(data.scope, requiredScope) && !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE)))
+      throw new OAuthError(403, "insufficient_scope");
+    return { subject: data.sub, expiresAt: data.exp * 1e3 };
+  }
+  revoke(token, hint = "refresh_token") {
+    return this.request("/oauth/revoke", { token, token_type_hint: hint });
+  }
+  /** A revocation ACK is not evidence that the previously usable access died. */
+  async accessTokenInactive(token) {
+    const result = await this.request("/oauth/introspect", {
+      token,
+      token_type_hint: "access_token"
+    });
+    return result.active === false;
+  }
+};
+
 // server/routes/snags.ts
 if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
   console.warn(
@@ -1040,7 +1600,7 @@ function createSnagsRouter(deps = {}) {
             localId
           });
         }
-        if (!body.capturedBy) {
+        if (!body.capturedBy && !deps.authorizeWrite) {
           return res.status(400).json({
             success: false,
             error: "Missing required field: capturedBy",
@@ -1116,7 +1676,8 @@ function createSnagsRouter(deps = {}) {
           ...body.contractorName ? { contractorName: body.contractorName } : {},
           ...composedLocation ? { location: composedLocation } : {}
         };
-        const result = await effectiveForward(
+        const authorization = deps.authorizeWrite ? await deps.authorizeWrite(req) : void 0;
+        const result = authorization ? { data: await authorization.forward("/api/ouvro/snags", payload) } : await effectiveForward(
           archidocApiUrl,
           payload,
           clientVersion
@@ -1140,6 +1701,13 @@ function createSnagsRouter(deps = {}) {
           duplicate
         });
       } catch (error) {
+        if (error instanceof OAuthError)
+          return res.status(error.status).json({
+            success: false,
+            error: error.code,
+            code: error.code,
+            localId
+          });
         const { status: status2, message } = formatServerError(error, "Snag Submit");
         const responseStatus = status2 === 503 || status2 === 504 ? status2 : 502;
         return res.status(responseStatus).json({ success: false, error: message, localId });
@@ -1626,7 +2194,13 @@ function createUploadsRouter(deps = {}) {
         }
         const archidocApiUrl = res.locals.archidocApiUrl;
         const clientVersion = req.header(CLIENT_VERSION_HEADER2) || "unknown";
-        const result = await effectiveForward(
+        const authorization = deps.authorizeWrite ? await deps.authorizeWrite(req) : void 0;
+        const result = authorization ? { data: await authorization.forward("/api/uploads/request-url", {
+          name: body.name,
+          contentType: body.contentType,
+          size: body.size,
+          projectId: authorization.projectId
+        }) } : await effectiveForward(
           archidocApiUrl,
           {
             name: body.name,
@@ -1640,6 +2214,8 @@ function createUploadsRouter(deps = {}) {
         }
         return res.status(200).json(result.data);
       } catch (error) {
+        if (error instanceof OAuthError)
+          return res.status(error.status).json({ error: error.code, code: error.code });
         const { status: status2, message } = formatServerError(
           error,
           "Upload URL request"
@@ -2037,10 +2613,10 @@ import {
   createCipheriv,
   createDecipheriv,
   randomBytes,
-  createHash
+  createHash as createHash2
 } from "node:crypto";
 import pg from "pg";
-var digest = (value) => createHash("sha256").update(value).digest("hex");
+var digest = (value) => createHash2("sha256").update(value).digest("hex");
 function seal(value, id, key) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
@@ -2125,565 +2701,6 @@ var PostgresSessionStore = class {
       }
       client.release(discard || !locked);
     }
-  }
-};
-
-// server/oauth/protocol.ts
-import { z as z2 } from "zod";
-
-// server/oauth/pilot-policy.ts
-import { createHash as createHash2 } from "node:crypto";
-function readPilotPolicy(env = process.env) {
-  const subject2 = env.ARCHIDOC_OAUTH_PILOT_SUBJECT;
-  const projectId = env.ARCHIDOC_OAUTH_PILOT_PROJECT_ID;
-  const valid = (value) => !!value && value.length <= 200 && value.trim() === value && !/[\x00-\x1f\x7f]/.test(value);
-  if (env.ARCHIDOC_OAUTH_PILOT_ENABLED !== "true" || !valid(subject2) || !valid(projectId))
-    return { enabled: false };
-  return {
-    enabled: true,
-    subject: subject2,
-    projectId,
-    fingerprint: createHash2("sha256").update(JSON.stringify(["ouvro-production-pilot-v1", subject2, projectId])).digest("hex")
-  };
-}
-function requirePilotProject(policy, projectId) {
-  if (!policy?.enabled) throw new OAuthError(503, "PILOT_NOT_AVAILABLE");
-  if (policy.projectId !== projectId)
-    throw new OAuthError(403, "PILOT_PROJECT_FORBIDDEN");
-}
-
-// server/oauth/capture-policy.ts
-import { z } from "zod";
-var CAPTURE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
-function captureTestId(value) {
-  return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
-    value
-  ) ? value : void 0;
-}
-function sameScopes(actual, expected) {
-  if (typeof actual !== "string") return false;
-  const values = actual.split(" ");
-  return new Set(values).size === values.length && values.length === expected.split(" ").length && expected.split(" ").every((scope) => values.includes(scope));
-}
-function capturePilotEnabled(env = process.env) {
-  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true";
-}
-var photoSchema = z.object({
-  localId: z.string().uuid(),
-  fileName: z.string().min(1).max(200).regex(/^[^/\\\x00-\x1f\x7f]+$/),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  size: z.number().int().positive().max(12 * 1024 * 1024),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/)
-}).strict();
-var captureSchema = z.object({
-  localId: z.string().uuid(),
-  type: z.enum(["defaut", "reserve"]),
-  title: z.string().min(1).max(500).refine((value) => !!value.trim()),
-  description: z.string().max(1e4).optional(),
-  severity: z.enum(["minor", "major", "critical"]).optional(),
-  contractorName: z.string().max(500).optional(),
-  location: z.string().max(500).optional(),
-  capturedAt: z.string().datetime({ offset: true })
-}).strict();
-
-// shared/archidoc-oauth-profile.ts
-var ARCHIDOC_ISSUER = "https://archiouvro.com";
-var ARCHIDOC_AUDIENCE = `${ARCHIDOC_ISSUER}/api/ouvro`;
-var ARCHIDOC_PRODUCTION_CALLBACK = "https://site-scout--clivegpalmer.replit.app/api/auth/archidoc/callback";
-var ARCHIDOC_DEV_ORIGIN = "https://9e7c5f6c-2648-453a-a615-dfd4e879ed8d-00-2o2glazxnwp0u.riker.replit.dev";
-var OUVRO_DEV_ORIGIN = "https://1bc12285-51be-45e6-8280-f1108f78c1ea-00-1m5ohoxt9q835.kirk.replit.dev";
-var ARCHIDOC_DEV_CALLBACK = `${OUVRO_DEV_ORIGIN}/api/auth/archidoc/callback`;
-var OUVRO_DEV_INTEGRATION_PROJECT = "ouvro-dev-integration-project";
-var OUVRO_DEV_ROOMS_PATH = "/archidoc-dev-rooms";
-function oauthProfile(environment, enabled) {
-  return environment === "development" && enabled === "true" ? "development" : "production";
-}
-function oauthOrigin(profile) {
-  return profile === "development" ? ARCHIDOC_DEV_ORIGIN : ARCHIDOC_ISSUER;
-}
-function oauthCallback(profile) {
-  return profile === "development" ? ARCHIDOC_DEV_CALLBACK : ARCHIDOC_PRODUCTION_CALLBACK;
-}
-var discoveryPaths = {
-  authorization_endpoint: "/oauth/authorize",
-  device_authorization_endpoint: "/oauth/device_authorization",
-  token_endpoint: "/oauth/token",
-  introspection_endpoint: "/oauth/introspect",
-  revocation_endpoint: "/oauth/revoke"
-};
-function validateDiscovery(metadata, profile) {
-  const origin = oauthOrigin(profile);
-  if (!metadata || typeof metadata !== "object" || metadata.issuer !== ARCHIDOC_ISSUER)
-    throw new Error("OAUTH_DISCOVERY_INVALID");
-  for (const [field, path2] of Object.entries(discoveryPaths)) {
-    const value = metadata[field];
-    if (typeof value !== "string" || value !== `${origin}${path2}`)
-      throw new Error("OAUTH_DISCOVERY_INVALID");
-  }
-}
-
-// server/oauth/lifecycle.ts
-import { randomUUID } from "node:crypto";
-function safeDiagnosticLog(logger, entry) {
-  try {
-    void Promise.resolve(logger(entry)).catch(() => {
-    });
-  } catch {
-  }
-}
-var defaultLogger = (entry) => console.info("oauth_lifecycle", entry);
-var status = (value) => Number.isInteger(value) && value >= 100 && value <= 599 ? value : void 0;
-function isTimeout(error, signal) {
-  try {
-    if (signal?.aborted && signal.reason?.name === "TimeoutError") return true;
-    let current = error;
-    for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
-      const item = current;
-      if (item.name === "TimeoutError" || [
-        "ETIMEDOUT",
-        "UND_ERR_CONNECT_TIMEOUT",
-        "UND_ERR_HEADERS_TIMEOUT",
-        "UND_ERR_BODY_TIMEOUT"
-      ].includes(item.code))
-        return true;
-      current = item.cause;
-    }
-  } catch {
-  }
-  return false;
-}
-var CallbackLifecycle = class {
-  constructor(logger = defaultLogger) {
-    this.logger = logger;
-    this.emit("callback_received");
-  }
-  requestId = randomUUID();
-  stage = "callback_entry";
-  category = "none";
-  outcome = "failure";
-  attempted = false;
-  missingVerifier = false;
-  tokenStatus;
-  terminal = false;
-  emit(event, terminal) {
-    safeDiagnosticLog(this.logger, {
-      diagnosticVersion: "oauth-lifecycle-v1",
-      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-      requestId: this.requestId,
-      event,
-      stage: this.stage,
-      tokenRequestAttempted: this.attempted,
-      pkceVerifierUnavailable: this.missingVerifier,
-      ...this.tokenStatus === void 0 ? {} : { tokenHttpStatus: this.tokenStatus },
-      ...terminal
-    });
-  }
-  at(stage) {
-    this.stage = stage;
-  }
-  result(category, outcome = "failure") {
-    this.category = category;
-    this.outcome = outcome;
-  }
-  verifier(unavailable) {
-    this.missingVerifier = unavailable;
-  }
-  dispatched() {
-    if (this.attempted) return;
-    this.attempted = true;
-    this.stage = "token_transport";
-    this.emit("token_request_dispatched");
-  }
-  tokenResponse(httpStatus, ok) {
-    this.tokenStatus = status(httpStatus);
-    this.at("token_body");
-    if (!ok) this.result("token_http_rejection");
-  }
-  invalidTokenResponse() {
-    if (this.category === "none") this.result("token_response_invalid");
-  }
-  tokenFailure(error, signal) {
-    if (this.category !== "none") return;
-    this.result(
-      !this.attempted ? "internal_failure" : isTimeout(error, signal) ? "token_timeout" : this.stage === "token_validation" ? "token_response_invalid" : "token_network_failure"
-    );
-  }
-  caught(code) {
-    if (this.category !== "none") return;
-    if (code === "AUTH_NOT_AVAILABLE") return this.result("auth_unavailable");
-    if (code === "SESSION_REQUIRED")
-      return this.result("session_unavailable", "rejected");
-    if (code === "invalid_request")
-      return this.result("request_rejected", "rejected");
-    if (code === "PILOT_SESSION_INVALID" || code === "PILOT_PROJECT_FORBIDDEN" || code === "PILOT_NOT_AVAILABLE" || code === "PILOT_WEB_ONLY")
-      return this.result("policy_rejected", "rejected");
-    const categories = {
-      session_lookup: "session_unavailable",
-      state_validation: "state_rejected",
-      state_consumption: "state_persistence_failure",
-      identity_validation: "identity_validation_failure",
-      token_persistence: "token_persistence_failure"
-    };
-    this.result(categories[this.stage] || "internal_failure");
-  }
-  complete(res, finished) {
-    if (this.terminal) return;
-    this.terminal = true;
-    const httpStatus = finished || res.headersSent ? status(res.statusCode) : void 0;
-    const entryRejected = this.stage === "callback_entry" && httpStatus !== void 0 && httpStatus >= 400;
-    this.emit("callback_outcome", {
-      outcome: finished ? entryRejected ? "rejected" : this.outcome : "interrupted",
-      category: !finished ? "response_closed" : entryRejected ? "request_rejected" : this.category === "none" && this.stage !== "success" ? "callback_incomplete" : this.category,
-      ...httpStatus === void 0 ? {} : { httpStatus },
-      responseCompletion: finished ? "finished" : "premature_close"
-    });
-  }
-};
-var callbacks = /* @__PURE__ */ new WeakMap();
-function callbackLifecycle(req, res, logger) {
-  const existing = callbacks.get(req);
-  if (existing) return existing;
-  const diagnostic = new CallbackLifecycle(logger);
-  callbacks.set(req, diagnostic);
-  res.once("finish", () => diagnostic.complete(res, true));
-  res.once("close", () => diagnostic.complete(res, res.writableFinished));
-  return diagnostic;
-}
-function callbackDiagnostics(logger) {
-  return (req, res, next) => {
-    if (/^\/api\/auth\/archidoc\/callback\/?$/i.test(req.url.split("?", 1)[0])) {
-      callbackLifecycle(req, res, logger);
-    }
-    next();
-  };
-}
-
-// server/oauth/discovery.ts
-var MAX_BYTES = 65536;
-var PATH = "/.well-known/oauth-authorization-server";
-var safeCodes = /* @__PURE__ */ new Set([
-  "ABORT_ERR",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ETIMEDOUT",
-  "UND_ERR_CONNECT_TIMEOUT",
-  "UND_ERR_HEADERS_TIMEOUT",
-  "AbortError",
-  "TimeoutError"
-]);
-var contentTypes = /* @__PURE__ */ new Set([
-  "application/json",
-  "application/problem+json",
-  "text/html",
-  "text/plain",
-  "application/octet-stream"
-]);
-function safeCode(error) {
-  let current = error;
-  for (let i = 0; i < 3 && current && typeof current === "object"; i++) {
-    const candidate = current;
-    if (typeof candidate.code === "string" && safeCodes.has(candidate.code))
-      return candidate.code;
-    if (typeof candidate.name === "string" && safeCodes.has(candidate.name))
-      return candidate.name;
-    current = candidate.cause;
-  }
-  return "unknown";
-}
-function safeUrl(value, pinned) {
-  if (!value) return "[redacted]";
-  try {
-    const url = new URL(value, pinned);
-    return !url.username && !url.password && url.origin + url.pathname === pinned ? pinned : "[redacted]";
-  } catch {
-    return "[redacted]";
-  }
-}
-async function discover(origin, profile, transport, logger) {
-  const url = `${origin}${PATH}`;
-  const started = performance.now();
-  let stage = "network";
-  let response;
-  let code;
-  const signal = AbortSignal.timeout(12e3);
-  try {
-    response = await transport(url, {
-      method: "GET",
-      redirect: "manual",
-      signal
-    });
-    stage = "redirect";
-    if (response.redirected || response.status >= 300 && response.status < 400)
-      throw new Error();
-    stage = "http";
-    if (!response.ok) throw new Error();
-    stage = "body";
-    if (Number(response.headers.get("content-length")) > MAX_BYTES)
-      throw new Error();
-    const reader = response.body?.getReader();
-    const decoder = new TextDecoder();
-    let text = "";
-    let bytes = 0;
-    if (reader) {
-      while (true) {
-        let part;
-        try {
-          part = await reader.read();
-        } catch (error) {
-          code = safeCode(error);
-          throw error;
-        }
-        if (part.done) break;
-        bytes += part.value.byteLength;
-        if (bytes > MAX_BYTES) {
-          void reader.cancel().catch(() => {
-          });
-          throw new Error();
-        }
-        text += decoder.decode(part.value, { stream: true });
-      }
-      text += decoder.decode();
-    }
-    if (text.length > MAX_BYTES) throw new Error();
-    stage = "json";
-    const data = JSON.parse(text);
-    stage = "contract";
-    validateDiscovery(data, profile);
-  } catch (error) {
-    if (stage === "network") code = safeCode(error);
-    const rawType = response?.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-    const diagnostic = {
-      stage,
-      elapsedMs: Math.min(
-        12e4,
-        Math.max(0, Math.round(performance.now() - started))
-      ),
-      ...response && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? { status: response.status } : {},
-      ...rawType ? { contentType: contentTypes.has(rawType) ? rawType : "[other]" } : {},
-      ...response ? { finalUrl: safeUrl(response.url || url, url) } : {},
-      ...stage === "redirect" ? { redirectTarget: safeUrl(response?.headers.get("location"), url) } : {},
-      ...code ? { errorCode: code } : {}
-    };
-    safeDiagnosticLog(logger, diagnostic);
-    throw error;
-  }
-}
-
-// server/oauth/protocol.ts
-var ISSUER = ARCHIDOC_ISSUER;
-var AUDIENCE = ARCHIDOC_AUDIENCE;
-var SCOPE = "ouvro:rooms:read";
-var CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
-var ORIGIN = new URL(CALLBACK).origin;
-var opaque = z2.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
-var project = z2.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
-var OAuthError = class extends Error {
-  constructor(status2, code, retryAfter) {
-    super(code);
-    this.status = status2;
-    this.code = code;
-    this.retryAfter = retryAfter;
-  }
-};
-function configuration(env = process.env) {
-  if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
-  const {
-    ARCHIDOC_OAUTH_CLIENT_SECRET: secret,
-    ARCHIDOC_OAUTH_ENCRYPTION_KEY: encoded,
-    DATABASE_URL: databaseUrl,
-    OUVRO_API_KEY: integrationKey
-  } = env;
-  if (!secret || !encoded || !databaseUrl || !integrationKey || secret === integrationKey)
-    return;
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
-  const key = Buffer.from(encoded, "base64");
-  if (key.length !== 32) return;
-  return {
-    secret,
-    key,
-    databaseUrl,
-    integrationKey,
-    profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
-    pilot: readPilotPolicy(env),
-    captureEnabled: capturePilotEnabled(env),
-    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
-    singleCaptureLocalId: captureTestId(env.ARCHIDOC_PHOTO_SINGLE_LOCAL_ID),
-    normalCaptureEnabled: capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
-    captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
-  };
-}
-var tokenSchema = z2.object({
-  access_token: opaque,
-  refresh_token: opaque,
-  token_type: z2.literal("Bearer"),
-  expires_in: z2.number().int().positive().max(600),
-  scope: z2.string()
-});
-var Protocol = class {
-  constructor(config, transport = fetch, discoveryLogger = (diagnostic) => console.warn("oauth_discovery_failure", diagnostic)) {
-    this.config = config;
-    this.transport = transport;
-    this.discoveryLogger = discoveryLogger;
-  }
-  get origin() {
-    return oauthOrigin(this.config.profile || "production");
-  }
-  discovery;
-  ensureDiscovery() {
-    return this.discovery ??= (async () => {
-      try {
-        await discover(
-          this.origin,
-          this.config.profile || "production",
-          this.transport,
-          this.discoveryLogger
-        );
-      } catch {
-        throw new OAuthError(503, "OAUTH_DISCOVERY_INVALID");
-      }
-    })();
-  }
-  async request(path2, form, token, diagnostic, onResponse, json) {
-    let signal;
-    try {
-      try {
-        await this.ensureDiscovery();
-      } catch (error) {
-        diagnostic?.result("discovery_failure");
-        throw error;
-      }
-      const url = `${this.origin}${path2}`;
-      const init = {
-        method: form || json ? "POST" : "GET",
-        redirect: "error",
-        signal: signal = AbortSignal.timeout(12e3),
-        headers: form ? {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Authorization: `Basic ${Buffer.from(`ouvro-web:${new URLSearchParams({ v: this.config.secret }).toString().slice(2)}`).toString("base64")}`
-        } : {
-          Authorization: `Bearer ${token}`,
-          "X-OUVRO-API-Key": this.config.integrationKey,
-          ...json ? { "Content-Type": "application/json" } : {}
-        },
-        body: form ? new URLSearchParams(form).toString() : json ? JSON.stringify(json) : void 0
-      };
-      diagnostic?.dispatched();
-      const response = await this.transport(url, init);
-      onResponse?.(response.status);
-      diagnostic?.tokenResponse(response.status, response.ok);
-      let text = "";
-      const reader = response.body?.getReader();
-      if (reader) {
-        let size = 0;
-        const decoder = new TextDecoder();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > 2e6) {
-            diagnostic?.invalidTokenResponse();
-            await reader.cancel();
-            throw new Error("oversize");
-          }
-          text += decoder.decode(value, { stream: true });
-        }
-        text += decoder.decode();
-      }
-      diagnostic?.at("token_validation");
-      const data = text ? JSON.parse(text) : {};
-      if (!response.ok) {
-        const allowed = /* @__PURE__ */ new Set([
-          "invalid_grant",
-          "invalid_token",
-          "insufficient_scope",
-          "PROJECT_FORBIDDEN",
-          "PROJECT_NOT_FOUND",
-          "INVALID_INTEGRATION_CREDENTIAL",
-          "INTEGRATION_NOT_CONFIGURED",
-          "INVALID_ROOM_REFERENCES",
-          "ROOMS_READ_FAILED",
-          "rate_limited",
-          "temporarily_unavailable",
-          "CAPTURE_PILOT_DISABLED",
-          "IDEMPOTENCY_CONFLICT",
-          "UPLOAD_EXPIRED",
-          "PHOTO_NOT_UPLOADED",
-          "PHOTO_CONTENT_MISMATCH",
-          "INVALID_PHOTO",
-          "ROOM_NOT_IN_PROJECT",
-          "invalid_request",
-          "INVALID_REQUEST"
-        ]);
-        const code = allowed.has(data.error) ? data.error : "AUTH_UPSTREAM_FAILURE";
-        const retry = response.headers.get("retry-after");
-        throw new OAuthError(
-          response.status >= 400 && response.status <= 599 ? response.status : 503,
-          code,
-          retry && /^\d{1,6}$/.test(retry) ? retry : void 0
-        );
-      }
-      return data;
-    } catch (error) {
-      diagnostic?.tokenFailure(error, signal);
-      if (error instanceof OAuthError) throw error;
-      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
-    }
-  }
-  async tokens(form, diagnostic, onResponse, expectedScope = SCOPE) {
-    if (form.grant_type === "authorization_code") {
-      diagnostic?.at("token_preparation");
-      const verifier = form.code_verifier;
-      const unavailable = verifier === void 0 || verifier === null || verifier === "";
-      diagnostic?.verifier(unavailable);
-      if (typeof verifier !== "string" || verifier.length === 0) {
-        diagnostic?.result(
-          unavailable ? "pkce_verifier_unavailable" : "pkce_verifier_invalid"
-        );
-        throw new OAuthError(
-          400,
-          unavailable ? "PKCE_VERIFIER_UNAVAILABLE" : "PKCE_VERIFIER_INVALID"
-        );
-      }
-    }
-    const result = tokenSchema.safeParse(
-      await this.request(
-        "/oauth/token",
-        form,
-        void 0,
-        diagnostic,
-        onResponse
-      )
-    );
-    if (!result.success || !sameScopes(result.data.scope, expectedScope)) {
-      diagnostic?.invalidTokenResponse();
-      throw new OAuthError(503, "AUTH_UPSTREAM_FAILURE");
-    }
-    return result.data;
-  }
-  async identity(token, projectId, client, subject2, requiredScope = SCOPE) {
-    const data = await this.request("/oauth/introspect", {
-      token,
-      token_type_hint: "access_token"
-    });
-    if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
-      throw new OAuthError(401, "invalid_token");
-    }
-    if (!sameScopes(data.scope, requiredScope) && !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE)))
-      throw new OAuthError(403, "insufficient_scope");
-    return { subject: data.sub, expiresAt: data.exp * 1e3 };
-  }
-  revoke(token, hint = "refresh_token") {
-    return this.request("/oauth/revoke", { token, token_type_hint: hint });
-  }
-  /** A revocation ACK is not evidence that the previously usable access died. */
-  async accessTokenInactive(token) {
-    const result = await this.request("/oauth/introspect", {
-      token,
-      token_type_hint: "access_token"
-    });
-    return result.active === false;
   }
 };
 

@@ -19,10 +19,43 @@ This is NOT confirmation of ARCHIDOC production delivery or iPhone acceptance.
 
 ## Blocked cutover — not a release instruction
 
+### Credential preparation after the subsequent ARCHIDOC handoff
+
+ARCHIDOC has now specified user Bearer authorization plus server-only
+X-OUVRO-API-Key, projectId on upload authorization, and explicit
+ouvro:captures:write consent. It expressly says these checks are NOT implemented
+on the retained upstream endpoints yet and tells OUVRO not to switch headers.
+
+Prepared source (not activated):
+- An authorizer using existing token introspection and encrypted browser
+  sessions, browser CSRF checks and native Bearer credentials. It requires an
+  explicit readiness callback and accepts only the two retained write paths.
+- Optional authorization hooks in the existing upload and snag router factories.
+  Their running singleton instances do not install these hooks, so active
+  forwarding is unchanged. A configured hook's denial never falls back to the
+  integration-key-only forwarder.
+- Forwarding carries the exact project and existing client-version header,
+  uses the token subject for capturedBy, and keeps attachment/location payloads.
+- An opt-in upload-request argument carries projectId and user authorization or
+  browser CSRF headers. Existing snag and annotation callers do not pass it yet.
+  Direct storage PUTs still receive only their existing media headers.
+
+Verification uses fake OAuth/storage responses, not live credentials or uploads.
+It covers readiness refusal, native and browser credentials, explicit scope,
+expiry/revocation/project/client/audience rejection, browser CSRF, upstream
+rejection without fallback, both snag types, identity replacement, unchanged
+legacy routing and credential-free storage PUT.
+
+Still required before activation: normal mobile/browser write-consent UI and
+scope lifecycle, connection of these opt-in hooks/callers, shared annotation and
+field-observation authorization compatibility, old-queue hold policy, verified
+upstream permission/ownership enforcement, and coordinated pilot cleanup.
+This preparation is not a completed cutover or an end-to-end acceptance result.
+
 ARCHIDOC's handoff explicitly states that normal snag intake currently checks
 the integration key and project existence, not equivalent delegated project
-access, and that runtime cleanup has not happened. No agreed normal-flow
-authorization contract has replaced this gap.
+access, and that runtime cleanup has not happened. The subsequent handoff agrees
+the contract above, but its implementation and verification are still outstanding.
 
 Consequently, the production boundary, dispatch policy, pilot routes, browser
 root routing, consent machinery and deployment settings have NOT been removed
@@ -51,22 +84,17 @@ The retained photo evidence and earlier investigation remain described in
 `docs/single-photo-live-attempt.md`; this work makes no new claim about its
 delivery.
 
-## Message to ARCHIDOC
+## Current message to ARCHIDOC
 
-> OUVRO confirms that its normal réserve/défaut form already persists the
-> selected exact room reference and submits it through the existing `location`
-> field, preserving manual details and all existing media payloads. Fixture tests
-> pass for both types, with and without a room. No replacement upload path is
-> needed.
+> OUVRO has prepared and fixture-tested opt-in delegated authorization on its
+> existing upload and snag routes, using your dual-credential contract. Existing
+> media/location payloads and storage PUTs are retained. Nothing is activated.
 >
-> Before cutover, please confirm the retained normal upload/submission endpoints'
-> user-and-project authorization contract: which existing credential is sent
-> where, and how unauthorized projects and media ownership are rejected. Your
-> handoff identifies the integration-key-only gap. We have not removed that
-> protection or changed production settings.
->
-> Once that is agreed and verified, we can coordinate the pilot cleanup without
-> releasing old queues or modifying retained photo evidence.
+> Please confirm when the retained endpoints enforce the agreed user/project
+> write checks, token-derived identity and attachment ownership, with shared
+> upload consumers accounted for. We can then finish normal-flow consent and
+> coordinate cutover/cleanup. No old queues or retained pilot evidence will be
+> replayed or migrated.
 
 ## Finish after authorization readiness
 

@@ -48,6 +48,15 @@ upstream implementation, including current project permission, token-derived
 identity and attachment ownership. Account for shared upload consumers without
 a key-only fallback. This handoff does not authorize releasing old queues.
 
+Require fresh normal-flow write consent rather than reusing a browser grant
+bound to the single-photo test.
+
+**Why:** The owner's previous consent was bounded to that test; retiring the
+test controls is not permission to expand that grant into routine submissions.
+
+**How to apply:** Preserve room-read connectivity and old evidence, but obtain
+explicit normal write consent before activating general submission.
+
 ## Earlier scope (historical)
 
 The later 2026-10-05 handoff authorizes exactly one NEW photo défaut from the

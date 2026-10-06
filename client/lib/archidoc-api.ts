@@ -523,19 +523,36 @@ export async function getFileDownloadUrl(
   return response.json();
 }
 
+/** Opt-in preparation for coordinated cutover; existing callers remain unchanged. */
+export type NormalUploadAuthorization = {
+  projectId: string;
+  headers: { Authorization?: string; "X-CSRF-Token"?: string };
+};
+
 export async function requestUploadUrl(
   fileName: string,
   contentType: string,
   size: number,
+  write?: NormalUploadAuthorization,
 ): Promise<UploadUrlResponse> {
+  if (write && !write.projectId.trim()) throw new Error("Project is required");
   const { getApiUrl } = await import("./query-client");
   const baseUrl = getApiUrl();
   const response = await fetch(
     new URL("/api/uploads/request-url", baseUrl).toString(),
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: fileName, contentType, size }),
+      headers: {
+        "Content-Type": "application/json",
+        ...(write?.headers.Authorization
+          ? { Authorization: write.headers.Authorization } : {}),
+        ...(write?.headers["X-CSRF-Token"]
+          ? { "X-CSRF-Token": write.headers["X-CSRF-Token"] } : {}),
+      },
+      body: JSON.stringify({
+        name: fileName, contentType, size,
+        ...(write ? { projectId: write.projectId } : {}),
+      }),
       credentials: "include",
     },
   );

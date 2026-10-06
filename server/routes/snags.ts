@@ -10,6 +10,8 @@ import {
   formatServerError,
 } from "./archidoc-helpers";
 import { composeSnagLocation } from "../../shared/snag-location";
+import type { NormalWriteAuthorizer } from "../oauth/normal-write-auth";
+import { OAuthError } from "../oauth/protocol";
 
 if (!process.env.OUVRO_API_KEY && process.env.NODE_ENV !== "production") {
   console.warn(
@@ -58,6 +60,8 @@ const ALLOWED_SEVERITIES = new Set(["minor", "major", "critical"]);
 const ALLOWED_MEDIA_TYPES = new Set(["photo", "video", "audio"]);
 
 export type SnagsRouterDeps = {
+  /** Supply only at coordinated cutover; never fall back after denial. */
+  authorizeWrite?: NormalWriteAuthorizer;
   forwardToArchidoc?: (
     archidocApiUrl: string,
     payload: Record<string, unknown>,
@@ -217,7 +221,7 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
             localId,
           });
         }
-        if (!body.capturedBy) {
+        if (!body.capturedBy && !deps.authorizeWrite) {
           return res.status(400).json({
             success: false,
             error: "Missing required field: capturedBy",
@@ -312,7 +316,12 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           ...(composedLocation ? { location: composedLocation } : {}),
         };
 
-        const result = await effectiveForward(
+        const authorization = deps.authorizeWrite
+          ? await deps.authorizeWrite(req)
+          : undefined;
+        const result = authorization
+          ? { data: await authorization.forward("/api/ouvro/snags", payload) }
+          : await effectiveForward(
           archidocApiUrl,
           payload,
           clientVersion,
@@ -346,6 +355,10 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           duplicate,
         });
       } catch (error: unknown) {
+        if (error instanceof OAuthError)
+          return res.status(error.status).json({
+            success: false, error: error.code, code: error.code, localId,
+          });
         const { status, message } = formatServerError(error, "Snag Submit");
         const responseStatus = status === 503 || status === 504 ? status : 502;
         return res

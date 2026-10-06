@@ -9,6 +9,8 @@ import {
   archidocFetch,
   formatServerError,
 } from "./archidoc-helpers";
+import type { NormalWriteAuthorizer } from "../oauth/normal-write-auth";
+import { OAuthError } from "../oauth/protocol";
 
 if (!process.env.OUVRO_API_KEY) {
   if (process.env.NODE_ENV === "production") {
@@ -32,6 +34,8 @@ type UploadUrlBody = {
 };
 
 export type UploadsRouterDeps = {
+  /** Supply only at coordinated cutover; never fall back after denial. */
+  authorizeWrite?: NormalWriteAuthorizer;
   forwardUploadUrl?: (
     archidocApiUrl: string,
     payload: { name: string; contentType: string; size: number },
@@ -157,7 +161,17 @@ export function createUploadsRouter(deps: UploadsRouterDeps = {}): Router {
         const archidocApiUrl: string = res.locals.archidocApiUrl;
         const clientVersion =
           (req.header(CLIENT_VERSION_HEADER) as string) || "unknown";
-        const result = await effectiveForward(
+        const authorization = deps.authorizeWrite
+          ? await deps.authorizeWrite(req)
+          : undefined;
+        const result = authorization
+          ? { data: await authorization.forward("/api/uploads/request-url", {
+              name: body.name,
+              contentType: body.contentType,
+              size: body.size,
+              projectId: authorization.projectId,
+            }) }
+          : await effectiveForward(
           archidocApiUrl,
           {
             name: body.name,
@@ -175,6 +189,8 @@ export function createUploadsRouter(deps: UploadsRouterDeps = {}): Router {
 
         return res.status(200).json(result.data);
       } catch (error: unknown) {
+        if (error instanceof OAuthError)
+          return res.status(error.status).json({ error: error.code, code: error.code });
         const { status, message } = formatServerError(
           error,
           "Upload URL request",

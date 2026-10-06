@@ -129,6 +129,7 @@ export class Protocol {
     diagnostic?: CallbackLifecycle,
     onResponse?: (status: number) => void,
     json?: Record<string, unknown>,
+    clientVersion?: string,
   ) {
     let signal: AbortSignal | undefined;
     try {
@@ -152,6 +153,7 @@ export class Protocol {
               Authorization: `Bearer ${token}`,
               "X-OUVRO-API-Key": this.config.integrationKey,
               ...(json ? { "Content-Type": "application/json" } : {}),
+              ...(clientVersion ? { "X-OUVRO-Client-Version": clientVersion } : {}),
             },
         body: form
           ? new URLSearchParams(form).toString()
