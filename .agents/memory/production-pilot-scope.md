@@ -220,3 +220,14 @@ activation or uploads.
 **How to apply:** Keep normal OUVRO queue delivery disabled during fresh consent
 and the separately approved synthetic storage check. Require separate delivery
 approval for the single live test; do not send unrelated pending records.
+
+The owner subsequently authorized normal-flow delivery for two new manual
+CLIVE GARDEN test records: one réserve and one défaut, with a room and photo.
+
+**Why:** On 2026-10-06, after the phone showed recorded consent with delivery
+disabled, the owner explicitly approved enabling the two-record live test.
+
+**How to apply:** This supersedes the delivery-off instruction only for this
+bounded acceptance test. Do not send records on the owner's behalf, release
+old queues, replay failed records, clear evidence, or enable unrelated workflows.
+Do not imply the global normal-write switch itself enforces a two-record quota.
