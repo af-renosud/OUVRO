@@ -226,12 +226,12 @@ ${text}`
 });
 
 // server/routes/archidoc.ts
-import { Router as Router4 } from "express";
+import { Router as Router5 } from "express";
 
 // server/oauth/router.ts
-import { Router as Router3 } from "express";
+import { Router as Router4 } from "express";
 import { randomBytes as randomBytes2, createHash as createHash3, timingSafeEqual } from "node:crypto";
-import { z as z3 } from "zod";
+import { z as z2 } from "zod";
 
 // shared/project-rooms.ts
 function parseProjectRooms(value, requestedProjectId) {
@@ -358,7 +358,7 @@ var PostgresSessionStore = class {
 };
 
 // server/oauth/protocol.ts
-import { z as z2 } from "zod";
+import { z } from "zod";
 
 // server/oauth/pilot-policy.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -381,39 +381,18 @@ function requirePilotProject(policy, projectId) {
     throw new OAuthError(403, "PILOT_PROJECT_FORBIDDEN");
 }
 
-// server/oauth/capture-policy.ts
-import { z } from "zod";
-var CAPTURE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
-function captureTestId(value) {
-  return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
-    value
-  ) ? value : void 0;
+// shared/normal-write-policy.ts
+var NORMAL_WRITE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+function hasNormalWriteScope(scope) {
+  return typeof scope === "string" && [...new Set(scope.split(/\s+/).filter(Boolean))].sort().join(" ") === NORMAL_WRITE_SCOPE.split(" ").sort().join(" ");
 }
+
+// server/oauth/scope-policy.ts
 function sameScopes(actual, expected) {
   if (typeof actual !== "string") return false;
   const values = actual.split(" ");
   return new Set(values).size === values.length && values.length === expected.split(" ").length && expected.split(" ").every((scope) => values.includes(scope));
 }
-function capturePilotEnabled(env = process.env) {
-  return env.NODE_ENV === "production" && env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" && env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true";
-}
-var photoSchema = z.object({
-  localId: z.string().uuid(),
-  fileName: z.string().min(1).max(200).regex(/^[^/\\\x00-\x1f\x7f]+$/),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  size: z.number().int().positive().max(12 * 1024 * 1024),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/)
-}).strict();
-var captureSchema = z.object({
-  localId: z.string().uuid(),
-  type: z.enum(["defaut", "reserve"]),
-  title: z.string().min(1).max(500).refine((value) => !!value.trim()),
-  description: z.string().max(1e4).optional(),
-  severity: z.enum(["minor", "major", "critical"]).optional(),
-  contractorName: z.string().max(500).optional(),
-  location: z.string().max(500).optional(),
-  capturedAt: z.string().datetime({ offset: true })
-}).strict();
 
 // shared/archidoc-oauth-profile.ts
 var ARCHIDOC_ISSUER = "https://archiouvro.com";
@@ -706,8 +685,8 @@ var AUDIENCE = ARCHIDOC_AUDIENCE;
 var SCOPE = "ouvro:rooms:read";
 var CALLBACK = ARCHIDOC_PRODUCTION_CALLBACK;
 var ORIGIN = new URL(CALLBACK).origin;
-var opaque = z2.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
-var project = z2.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
+var opaque = z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/);
+var project = z.string().min(1).max(200).refine((v) => v.trim() === v && !/[\x00-\x1f\x7f]/.test(v));
 var OAuthError = class extends Error {
   constructor(status2, code, retryAfter) {
     super(code);
@@ -735,20 +714,15 @@ function configuration(env = process.env) {
     databaseUrl,
     integrationKey,
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
-    pilot: readPilotPolicy(env),
-    captureEnabled: capturePilotEnabled(env),
-    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
-    singleCaptureLocalId: captureTestId(env.ARCHIDOC_PHOTO_SINGLE_LOCAL_ID),
-    normalCaptureEnabled: capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
-    captureDispatchEnabled: capturePilotEnabled(env) && env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true"
+    pilot: readPilotPolicy(env)
   };
 }
-var tokenSchema = z2.object({
+var tokenSchema = z.object({
   access_token: opaque,
   refresh_token: opaque,
-  token_type: z2.literal("Bearer"),
-  expires_in: z2.number().int().positive().max(600),
-  scope: z2.string()
+  token_type: z.literal("Bearer"),
+  expires_in: z.number().int().positive().max(600),
+  scope: z.string()
 });
 var Protocol = class {
   constructor(config, transport = fetch, discoveryLogger = (diagnostic) => console.warn("oauth_discovery_failure", diagnostic)) {
@@ -837,6 +811,8 @@ var Protocol = class {
           "rate_limited",
           "temporarily_unavailable",
           "CAPTURE_PILOT_DISABLED",
+          "CAPTURE_PILOT_RETIRED",
+          "OUVRO_WORKFLOW_NOT_ENABLED",
           "IDEMPOTENCY_CONFLICT",
           "UPLOAD_EXPIRED",
           "PHOTO_NOT_UPLOADED",
@@ -900,7 +876,7 @@ var Protocol = class {
     if (data.active !== true || data.client_id !== client || data.aud !== AUDIENCE || typeof data.sub !== "string" || !data.sub || data.sub.length > 200 || subject2 !== void 0 && data.sub !== subject2 || !Number.isSafeInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1e3) || !Number.isSafeInteger(data.iat) || data.iat > Math.floor(Date.now() / 1e3) || !Array.isArray(data.project_ids) || data.project_ids.length !== 1 || data.project_ids[0] !== projectId) {
       throw new OAuthError(401, "invalid_token");
     }
-    if (!sameScopes(data.scope, requiredScope) && !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE)))
+    if (!sameScopes(data.scope, requiredScope) && !(requiredScope === SCOPE && sameScopes(data.scope, NORMAL_WRITE_SCOPE)))
       throw new OAuthError(403, "insufficient_scope");
     return {
       subject: data.sub,
@@ -998,21 +974,47 @@ async function readPilotRooms({
   }
 }
 
+// server/oauth/retired-capture.ts
+import { Router as Router3 } from "express";
+var CAPTURE_RETIRED = "CAPTURE_PILOT_RETIRED";
+var rejectRetiredCapture = (_req, res) => {
+  res.set({
+    "Cache-Control": "no-store",
+    Pragma: "no-cache",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.status(410).json({ error: CAPTURE_RETIRED });
+};
+function createRetiredCapturePages() {
+  const router = Router3();
+  router.use(["/capture-pilot", "/photo-capture"], (_req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff"
+    });
+    res.status(410).type("text/plain").send(
+      `${CAPTURE_RETIRED} \u2014 Use the normal OUVRO app. Retained drafts have not been sent, migrated or deleted.`
+    );
+  });
+  return router;
+}
+var retiredCaptureApi = Router3();
+retiredCaptureApi.use("/capture-pilot", rejectRetiredCapture);
+
 // server/oauth/normal-write-policy.ts
 function normalWritesEnabled(env = process.env) {
   return env.ARCHIDOC_NORMAL_WRITES_ENABLED === "true";
+}
+function normalConsentEnabled(env = process.env) {
+  return env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || normalWritesEnabled(env);
 }
 var NORMAL_WRITE_ROUTES = /* @__PURE__ */ new Set([
   "/uploads/request-url",
   "/snags/submit",
   "/archidoc/upload-url"
 ]);
-
-// shared/normal-write-policy.ts
-var NORMAL_WRITE_SCOPE = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
-function hasNormalWriteScope(scope) {
-  return typeof scope === "string" && [...new Set(scope.split(/\s+/).filter(Boolean))].sort().join(" ") === NORMAL_WRITE_SCOPE.split(" ").sort().join(" ");
-}
 
 // server/oauth/router.ts
 var COOKIE = "__Host-ouvro";
@@ -1025,11 +1027,11 @@ var cookieOptions = {
   path: "/",
   maxAge: 30 * 864e5
 };
-var querySchema = z3.object({ projectId: project }).strict();
+var querySchema = z2.object({ projectId: project }).strict();
 function parse(schema, value) {
-  const parsed2 = schema.safeParse(value);
-  if (!parsed2.success) throw new OAuthError(400, "invalid_request");
-  return parsed2.data;
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new OAuthError(400, "invalid_request");
+  return parsed.data;
 }
 function browserId(req) {
   const cookies = (req.headers.cookie || "").split(";").map((v) => v.trim()).filter((v) => v.startsWith(`${COOKIE}=`));
@@ -1057,7 +1059,7 @@ function csrf(req, session, origin, logout = false) {
     throw new OAuthError(403, "CSRF_INVALID");
 }
 function createOAuthRouter(options = {}) {
-  const router = Router3();
+  const router = Router4();
   const starts = /* @__PURE__ */ new Map();
   const persistent = /* @__PURE__ */ new Map();
   const run = (kind) => async (req, res) => {
@@ -1069,6 +1071,7 @@ function createOAuthRouter(options = {}) {
       "Referrer-Policy": "no-referrer"
     });
     res.set("X-Ouvro-Normal-Writes", normalWritesEnabled() ? "true" : "false");
+    res.set("X-Ouvro-Normal-Consent", normalConsentEnabled() ? "true" : "false");
     let validatedCallback = false;
     let safeOrigin = new URL(oauthCallback("production")).origin;
     let safeReturnPath = "/";
@@ -1087,10 +1090,8 @@ function createOAuthRouter(options = {}) {
       const production = profile === "production";
       const pilot = config.pilot;
       const enabled = !production || pilot?.enabled === true;
-      if (kind === "start" && req.path === "/auth/archidoc/normal/start" && !normalWritesEnabled())
-        throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
-      if (kind === "start" && req.path === "/auth/archidoc/capture/start" && (!production || !config.captureEnabled))
-        throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+      if (kind === "start" && req.path === "/auth/archidoc/normal/start" && !normalConsentEnabled())
+        throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
       if (kind === "pilot" && !production)
         throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
       const origin = new URL(oauthCallback(profile)).origin;
@@ -1180,7 +1181,8 @@ function createOAuthRouter(options = {}) {
               enabled: true,
               connected: true,
               normalWritesEnabled: normalWritesEnabled(),
-              writeConnected: normalWritesEnabled() && hasNormalWriteScope(identity.scope) && (!session || session.grants[projectId]?.normalWriteConsent === true && !session.grants[projectId]?.captureTestLocalId),
+              normalConsentEnabled: normalConsentEnabled(),
+              writeConnected: hasNormalWriteScope(identity.scope) && (!session || session.grants[projectId]?.normalWriteConsent === true && !session.grants[projectId]?.captureTestLocalId),
               projectId,
               ...kind === "pilot" ? {} : identity,
               ...session ? { csrfToken: session.csrf } : {}
@@ -1371,7 +1373,7 @@ function createOAuthRouter(options = {}) {
         }
         if (kind === "start") {
           const input = production ? parse(
-            z3.object({ projectId: project.optional() }).strict(),
+            z2.object({ projectId: project.optional() }).strict(),
             req.body
           ) : parse(querySchema, req.body);
           const projectId = input.projectId ?? (pilot?.enabled ? pilot.projectId : "");
@@ -1396,11 +1398,8 @@ function createOAuthRouter(options = {}) {
           if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId))
             throw new OAuthError(429, "rate_limited", "60");
           const state = random(), verifier = random();
-          const captureConsent = req.path === "/auth/archidoc/capture/start";
           const normalConsent = req.path === "/auth/archidoc/normal/start";
-          if (captureConsent && (!production || !config.captureEnabled))
-            throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
-          const requestedScope = captureConsent || normalConsent ? CAPTURE_SCOPE : SCOPE;
+          const requestedScope = normalConsent ? NORMAL_WRITE_SCOPE : SCOPE;
           session.pending = {
             state,
             verifier,
@@ -1425,7 +1424,7 @@ function createOAuthRouter(options = {}) {
           return res.json({ authorizationUrl: url.toString() });
         }
         if (kind === "logout") {
-          parse(z3.object({}).strict(), req.body);
+          parse(z2.object({}).strict(), req.body);
           const grants = Object.values(session.grants);
           await locked.remove();
           res.clearCookie(COOKIE, {
@@ -1464,11 +1463,11 @@ function createOAuthRouter(options = {}) {
           throw new OAuthError(403, "PILOT_SESSION_INVALID");
         diagnostic?.at("state_validation");
         const callback = parse(
-          z3.object({
-            iss: z3.literal(ISSUER).optional(),
-            state: z3.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          z2.object({
+            iss: z2.literal(ISSUER).optional(),
+            state: z2.string().regex(/^[A-Za-z0-9_-]{43}$/),
             code: opaque.optional(),
-            error: z3.enum([
+            error: z2.enum([
               "access_denied",
               "invalid_request",
               "invalid_scope",
@@ -1489,12 +1488,14 @@ function createOAuthRouter(options = {}) {
           throw new OAuthError(400, "INVALID_STATE");
         }
         validatedCallback = true;
-        const returnPath = pending.normalWrite ? "/" : production ? pending.scope === CAPTURE_SCOPE ? "/photo-capture" : "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
+        const returnPath = pending.normalWrite ? "/" : production ? "/archidoc-pilot" : oauthReturnPath(profile, pending.project, process.env);
         safeReturnPath = returnPath;
         delete session.pending;
         diagnostic?.at("state_consumption");
         await locked.save(session);
         diagnostic?.at("policy_validation");
+        if (!pending.normalWrite && pending.scope === NORMAL_WRITE_SCOPE)
+          throw new OAuthError(410, "CAPTURE_PILOT_RETIRED");
         if (production) requirePilotProject(pilot, pending.project);
         if (callback.error) {
           diagnostic?.result(
@@ -1507,10 +1508,8 @@ function createOAuthRouter(options = {}) {
           );
         }
         diagnostic?.at("token_preparation");
-        if (pending.normalWrite && !normalWritesEnabled())
-          throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
-        if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
-          throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+        if (pending.normalWrite && !normalConsentEnabled())
+          throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
         const tokens = await protocol.tokens(
           {
             grant_type: "authorization_code",
@@ -1547,7 +1546,6 @@ function createOAuthRouter(options = {}) {
             subject: identity.subject,
             scope: tokens.scope,
             ...pending.normalWrite ? { normalWriteConsent: true } : {},
-            ...pending.scope === CAPTURE_SCOPE && !pending.normalWrite ? { captureTestLocalId: config.captureTestLocalId } : {},
             expires: Math.min(
               identity.expiresAt,
               Date.now() + tokens.expires_in * 1e3
@@ -1583,6 +1581,25 @@ function createOAuthRouter(options = {}) {
           `${safeOrigin}${safeReturnPath}?archidocAuth=failed`
         );
       const safe = error instanceof OAuthError ? error : new OAuthError(503, "AUTH_NOT_AVAILABLE");
+      if (kind === "status" || kind === "rooms") {
+        const known = /* @__PURE__ */ new Set([
+          "PILOT_PROJECT_FORBIDDEN",
+          "PILOT_WEB_ONLY",
+          "PILOT_NOT_AVAILABLE",
+          "invalid_token",
+          "insufficient_scope",
+          "invalid_request",
+          "INVALID_INTEGRATION_CREDENTIAL",
+          "AUTH_NOT_AVAILABLE",
+          "OAUTH_DISCOVERY_INVALID",
+          "SESSION_REQUIRED"
+        ]);
+        console.warn("oauth_read_failure", {
+          kind,
+          status: safe.status,
+          code: known.has(safe.code) ? safe.code : "OTHER_AUTH_FAILURE"
+        });
+      }
       if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
       if (safe.code === "invalid_token")
         res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
@@ -1611,7 +1628,7 @@ function createOAuthRouter(options = {}) {
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/normal/start", run("start"));
   router.post("/auth/archidoc/start", run("start"));
-  router.post("/auth/archidoc/capture/start", run("start"));
+  router.all("/auth/archidoc/capture/start", rejectRetiredCapture);
   router.get("/auth/archidoc/callback", run("callback"));
   router.post("/auth/archidoc/logout", run("logout"));
   router.get("/project-rooms", run("rooms"));
@@ -1626,9 +1643,9 @@ function createNormalWriteAuthorizer(options) {
     if (!options.ready()) throw new OAuthError(503, "NORMAL_WRITES_NOT_READY");
     const config = (options.config ?? configuration)();
     if (!config) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
-    const parsed2 = project.safeParse(req.body?.projectId);
-    if (!parsed2.success) throw new OAuthError(400, "INVALID_PROJECT");
-    const projectId = parsed2.data;
+    const parsed = project.safeParse(req.body?.projectId);
+    if (!parsed.success) throw new OAuthError(400, "INVALID_PROJECT");
+    const projectId = parsed.data;
     if (config.profile === "production") requirePilotProject(config.pilot, projectId);
     const protocol = new Protocol(config, options.transport);
     const authorize = async (token2, client, subject2) => {
@@ -1637,7 +1654,7 @@ function createNormalWriteAuthorizer(options) {
         projectId,
         client,
         config.profile === "production" && config.pilot?.enabled ? config.pilot.subject : subject2,
-        CAPTURE_SCOPE
+        NORMAL_WRITE_SCOPE
       );
       if (subject2 && identity.subject !== subject2)
         throw new OAuthError(401, "invalid_token");
@@ -1675,7 +1692,7 @@ function createNormalWriteAuthorizer(options) {
       if (!session || session.profile !== profile || session.expires <= Date.now() || !equal(session.credential, credential)) throw new OAuthError(401, "SESSION_REQUIRED");
       csrf(req, session, new URL(oauthCallback(profile)).origin);
       const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
-      if (!grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, CAPTURE_SCOPE) || grant.captureTestLocalId) throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
+      if (!grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, NORMAL_WRITE_SCOPE) || grant.captureTestLocalId) throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
       return authorize(grant.access, "ouvro-web", grant.subject);
     });
   };
@@ -1688,7 +1705,7 @@ function requiresNormalWrite(req) {
 }
 
 // server/routes/archidoc.ts
-var archidocRouter = Router4();
+var archidocRouter = Router5();
 archidocRouter.use(requireArchidocUrl);
 archidocRouter.post(
   "/archidoc/upload-url",
@@ -1830,8 +1847,8 @@ archidocRouter.post(
 );
 
 // server/routes/sync.ts
-import { Router as Router5 } from "express";
-var syncRouter = Router5();
+import { Router as Router6 } from "express";
+var syncRouter = Router6();
 var VALID_PRIORITIES = ["low", "normal", "high", "urgent"];
 var VALID_CLASSIFICATIONS = [
   "defect",
@@ -1980,7 +1997,7 @@ syncRouter.post(
 import fs from "node:fs";
 import { pipeline } from "stream/promises";
 import {
-  Router as Router6
+  Router as Router7
 } from "express";
 
 // shared/utils.ts
@@ -2125,7 +2142,7 @@ async function defaultTranscribeVideo(videoDownloadUrl, rawMimeType, deps = make
         );
       }
       await new Promise(
-        (resolve5) => setTimeout(resolve5, deps.pollIntervalMs)
+        (resolve4) => setTimeout(resolve4, deps.pollIntervalMs)
       );
       fileInfo = await deps.filesGet(uploadedFileName);
       pollAttempts++;
@@ -2183,9 +2200,9 @@ async function defaultSubmitToArchidoc(archidocApiUrl, payload) {
 }
 function isAllowedVideoUrl(url) {
   try {
-    const parsed2 = new URL(url);
-    if (parsed2.protocol !== "https:") return false;
-    const host = parsed2.hostname.replace(/^\[(.+)]$/, "$1").toLowerCase();
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.replace(/^\[(.+)]$/, "$1").toLowerCase();
     if (/^127\.\d+\.\d+\.\d+$/.test(host)) return false;
     if (/^10\.\d+\.\d+\.\d+$/.test(host)) return false;
     if (/^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)) return false;
@@ -2209,7 +2226,7 @@ function createDQERouter(deps = {}) {
   const effectiveTranscribe = deps.transcribeVideo ?? defaultTranscribeVideo;
   const effectiveSubmit = deps.submitToArchidoc ?? defaultSubmitToArchidoc;
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
-  const router = Router6();
+  const router = Router7();
   router.post(
     "/dqe/submit",
     effectiveValidate,
@@ -2350,7 +2367,7 @@ var dqeRouter = createDQERouter();
 
 // server/routes/snags.ts
 import {
-  Router as Router7
+  Router as Router8
 } from "express";
 
 // shared/snag-location.ts
@@ -2419,11 +2436,11 @@ async function defaultForwardToArchidoc(archidocApiUrl, payload, clientVersion) 
     let parsedMessage;
     if (errorText) {
       try {
-        const parsed2 = JSON.parse(errorText);
-        if (parsed2 && typeof parsed2 === "object") {
-          if (typeof parsed2.error === "string") parsedCode = parsed2.error;
-          if (typeof parsed2.message === "string")
-            parsedMessage = parsed2.message;
+        const parsed = JSON.parse(errorText);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.error === "string") parsedCode = parsed.error;
+          if (typeof parsed.message === "string")
+            parsedMessage = parsed.message;
         }
       } catch {
       }
@@ -2463,7 +2480,7 @@ function validateMediaItem(item) {
 function createSnagsRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveForward = deps.forwardToArchidoc ?? defaultForwardToArchidoc;
-  const router = Router7();
+  const router = Router8();
   router.post(
     "/snags/submit",
     effectiveValidate,
@@ -2601,7 +2618,16 @@ function createSnagsRouter(deps = {}) {
             localId
           });
         }
-        const archidocSnagId = result.data?.id || result.data?.snagId || result.data?.snag_id || `snag_archidoc_${Date.now()}`;
+        const rawId = result.data?.archidocSnagId ?? result.data?.id ?? result.data?.snagId ?? result.data?.snag_id;
+        const archidocSnagId = typeof rawId === "string" && rawId.trim().length > 0 && rawId.length <= 200 ? rawId.trim() : typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0 ? String(rawId) : void 0;
+        if (!archidocSnagId) {
+          return res.status(502).json({
+            success: false,
+            error: "ARCHIDOC response did not contain a valid record ID. Verify delivery before any retry.",
+            code: "SUBMISSION_UNCONFIRMED",
+            localId
+          });
+        }
         const deepLink = result.data?.deepLink || result.data?.deep_link || void 0;
         const duplicate = result.data?.duplicate === true;
         return res.status(200).json({
@@ -2631,7 +2657,7 @@ var snagsRouter = createSnagsRouter();
 
 // server/routes/site-reminders.ts
 import {
-  Router as Router8
+  Router as Router9
 } from "express";
 var SITE_REMINDERS_TIMEOUT_MS = 15e3;
 function getMode() {
@@ -2793,7 +2819,7 @@ function createSiteRemindersRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveList = deps.listLive ?? defaultListLive;
   const effectiveToggle = deps.toggleLive ?? defaultToggleLive;
-  const router = Router8();
+  const router = Router9();
   const liveGuards = getMode() === "live" ? [effectiveValidate] : [];
   router.get(
     "/site-reminders/:projectId",
@@ -2878,7 +2904,7 @@ var siteRemindersRouter = createSiteRemindersRouter();
 
 // server/routes/contractors.ts
 import {
-  Router as Router9
+  Router as Router10
 } from "express";
 var CONTRACTORS_TIMEOUT_MS = 15e3;
 function getMode2() {
@@ -2964,7 +2990,7 @@ async function defaultListLive2(archidocApiUrl) {
 function createContractorsRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveList = deps.listLive ?? defaultListLive2;
-  const router = Router9();
+  const router = Router10();
   const guardUnlessMock = (req, res, next) => {
     if (getMode2() === "mock") return next();
     return effectiveValidate(req, res, next);
@@ -3005,7 +3031,7 @@ var contractorsRouter = createContractorsRouter();
 
 // server/routes/uploads.ts
 import {
-  Router as Router10
+  Router as Router11
 } from "express";
 if (!process.env.OUVRO_API_KEY) {
   if (process.env.NODE_ENV === "production") {
@@ -3054,11 +3080,11 @@ async function defaultForwardUploadUrl(archidocApiUrl, payload, clientVersion) {
     let parsedMessage;
     if (errorText) {
       try {
-        const parsed2 = JSON.parse(errorText);
-        if (parsed2 && typeof parsed2 === "object") {
-          if (typeof parsed2.error === "string") parsedCode = parsed2.error;
-          if (typeof parsed2.message === "string")
-            parsedMessage = parsed2.message;
+        const parsed = JSON.parse(errorText);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.error === "string") parsedCode = parsed.error;
+          if (typeof parsed.message === "string")
+            parsedMessage = parsed.message;
         }
       } catch {
       }
@@ -3076,7 +3102,7 @@ function isNonEmptyString(v) {
   return typeof v === "string" && v.trim().length > 0;
 }
 function createUploadsRouter(deps = {}) {
-  const router = Router10();
+  const router = Router11();
   const effectiveForward = deps.forwardUploadUrl ?? defaultForwardUploadUrl;
   const validate2 = deps.validateArchidocUrl ?? requireArchidocUrl;
   router.post(
@@ -3141,7 +3167,7 @@ function createUploadsRouter(deps = {}) {
 var uploadsRouter = createUploadsRouter();
 
 // server/routes/voice.ts
-import { Router as Router11 } from "express";
+import { Router as Router12 } from "express";
 
 // shared/voice-intent-types.ts
 var VOICE_ACTIONS = ["task", "fault", "reserve", "note"];
@@ -3179,7 +3205,7 @@ function parseVoiceIntent(raw) {
 }
 
 // server/routes/voice.ts
-var voiceRouter = Router11();
+var voiceRouter = Router12();
 var MAX_TRANSCRIPT_LENGTH = 4e3;
 var INTENT_PROMPT = `You are the voice-command interpreter for OUVRO, a construction-site field app used by a French ma\xEEtre d'\u0153uvre. The user spoke a command (French or English, possibly mixed). Map it to EXACTLY ONE structured action.
 
@@ -3256,8 +3282,8 @@ Spoken command:
 });
 
 // server/routes/notes.ts
-import { Router as Router12 } from "express";
-var notesRouter = Router12();
+import { Router as Router13 } from "express";
+var notesRouter = Router13();
 var MAX_CONTENT_LENGTH = 1e4;
 function looksLikeRouteNotDeployed(status2, bodyText) {
   if (status2 !== 404) return false;
@@ -3371,7 +3397,7 @@ notesRouter.post(
 
 // server/routes/project-files.ts
 import {
-  Router as Router13
+  Router as Router14
 } from "express";
 var PROJECT_FILES_TIMEOUT_MS = 15e3;
 function buildAuthHeaders3() {
@@ -3427,7 +3453,7 @@ function createProjectFilesRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveList = deps.listLive ?? defaultListLive3;
   const effectiveDownloadUrl = deps.downloadUrlLive ?? defaultDownloadUrlLive;
-  const router = Router13();
+  const router = Router14();
   router.get(
     "/project-files",
     effectiveValidate,
@@ -3488,20 +3514,20 @@ var projectFilesRouter = createProjectFilesRouter();
 
 // server/oauth/pilot-boundary.ts
 function pilotBoundaryEnabled(env = process.env) {
-  return env.NODE_ENV === "production" && (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true");
+  return env.NODE_ENV === "production" && (env.ARCHIDOC_NORMAL_WRITES_ENABLED === "true" || env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true");
 }
 var pilotLegacyBoundary = (_req, res, next) => {
   if (!pilotBoundaryEnabled()) return next();
   res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-  return res.status(403).json({ error: "ACCESS_DENIED" });
+  return res.status(403).json({ error: "OUVRO_WORKFLOW_NOT_ENABLED" });
 };
 
 // server/oauth/dev-capture.ts
-import { Router as Router14 } from "express";
+import { Router as Router15 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { z as z4 } from "zod";
+import { z as z3 } from "zod";
 var subject = "ouvro-dev-integration-user";
 var projectName = "[TEST DEVELOPMENT ONLY] OUVRO OAuth integration";
 var directory = join(process.cwd(), ".local", "dev-capture-harness");
@@ -3515,32 +3541,32 @@ var titles = {
   reserve: "[TEST DEVELOPMENT ONLY] R\xE9serve \u2014 room localisation",
   defaut: "[TEST DEVELOPMENT ONLY] D\xE9faut \u2014 room localisation"
 };
-var payloadSchema = z4.object({
-  localId: z4.string().uuid(),
-  projectId: z4.literal(OUVRO_DEV_INTEGRATION_PROJECT),
-  projectName: z4.literal(projectName),
-  type: z4.enum(types),
-  title: z4.string(),
-  description: z4.literal(
+var payloadSchema = z3.object({
+  localId: z3.string().uuid(),
+  projectId: z3.literal(OUVRO_DEV_INTEGRATION_PROJECT),
+  projectName: z3.literal(projectName),
+  type: z3.enum(types),
+  title: z3.string(),
+  description: z3.literal(
     "Synthetic OUVRO development test. Verify exact room-reference persistence."
   ),
-  severity: z4.literal("minor"),
-  location: z4.string(),
-  media: z4.tuple([]),
-  capturedAt: z4.string().datetime({ offset: false }),
-  capturedBy: z4.literal(subject)
+  severity: z3.literal("minor"),
+  location: z3.string(),
+  media: z3.tuple([]),
+  capturedAt: z3.string().datetime({ offset: false }),
+  capturedBy: z3.literal(subject)
 }).strict();
-var entrySchema = z4.object({
+var entrySchema = z3.object({
   payload: payloadSchema,
-  destination: z4.literal(destination),
-  phase: z4.enum(["pending", "uncertain", "failed", "success"]),
-  httpStatus: z4.number().int().nullable(),
-  archidocSnagId: z4.string().nullable(),
-  error: z4.string().nullable(),
-  replay: z4.enum(["not_requested", "uncertain", "failed", "verified"]).default("not_requested"),
-  replayHttpStatus: z4.number().int().nullable().default(null)
+  destination: z3.literal(destination),
+  phase: z3.enum(["pending", "uncertain", "failed", "success"]),
+  httpStatus: z3.number().int().nullable(),
+  archidocSnagId: z3.string().nullable(),
+  error: z3.string().nullable(),
+  replay: z3.enum(["not_requested", "uncertain", "failed", "verified"]).default("not_requested"),
+  replayHttpStatus: z3.number().int().nullable().default(null)
 }).strict();
-var stateSchema = z4.object({ version: z4.literal(1), reserve: entrySchema, defaut: entrySchema }).strict();
+var stateSchema = z3.object({ version: z3.literal(1), reserve: entrySchema, defaut: entrySchema }).strict();
 function validate(value) {
   const result = stateSchema.parse(value);
   if (result.reserve.payload.localId === result.defaut.payload.localId)
@@ -3668,7 +3694,7 @@ function publicState(state) {
   };
 }
 function createDevCaptureRouter(options = {}) {
-  const router = Router14(), persistence = options.store || store;
+  const router = Router15(), persistence = options.store || store;
   const transport = options.transport || fetch;
   const handler = (action) => async (req, res) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
@@ -3795,11 +3821,11 @@ function createDevCaptureRouter(options = {}) {
 var devCaptureRouter = createDevCaptureRouter();
 
 // server/oauth/pilot-page.ts
-import { Router as Router15 } from "express";
+import { Router as Router16 } from "express";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 function createPilotPageRouter() {
-  const router = Router15();
+  const router = Router16();
   router.get("/archidoc-pilot", (_req, res) => {
     res.set({
       "Cache-Control": "no-store",
@@ -3817,260 +3843,6 @@ function createPilotPageRouter() {
   return router;
 }
 
-// server/oauth/capture-router.ts
-import { Router as Router16 } from "express";
-import { z as z5 } from "zod";
-var projectResponse = z5.object({
-  project: z5.object({
-    id: z5.string().min(1),
-    name: z5.string().min(1),
-    location: z5.string(),
-    status: z5.string(),
-    clientName: z5.string()
-  })
-});
-var uploadResponse = z5.object({
-  uploadURL: z5.string().url(),
-  uploadTicket: z5.string().min(1).max(16384),
-  expiresAt: z5.string().datetime({ offset: true }),
-  method: z5.literal("PUT"),
-  headers: z5.record(z5.string(), z5.string())
-});
-var submitResponse = z5.object({
-  archidocSnagId: z5.string().min(1).max(200),
-  duplicate: z5.boolean()
-});
-function parsed(schema, value) {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new OAuthError(400, "INVALID_REQUEST");
-  return result.data;
-}
-function validateUpload(value, contentType) {
-  const result = uploadResponse.safeParse(value);
-  if (!result.success) throw new OAuthError(502, "INVALID_UPLOAD_RESPONSE");
-  const upload = result.data;
-  const url = new URL(upload.uploadURL);
-  if (url.protocol !== "https:" || url.username || url.password || url.hash || Date.parse(upload.expiresAt) <= Date.now() || Date.parse(upload.expiresAt) > Date.now() + 16 * 6e4 || Object.entries(upload.headers).some(
-    ([key, value2]) => !/^(content-type|content-md5|x-goog-[a-z0-9-]+)$/i.test(key) || /[\r\n]/.test(value2) || /^content-type$/i.test(key) && value2 !== contentType
-  ))
-    throw new OAuthError(502, "INVALID_UPLOAD_RESPONSE");
-  return upload;
-}
-function createCaptureRouter(options = {}) {
-  const router = Router16();
-  let persistent;
-  const run = (action) => async (req, res) => {
-    res.set({
-      "Cache-Control": "no-store",
-      Pragma: "no-cache",
-      "Referrer-Policy": "no-referrer"
-    });
-    try {
-      const config = (options.config || configuration)();
-      if (!config?.captureEnabled || config.profile !== "production" || !config.pilot?.enabled) {
-        if (action === "status")
-          return res.json({ enabled: false, connected: false });
-        throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
-      }
-      const policy = config.pilot;
-      const normal = req.path.startsWith("/photo-captures/");
-      const testLocalId = captureTestId(config.captureTestLocalId);
-      const singleCaptureLocalId = captureTestId(config.singleCaptureLocalId);
-      const single = normal && !!singleCaptureLocalId && req.body?.localId === singleCaptureLocalId;
-      if (action === "uploads" || action === "snags") {
-        if (singleCaptureLocalId && !normal)
-          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
-        if (normal && singleCaptureLocalId && !single)
-          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
-        if (normal && !config.normalCaptureEnabled && !single)
-          throw new OAuthError(503, "NORMAL_CAPTURE_NOT_AVAILABLE");
-        if (single && action === "snags" && (req.body?.severity !== "minor" || req.body?.location || req.body?.contractorName))
-          throw new OAuthError(400, "INVALID_REQUEST");
-        if (!testLocalId)
-          throw new OAuthError(503, "CAPTURE_TEST_NOT_CONFIGURED");
-        if (!normal && req.body?.localId !== testLocalId)
-          throw new OAuthError(403, "CAPTURE_TEST_ONLY");
-        if (action === "uploads" && req.body?.contentType !== "image/jpeg")
-          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
-        if (action === "snags" && (req.body?.type !== "defaut" || typeof req.body?.title !== "string" || !normal && !req.body.title.startsWith("TEST \u2014 ")))
-          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
-      }
-      if (action === "snags" && config.captureDispatchEnabled !== true && !single)
-        throw new OAuthError(503, "CAPTURE_DISPATCH_PAUSED");
-      if (req.headers.authorization !== void 0)
-        throw new OAuthError(403, "PILOT_WEB_ONLY");
-      if (Object.keys(req.query).length || Buffer.isBuffer(req.rawBody) && req.rawBody.length > 2e4)
-        throw new OAuthError(400, "INVALID_REQUEST");
-      if (action !== "status" && req.params.projectId !== policy.projectId)
-        throw new OAuthError(403, "PROJECT_FORBIDDEN");
-      const cookie = browserId(req);
-      if (!cookie) {
-        if (action === "status")
-          return res.json({ enabled: true, connected: false });
-        throw new OAuthError(401, "SESSION_REQUIRED");
-      }
-      const [id, credential] = cookie.split(".");
-      const store2 = options.store || (persistent ??= new PostgresSessionStore(
-        config.databaseUrl,
-        config.key,
-        "production"
-      ));
-      const protocol = new Protocol(config, options.transport);
-      return await store2.lock(id, async (locked) => {
-        const session = await locked.load();
-        if (!session || session.profile !== "production" || session.expires <= Date.now() || !equal(credential, session.credential) || session.policyFingerprint !== policy.fingerprint)
-          throw new OAuthError(401, "SESSION_REQUIRED");
-        if (req.method === "POST")
-          csrf(req, session, new URL(oauthCallback("production")).origin);
-        const grant = Object.hasOwn(session.grants, policy.projectId) ? session.grants[policy.projectId] : void 0;
-        if (!grant || !sameScopes(grant.scope, CAPTURE_SCOPE) || !testLocalId || grant.captureTestLocalId !== testLocalId) {
-          if (action === "status")
-            return res.json({
-              enabled: true,
-              connected: false,
-              requiresConsent: true
-            });
-          throw new OAuthError(403, "insufficient_scope");
-        }
-        if (grant.subject !== policy.subject)
-          throw new OAuthError(403, "PROJECT_FORBIDDEN");
-        await protocol.identity(
-          grant.access,
-          policy.projectId,
-          "ouvro-web",
-          policy.subject,
-          CAPTURE_SCOPE
-        );
-        if (action === "status")
-          return res.json({
-            enabled: true,
-            connected: true,
-            dispatchEnabled: config.captureDispatchEnabled === true,
-            testLocalId: testLocalId ?? null,
-            normalCaptureEnabled: config.normalCaptureEnabled === true,
-            singleCaptureLocalId: singleCaptureLocalId ?? null,
-            projectId: policy.projectId
-          });
-        const base = `/api/ouvro/capture-pilot/projects/${encodeURIComponent(policy.projectId)}`;
-        if (action === "project") {
-          const data = projectResponse.safeParse(
-            await protocol.request(base, void 0, grant.access)
-          );
-          if (!data.success || data.data.project.id !== policy.projectId)
-            throw new OAuthError(502, "INVALID_PROJECT_RESPONSE");
-          return res.json(data.data);
-        }
-        if (action === "rooms") {
-          const data = await protocol.request(
-            `/api/ouvro/projects/${encodeURIComponent(policy.projectId)}/rooms`,
-            void 0,
-            grant.access
-          );
-          let rooms;
-          try {
-            rooms = parseProjectRooms(data, policy.projectId);
-          } catch {
-            throw new OAuthError(502, "INVALID_ROOM_REFERENCES");
-          }
-          return res.json({ projectId: policy.projectId, rooms });
-        }
-        session.captureUploads ??= {};
-        if (action === "uploads") {
-          const photo = parsed(photoSchema, req.body);
-          const prior = session.captureUploads[photo.localId];
-          if (prior && (prior.projectId !== policy.projectId || prior.subject !== policy.subject || JSON.stringify(prior.photo) !== JSON.stringify(photo)))
-            throw new OAuthError(409, "IDEMPOTENCY_CONFLICT");
-          if (!prior && Object.keys(session.captureUploads).length >= 100)
-            throw new OAuthError(429, "CAPTURE_QUEUE_FULL");
-          if (prior && Date.parse(prior.expiresAt) > Date.now() + 5e3)
-            return res.json({
-              uploadURL: prior.uploadURL,
-              expiresAt: prior.expiresAt,
-              method: "PUT",
-              headers: prior.headers
-            });
-          const upload2 = validateUpload(
-            await protocol.request(
-              `${base}/uploads`,
-              void 0,
-              grant.access,
-              void 0,
-              void 0,
-              photo
-            ),
-            photo.contentType
-          );
-          session.captureUploads[photo.localId] = {
-            projectId: policy.projectId,
-            subject: policy.subject,
-            photo,
-            ticket: upload2.uploadTicket,
-            uploadURL: upload2.uploadURL,
-            expiresAt: upload2.expiresAt,
-            headers: upload2.headers,
-            ...prior?.submitted ? { submitted: prior.submitted } : {}
-          };
-          await locked.save(session);
-          const publicUpload = {
-            uploadURL: upload2.uploadURL,
-            expiresAt: upload2.expiresAt,
-            method: "PUT",
-            headers: upload2.headers
-          };
-          return res.status(201).json(publicUpload);
-        }
-        const capture = parsed(captureSchema, req.body);
-        const upload = session.captureUploads[capture.localId];
-        if (!upload) throw new OAuthError(409, "UPLOAD_EXPIRED");
-        if (upload.photo.contentType !== "image/jpeg")
-          throw new OAuthError(400, "CAPTURE_TEST_ONLY");
-        if (upload.subject !== policy.subject || upload.projectId !== policy.projectId)
-          throw new OAuthError(403, "PROJECT_FORBIDDEN");
-        if (upload.submitted && JSON.stringify(upload.submitted) !== JSON.stringify(capture))
-          throw new OAuthError(409, "IDEMPOTENCY_CONFLICT");
-        upload.submitted = capture;
-        await locked.save(session);
-        const result = submitResponse.safeParse(
-          await protocol.request(
-            `${base}/snags`,
-            void 0,
-            grant.access,
-            void 0,
-            void 0,
-            { ...capture, uploadTicket: upload.ticket }
-          )
-        );
-        if (!result.success)
-          throw new OAuthError(502, "INVALID_CAPTURE_RESPONSE");
-        return res.status(result.data.duplicate ? 200 : 201).json(result.data);
-      });
-    } catch (error) {
-      const safe = error instanceof OAuthError ? error : new OAuthError(503, "CAPTURE_UNAVAILABLE");
-      if (safe.retryAfter) res.set("Retry-After", safe.retryAfter);
-      return res.status(safe.status).json({ error: safe.code });
-    }
-  };
-  router.get("/capture-pilot/status", run("status"));
-  router.get("/capture-pilot/projects/:projectId", run("project"));
-  router.get("/capture-pilot/projects/:projectId/rooms", run("rooms"));
-  router.post("/capture-pilot/projects/:projectId/uploads", run("uploads"));
-  router.post("/capture-pilot/projects/:projectId/snags", run("snags"));
-  router.use(
-    "/capture-pilot",
-    (_req, res) => res.status(403).json({ error: "ACCESS_DENIED" })
-  );
-  router.get("/photo-captures/projects/:projectId", run("project"));
-  router.get("/photo-captures/projects/:projectId/rooms", run("rooms"));
-  router.post("/photo-captures/projects/:projectId/uploads", run("uploads"));
-  router.post("/photo-captures/projects/:projectId/snags", run("snags"));
-  router.use(
-    "/photo-captures",
-    (_req, res) => res.status(403).json({ error: "ACCESS_DENIED" })
-  );
-  return router;
-}
-var captureRouter = createCaptureRouter();
-
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.use(createDevRoomPageRouter());
@@ -4087,7 +3859,7 @@ async function registerRoutes(app2) {
     });
   });
   app2.use("/api", oauthRouter);
-  app2.use("/api", captureRouter);
+  app2.use("/api", retiredCaptureApi);
   const normalSnags = createSnagsRouter({ authorizeWrite: authorizeNormalWrite });
   const normalUploads = createUploadsRouter({ authorizeWrite: authorizeNormalWrite });
   app2.use("/api", (req, res, next) => {
@@ -4112,46 +3884,6 @@ async function registerRoutes(app2) {
   app2.use("/api", projectFilesRouter);
   const httpServer = createServer(app2);
   return httpServer;
-}
-
-// server/oauth/capture-page.ts
-import { Router as Router17, static as serveStatic } from "express";
-import { resolve as resolve3 } from "node:path";
-function createCapturePageRouter(env = process.env) {
-  const router = Router17();
-  router.get("/", (req, res, next) => {
-    res.vary("expo-platform");
-    const platform = req.header("expo-platform");
-    if (platform === "ios" || platform === "android") return next();
-    if (!capturePilotEnabled(env)) return next();
-    res.set("Cache-Control", "no-store").redirect(302, "/photo-capture");
-  });
-  router.use(["/capture-pilot", "/photo-capture"], (_req, res, next) => {
-    res.set({
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https:; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-    });
-    next();
-  });
-  router.get(
-    ["/capture-pilot", "/photo-capture"],
-    (_req, res) => res.sendFile(resolve3("server/templates/capture-pilot/index.html"))
-  );
-  router.get(
-    "/capture-pilot/assets/heic2any.js",
-    (_req, res) => res.sendFile(resolve3("node_modules/heic2any/dist/heic2any.min.js"))
-  );
-  router.use(
-    "/capture-pilot/assets",
-    serveStatic(resolve3("server/templates/capture-pilot"), {
-      index: false,
-      etag: false,
-      maxAge: 0
-    })
-  );
-  return router;
 }
 
 // server/cache-headers.ts
@@ -4221,15 +3953,8 @@ function setupCors(app2) {
   });
 }
 function setupBodyParsing(app2) {
-  app2.use(
-    "/api/capture-pilot",
-    express.json({
-      limit: "20kb",
-      verify: (req, _res, buf) => {
-        req.rawBody = buf;
-      }
-    })
-  );
+  app2.use("/api/capture-pilot", rejectRetiredCapture);
+  app2.all("/api/auth/archidoc/capture/start", rejectRetiredCapture);
   app2.use(
     "/api/auth/archidoc",
     express.json({
@@ -4420,7 +4145,7 @@ function validateRequiredEnv() {
   app.get("/status", (_req, res) => {
     res.status(200).json({ status: "ok" });
   });
-  app.use(createCapturePageRouter());
+  app.use(createRetiredCapturePages());
   configureExpoAndLanding(app);
   const server = await registerRoutes(app);
   setupErrorHandler(app);

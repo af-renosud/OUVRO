@@ -682,7 +682,7 @@ export async function submitSnagCapture(
   const response = await fetch(url, {
     method: "POST",
     headers,
-    credentials: extraHeaders.Authorization ? "omit" : "include",
+    credentials: extraHeaders?.Authorization ? "omit" : "include",
     body: JSON.stringify(params),
   });
   const data = (await response.json().catch(() => ({}))) as SnagSubmitResponse;
