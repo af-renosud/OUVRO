@@ -48,6 +48,10 @@ See [room-integration lessons](docs/room-integration-lessons.md) and
 - Server executable: `npm run server:build`; its checked-in output must match
   source. `node --test server/__tests__/production-bundle.test.mjs` exercises that
   executable with isolated fixtures, not production credentials.
+- The `test` workflow checks bundle freshness before its other checks.
+  Run it directly with `node --test server/__tests__/bundle-freshness.test.mjs`.
+  It compiles in temporary storage and never repairs or overwrites the artifact.
+  On drift, run `npm run server:build`, review/include the output and rerun.
 
 ## User Preferences
 - Simple language, iterative changes, ask before major rewrites,

@@ -53,12 +53,12 @@ outputType = "webview"
 name = "test"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx --test server/__tests__/cache-headers.test.ts"
-
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "node --test server/__tests__/bundle-freshness.test.mjs && node --test server/__tests__/production-bundle.test.mjs && npx tsx --test server/__tests__/cache-headers.test.ts"
 
 [userenv]
 
