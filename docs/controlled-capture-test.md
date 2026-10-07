@@ -1,5 +1,9 @@
 # One-photo défaut test
 
+> Historical test instructions only. The separate photo pilot is retired and
+> normal-flow acceptance is complete. Do not run these live-test steps.
+> See [current guidance](normal-submissions-current.md).
+
 The owner approved building this bounded test after confirming the iPhone room
 picker. This document describes the implementation and remaining live checks;
 it is not evidence that a production record was created or verified.

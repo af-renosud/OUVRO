@@ -3,7 +3,7 @@ import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
 import {
   CAPTURE_SCOPE,
   sameScopes,
-} from "./capture-policy";
+} from "./scope-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
 import type { CallbackLifecycle } from "./lifecycle";
 import {

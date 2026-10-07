@@ -28,7 +28,8 @@ import { oauthReturnPath } from "./dev-room-page";
 import { requirePilotProject } from "./pilot-policy";
 import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 import { readPilotRooms, type RoomLogger } from "./room-recovery";
-import { CAPTURE_SCOPE } from "./capture-policy";
+import { CAPTURE_SCOPE } from "./scope-policy";
+import { rejectRetiredCapture } from "./retired-capture";
 import { normalWritesEnabled, normalConsentEnabled } from "./normal-write-policy";
 import { hasNormalWriteScope } from "../../shared/normal-write-policy";
 
@@ -671,15 +672,17 @@ export function createOAuthRouter(
           }
           validatedCallback = true;
           const returnPath = pending.normalWrite ? "/" : production
-            ? pending.scope === CAPTURE_SCOPE
-              ? "/photo-capture"
-              : "/archidoc-pilot"
+            ? "/archidoc-pilot"
             : oauthReturnPath(profile, pending.project, process.env);
           safeReturnPath = returnPath;
           delete session.pending;
           diagnostic?.at("state_consumption");
           await locked.save(session);
           diagnostic?.at("policy_validation");
+          // Consume historical pending consent, but never exchange its code or
+          // redirect it into a retired screen (including denied callbacks).
+          if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE)
+            throw new OAuthError(410, "CAPTURE_PILOT_RETIRED");
           if (production) requirePilotProject(pilot, pending.project);
           if (callback.error) {
             diagnostic?.result(
@@ -696,8 +699,6 @@ export function createOAuthRouter(
           diagnostic?.at("token_preparation");
           if (pending.normalWrite && !normalConsentEnabled())
             throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
-          if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE)
-            throw new OAuthError(410, "CAPTURE_PILOT_RETIRED");
           const tokens = await protocol.tokens(
             {
               grant_type: "authorization_code",
@@ -824,10 +825,7 @@ export function createOAuthRouter(
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/normal/start", run("start"));
   router.post("/auth/archidoc/start", run("start"));
-  router.all("/auth/archidoc/capture/start", (_req, res) => {
-    res.set("Cache-Control", "no-store");
-    res.status(410).json({ error: "CAPTURE_PILOT_RETIRED" });
-  });
+  router.all("/auth/archidoc/capture/start", rejectRetiredCapture);
   router.get("/auth/archidoc/callback", run("callback"));
   router.post("/auth/archidoc/logout", run("logout"));
   router.get("/project-rooms", run("rooms"));

@@ -7,7 +7,7 @@ import { normalConsentEnabled, normalWritesEnabled } from "../normal-write-polic
 import { createUploadsRouter } from "../../routes/uploads";
 import { createSnagsRouter } from "../../routes/snags";
 import { AUDIENCE, ISSUER as ORIGIN, type Config } from "../protocol";
-import { CAPTURE_SCOPE } from "../capture-policy";
+import { CAPTURE_SCOPE } from "../scope-policy";
 import type { Session, SessionStore } from "../store";
 import { discoveryPaths } from "../../../shared/archidoc-oauth-profile";
 

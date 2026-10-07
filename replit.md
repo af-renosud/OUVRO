@@ -50,6 +50,11 @@ brand: OUVRO + Architects-France. French-first UI.
 - Retry ceilings PAUSE automatic retrying, never permanently park items;
   every queue revives on NetInfo reconnect and via the Queue screen.
   Media/audio files are deleted only after confirmed upload.
+  Exception: consent-bound normal réserve/défaut attempts stop after failure or
+  interruption and require reconciliation before any separately authorized retry.
+  They must not revive through reconnect, restart or bulk queue actions.
+  Current room-submission/retirement guidance: `docs/normal-submissions-current.md`;
+  earlier photo-pilot handoffs are historical, not activation instructions.
 - Cross-queue hand-offs (voice command → task/snag/note) must stay
   idempotent: provenance field + startup reconciliation + strict persists
   (see `.agents/memory/voice-command-handoff.md`). Guarded by

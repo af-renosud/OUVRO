@@ -8,7 +8,7 @@ import {
   type Config,
   type Transport,
 } from "./protocol";
-import { CAPTURE_SCOPE, sameScopes } from "./capture-policy";
+import { CAPTURE_SCOPE, sameScopes } from "./scope-policy";
 import { PostgresSessionStore, type SessionStore } from "./store";
 import { oauthCallback } from "../../shared/archidoc-oauth-profile";
 import { requirePilotProject } from "./pilot-policy";

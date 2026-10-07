@@ -1,5 +1,8 @@
 # Normal browser photo défaut workflow — 2026-10-05
 
+> Historical handoff only. This browser workflow is retired. Do not apply the
+> switches or proposed routes below. See [current guidance](normal-submissions-current.md).
+
 ## Implemented locally
 
 The browser root now opens `/photo-capture`, the regular Capture / Saved drafts

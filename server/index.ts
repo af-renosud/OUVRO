@@ -1,7 +1,7 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
-import { createCapturePageRouter } from "./oauth/capture-page";
+import { createRetiredCapturePages, rejectRetiredCapture } from "./oauth/retired-capture";
 import { pilotBoundaryEnabled } from "./oauth/pilot-boundary";
 import { callbackDiagnostics } from "./oauth/lifecycle";
 import {
@@ -59,15 +59,9 @@ function setupCors(app: express.Application) {
 }
 
 function setupBodyParsing(app: express.Application) {
-  app.use(
-    "/api/capture-pilot",
-    express.json({
-      limit: "20kb",
-      verify: (req, _res, buf) => {
-        req.rawBody = buf;
-      },
-    }),
-  );
+  // Reject retired endpoints before parsing stale/signed payloads.
+  app.use("/api/capture-pilot", rejectRetiredCapture);
+  app.all("/api/auth/archidoc/capture/start", rejectRetiredCapture);
   app.use(
     "/api/auth/archidoc",
     express.json({
@@ -342,7 +336,7 @@ function validateRequiredEnv() {
     res.status(200).json({ status: "ok" });
   });
 
-  app.use(createCapturePageRouter());
+  app.use(createRetiredCapturePages());
   configureExpoAndLanding(app);
 
   const server = await registerRoutes(app);

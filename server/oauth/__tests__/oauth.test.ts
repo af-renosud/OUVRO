@@ -178,6 +178,38 @@ async function fixture(
   };
   return { store, request, close, seed, roomEvents };
 }
+test("retired pending capture callbacks consume state without exchanging tokens or changing retained evidence", async () => {
+  for (const denied of [false, true]) {
+    let calls = 0;
+    const f = await fixture(async () => {
+      calls++;
+      throw new Error("retired flow must not contact ARCHIDOC");
+    });
+    try {
+      const { id, session, headers } = f.seed();
+      session.captureUploads = { historical: { ticket: "fixture-evidence", submitted: { title: "retained" } } };
+      session.pending = {
+        state: "s".repeat(43), verifier: "v".repeat(43), project: "p",
+        expires: Date.now() + 600000,
+        scope: "ouvro:rooms:read ouvro:projects:read ouvro:captures:write",
+      };
+      const evidence = structuredClone(session.captureUploads);
+      const grants = structuredClone(session.grants);
+      const response = await f.request(
+        `/auth/archidoc/callback?state=${session.pending.state}&${denied ? "error=access_denied" : "code=fixture-code"}`,
+        { headers },
+      );
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("location"), `${ORIGIN}/archidoc-pilot?archidocAuth=failed`);
+      assert.equal(calls, 0);
+      const saved = f.store.rows.get(id)!;
+      assert.equal(saved.pending, undefined);
+      assert.deepEqual(saved.captureUploads, evidence);
+      assert.deepEqual(saved.grants, grants);
+    } finally { await f.close(); }
+  }
+});
+
 test("explicit configuration gate, distinct secrets, 32-byte encryption key", () => {
   assert.equal(configuration({}), undefined);
   const env = {

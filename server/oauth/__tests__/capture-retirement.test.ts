@@ -2,19 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createServer } from "node:http";
-import { createCapturePageRouter } from "../capture-page";
-import { captureRouter } from "../capture-router";
+import { createRetiredCapturePages, retiredCaptureApi, rejectRetiredCapture } from "../retired-capture";
 import { createOAuthRouter } from "../router";
 import { pilotBoundaryEnabled } from "../pilot-boundary";
 
 test("retired pilot routes never consult authorization, issue uploads, or serve draft code", async () => {
   const app = express();
   let authCalls = 0;
-  app.use(createCapturePageRouter({
-    NODE_ENV: "production", ARCHIDOC_CAPTURE_PILOT_ENABLED: "true",
-    ARCHIDOC_OAUTH_PILOT_ENABLED: "true",
-  }));
-  app.use("/api", captureRouter);
+  app.use(createRetiredCapturePages());
+  app.use("/api", retiredCaptureApi);
+  app.all("/api/auth/archidoc/capture/start", rejectRetiredCapture);
+  app.use(express.json());
   app.use("/api", createOAuthRouter({
     config: () => { authCalls++; return undefined; },
   }));
@@ -30,7 +28,13 @@ test("retired pilot routes never consult authorization, issue uploads, or serve 
       "/api/auth/archidoc/capture/start",
     ]) {
       for (const method of ["GET", "POST"]) {
-        const response = await fetch(base + path, { method });
+        const response = await fetch(base + path, {
+          method,
+          ...(method === "POST" ? {
+            headers: { "Content-Type": "application/json" },
+            body: "{stale invalid body",
+          } : {}),
+        });
         assert.equal(response.status, 410, `${method} ${path}`);
         assert.match(await response.text(), /CAPTURE_PILOT_RETIRED/);
         assert.equal(response.headers.get("cache-control"), "no-store");

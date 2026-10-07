@@ -6,7 +6,6 @@ import {
 } from "node:crypto";
 import pg from "pg";
 import type { OAuthProfile } from "../../shared/archidoc-oauth-profile";
-import type { CaptureUpload } from "./capture-policy";
 
 export interface Grant {
   access: string;
@@ -26,7 +25,8 @@ export interface Session {
   logoutCsrf?: string[];
   expires: number;
   grants: Record<string, Grant>;
-  captureUploads?: Record<string, CaptureUpload>;
+  /** Opaque retained pilot evidence, never migrated into normal submissions. */
+  captureUploads?: Record<string, Record<string, unknown>>;
   pending?: {
     state: string;
     verifier: string;

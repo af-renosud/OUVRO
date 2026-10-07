@@ -21,7 +21,7 @@ import {
 import { devCaptureRouter } from "./oauth/dev-capture";
 import { createDevRoomPageRouter } from "./oauth/dev-room-page";
 import { createPilotPageRouter } from "./oauth/pilot-page";
-import { captureRouter } from "./oauth/capture-router";
+import { retiredCaptureApi } from "./oauth/retired-capture";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.use(createDevRoomPageRouter());
@@ -42,7 +42,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Must precede legacy integration middleware; disabled auth never needs its config.
   app.use("/api", oauthRouter);
-  app.use("/api", captureRouter);
+  app.use("/api", retiredCaptureApi);
   const normalSnags = createSnagsRouter({ authorizeWrite: authorizeNormalWrite });
   const normalUploads = createUploadsRouter({ authorizeWrite: authorizeNormalWrite });
   // Narrow authenticated route selection, not removal of the legacy boundary.

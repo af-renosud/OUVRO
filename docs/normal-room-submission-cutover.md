@@ -1,5 +1,8 @@
 # Normal réserve/défaut submissions: room identification
 
+> Historical cutover record, superseded on 7 October 2026. Do not follow the
+> activation/retirement checklist below. See [current guidance](normal-submissions-current.md).
+
 ## Current source status — 6 October 2026
 
 The normal mobile form already selects project rooms and saves the exact

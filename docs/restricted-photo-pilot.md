@@ -1,5 +1,9 @@
 # Restricted photo pilot — local implementation
 
+> Historical implementation record only. The photo-pilot routes and consent
+> entry are retired. Do not activate them or dispatch retained drafts.
+> See [current guidance](normal-submissions-current.md).
+
 This is implementation documentation, not publication or live-write approval.
 ARCHIDOC's supplied replacement contract was local/unpublished at handoff.
 

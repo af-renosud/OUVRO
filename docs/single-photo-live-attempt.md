@@ -1,5 +1,8 @@
 # One normal-browser photo attempt — 2026-10-05
 
+> Historical evidence only. This browser workflow is retired. Do not execute its
+> activation or retry instructions. See [current guidance](normal-submissions-current.md).
+
 ## Release state
 
 The currently published OUVRO `/photo-capture` page and JavaScript were checked
