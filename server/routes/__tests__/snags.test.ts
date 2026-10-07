@@ -152,6 +152,69 @@ describe("POST /api/snags/submit — happy path forwards correctly", () => {
     });
   });
 
+  for (const delegated of [false, true]) {
+    it(`preserves canonical receipt ID, deep link and duplicate flag (delegated=${delegated})`, async () => {
+      const receipt = {
+        archidocSnagId: "482", id: "not-the-canonical-id",
+        deepLink: "https://archidoc.test/projects/p/pv-reception?item=482",
+        duplicate: true,
+      };
+      let calls = 0;
+      const deps: SnagsRouterDeps = {
+        validateArchidocUrl: okValidate,
+        ...(delegated
+          ? { authorizeWrite: async () => ({
+              projectId: VALID_BODY.projectId,
+              subject: "fixture-user",
+              forward: async () => { calls++; return receipt; },
+            }) }
+          : { forwardToArchidoc: async () => { calls++; return { data: receipt }; } }),
+      };
+      await withServer(deps, async (port) => {
+        const { status, data } = await postSnag(port, VALID_BODY);
+        assert.equal(status, 200);
+        assert.equal(data.archidocSnagId, "482");
+        assert.equal(data.deepLink, receipt.deepLink);
+        assert.equal(data.duplicate, true);
+        assert.equal(calls, 1);
+      });
+    });
+  }
+
+  it("normalizes numeric IDs and retains legacy aliases", async () => {
+    for (const key of ["archidocSnagId", "id", "snagId", "snag_id"]) {
+      await withServer({
+        validateArchidocUrl: okValidate,
+        forwardToArchidoc: async () => ({ data: { [key]: 482 } }),
+      }, async (port) => {
+        const { status, data } = await postSnag(port, VALID_BODY);
+        assert.equal(status, 200);
+        assert.equal(data.archidocSnagId, "482");
+      });
+    }
+  });
+
+  it("never fabricates a receipt or resubmits when the upstream ID is absent or invalid", async () => {
+    for (const id of [undefined, "", "   ", {}, [], true, 0, -1, 1.5]) {
+      let calls = 0;
+      await withServer({
+        validateArchidocUrl: okValidate,
+        authorizeWrite: async () => ({
+          projectId: VALID_BODY.projectId, subject: "fixture-user",
+          forward: async () => { calls++; return { archidocSnagId: id }; },
+        }),
+      }, async (port) => {
+        const { status, data } = await postSnag(port, VALID_BODY);
+        assert.equal(status, 502);
+        assert.equal(data.success, false);
+        assert.equal(data.code, "SUBMISSION_UNCONFIRMED");
+        assert.equal(data.archidocSnagId, undefined);
+        assert.equal(data.localId, VALID_BODY.localId);
+        assert.equal(calls, 1);
+      });
+    }
+  });
+
   it("defaults clientVersion to 'unknown' when header is absent", async () => {
     let receivedClientVersion = "";
     const deps: SnagsRouterDeps = {

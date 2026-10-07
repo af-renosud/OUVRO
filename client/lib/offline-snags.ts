@@ -63,6 +63,8 @@ export type AddSnagParams = {
 
 function friendlySnagErrorMessage(err: SnagSubmitError, automaticRetry = true): string {
   switch (err.code) {
+    case "SUBMISSION_UNCONFIRMED":
+      return "Réponse ARCHIDOC sans identifiant valide. Vérifiez le dossier avant toute nouvelle tentative.";
     case "VALIDATION_FAILED":
       return `Données invalides : ${err.message}`;
     case "PROJECT_NOT_FOUND":

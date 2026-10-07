@@ -336,11 +336,24 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           });
         }
 
-        const archidocSnagId: string =
-          (result.data?.id as string) ||
-          (result.data?.snagId as string) ||
-          (result.data?.snag_id as string) ||
-          `snag_archidoc_${Date.now()}`;
+        const rawId = result.data?.archidocSnagId ??
+          result.data?.id ?? result.data?.snagId ?? result.data?.snag_id;
+        const archidocSnagId =
+          typeof rawId === "string" && rawId.trim().length > 0 && rawId.length <= 200
+            ? rawId.trim()
+            : typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
+              ? String(rawId)
+              : undefined;
+        if (!archidocSnagId) {
+          // The upstream operation may already have committed. Never fabricate
+          // a receipt or submit again here; delegated queues retain the attempt.
+          return res.status(502).json({
+            success: false,
+            error: "ARCHIDOC response did not contain a valid record ID. Verify delivery before any retry.",
+            code: "SUBMISSION_UNCONFIRMED",
+            localId,
+          });
+        }
         const deepLink: string | undefined =
           (result.data?.deepLink as string) ||
           (result.data?.deep_link as string) ||
