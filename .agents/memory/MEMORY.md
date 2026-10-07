@@ -1,3 +1,4 @@
+- [Reuse proven workflows](proven-workflow-first.md) — explain and justify departures from demonstrated normal app workflows before coding.
 - [ARCHIDOC WAF blocks "assettype"](archidoc-waf-assettype.md) — edge firewall 403s any request containing "assettype"; asset-register field renamed to mediaCategory.
 - [ARCHIDOC Bearer auth enforced everywhere](archidoc-auth-enforcement.md) — since 2026-07-16 all intake endpoints 401 without Bearer OUVRO_API_KEY; check the header is sent before suspecting key rotation.
 - [Expo Go uploads need FOREGROUND session](expo-upload-foreground-session.md) — legacy createUploadTask/uploadAsync default to BACKGROUND URLSession that gets "Upload cancelled" in Expo Go.
