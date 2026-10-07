@@ -1,5 +1,9 @@
 # Mobile room readiness — 4 October 2026
 
+> Historical evidence, not current release instructions. Do not repeat the
+> consent, publication or device checks below without a new demonstrated need.
+> See [current guidance](normal-submissions-current.md).
+
 ## Latest result: iPhone connection confirmed; shared picker implemented
 
 After publication, the owner supplied an iPhone screenshot showing five real

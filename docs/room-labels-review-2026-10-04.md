@@ -1,5 +1,8 @@
 # Room-label connection review
 
+> Historical review. Later normal-flow acceptance supersedes the unfinished
+> milestones below. See [current guidance](normal-submissions-current.md).
+
 ## Scope
 
 Rooms only: existing project-scoped authorization, no photo uploads, storage

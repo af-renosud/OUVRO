@@ -29,10 +29,18 @@ key, with fresh normal-write consent and current account/project checks.
 
 ## Publication
 
-The prepared cleanup is not proof of publication. Obtain ARCHIDOC's explicit
-confirmation that its cleanup release is live before publishing OUVRO's matching
-release. Verify availability and retirement responses without creating records.
-Do not close the coordinated release until both published versions are confirmed.
+The owner confirmed ARCHIDOC's cleanup publication, then OUVRO's publication.
+On 7 October 2026, OUVRO's deployment metadata reported a successful build;
+read-only checks returned 200 at the app root and 410 at both retired pages,
+the retired status API and the old capture-consent entry. This confirms retirement
+availability, not broader workflow permission or new media acceptance.
+
+For future coordinated changes, source readiness is not publication evidence:
+confirm the upstream release first, then the matching OUVRO release, and verify
+only affected behavior. Do not repeat the accepted live submissions.
 
 The older photo-pilot and cutover documents are historical evidence, not current
 activation instructions. Do not apply their flags, retry procedures or endpoints.
+
+For the mandatory reuse-first briefing and diagnostic lessons, see
+[Room integration: lessons](room-integration-lessons.md).

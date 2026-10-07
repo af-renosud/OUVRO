@@ -5,8 +5,27 @@ annotations, voice tasks/commands, and DQE videos in the field, syncs into
 the ARCHIDOC construction-management platform when signal returns. Dual
 brand: OUVRO + Architects-France. French-first UI.
 
+## Mandatory: extend proven workflows
+Before coding a change to an existing feature, explain briefly:
+1. **Proven equivalent:** the working app flow and evidence you will reuse.
+2. **Smallest change:** the requested addition and what stays unchanged.
+3. **Departure, if any:** the demonstrated limitation, alternatives and impact.
+
+Default to extending the existing form, transport and queue. A parallel workflow,
+new queue, alternate consent mechanism or broad migration requires the owner's
+informed approval **before implementation**, not just approval of the feature.
+Reuse never authorizes bypassing user/project access checks or broadening consent.
+After two unsuccessful approaches to the same blocker, stop speculative changes:
+report the failing stage, evidence, remaining unknowns and smallest next action.
+Distinguish local bugs, upstream failures and native/browser contract differences;
+do not prescribe another publication without identifying what changed and why.
+Use proportional checks; repeat a passed check only when relevant changes invalidate
+it. Preserve accepted behavior, historical records and paused queues.
+See [room-integration lessons](docs/room-integration-lessons.md) and
+[current operating guidance](docs/normal-submissions-current.md).
+
 ## Stack
-- **Mobile:** Expo SDK 54, React Native, React Navigation 7+, TanStack Query.
+- **Mobile:** Expo SDK 57, React Native, React Navigation 7+, TanStack Query.
 - **Backend:** Express + TypeScript, port 5000. Domain routers under
   `server/routes/`; ARCHIDOC proxying via `server/routes/archidoc-helpers.ts`.
 - **DB:** PostgreSQL on Neon, Drizzle ORM. Schema in `shared/schema.ts`.
@@ -14,7 +33,7 @@ brand: OUVRO + Architects-France. French-first UI.
 - **Distribution:** Expo Go (no standalone build).
 
 ## Run / Build / Test
-- Dev: workflow `Start App` → `npm run server:dev && npm run expo:dev`
+- Dev: workflow `Start App` → `npm run server:dev & npm run expo:dev`
   (Express :5000, Expo :8081).
 - Static Expo build for deploy: `npm run expo:static:build`. Must run in
   the deployment env or with `EXPO_PUBLIC_DOMAIN=<prod-host>` set —
@@ -24,10 +43,11 @@ brand: OUVRO + Architects-France. French-first UI.
 - Client tests (need module mocks):
   `node --experimental-test-module-mocks --import tsx --test
   client/lib/__tests__/<file>.test.ts`.
-- Full `tsc` never finishes here. Validate client changes by curling the
-  Metro bundle: `http://localhost:8081/client/index.bundle?platform=ios&dev=true`
-  → expect 200. Pre-existing tolerated tsc errors: `DictationButton`,
-  `archidoc-api.ts`, `AnnotationScreen`.
+- Type check: `npm run check:types`. It passed at the 7 October 2026 closeout;
+  earlier blanket claims that TypeScript cannot finish are superseded.
+- Server executable: `npm run server:build`; its checked-in output must match
+  source. `node --test server/__tests__/production-bundle.test.mjs` exercises that
+  executable with isolated fixtures, not production credentials.
 
 ## User Preferences
 - Simple language, iterative changes, ask before major rewrites,
@@ -91,13 +111,16 @@ Touch targets ≥48pt, FAB 92pt. `boxShadow` on web, native `shadow*` props
 on iOS/Android. Dual brand in `client/components/HeaderTitle.tsx`.
 
 ## Environment
-- `OUVRO_API_KEY` — shared secret for ARCHIDOC intake (Bearer on intake
-  endpoints; `x-api-key` on DQE capture). Must match ARCHIDOC's value.
+- `OUVRO_API_KEY` — backend-only integration key. Delegated normal submissions
+  send the user's OAuth Bearer plus `X-OUVRO-API-Key`; room-read consent alone
+  never authorizes writes. Legacy credential formats are not fallback permission.
 - `EXPO_PUBLIC_DOMAIN` — explicit deployment host override (highest
   precedence in `getDeploymentDomain()`).
 - `REPLIT_INTERNAL_APP_DOMAIN` — set automatically in deploy env.
 - DB connection + Gemini key via Replit secrets.
-- ARCHIDOC base URL: `https://archidoc-app-archidoc.replit.app`.
+- Confirm each route's current upstream configuration; do not reuse an old
+  hostname from historical instructions. OAuth identity and transport policy
+  are defined in `shared/archidoc-oauth-profile.ts`.
 
 ## Expo Go Persistence (poor-signal field use)
 Expo Go always revalidates the manifest on cold launch — no

@@ -1,5 +1,8 @@
 # Two-capture development verification
 
+> Historical bounded authorization, not permission for new tests or replays.
+> Normal-flow acceptance is complete; see [current guidance](normal-submissions-current.md).
+
 The approved 29 September 2026 handoff permits exactly one synthetic réserve and
 one défaut in the existing integration project, plus one controlled replay each.
 No production activation, media upload, or real project capture is authorized.
