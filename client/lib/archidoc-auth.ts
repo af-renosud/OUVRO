@@ -18,6 +18,7 @@ import {
   prepareWebConnection,
 } from "./auth-access-policy";
 import { oauthProfile } from "../../shared/archidoc-oauth-profile";
+import { invalidateRoomQueries } from "./room-query-invalidation";
 
 export const roomCache = new RoomAccessCache<ProjectRoom[]>();
 const listeners = new Set<
@@ -63,16 +64,7 @@ export function clearRoomAccess(
   }
   // Cancel in-flight queries before removing them; screens also mask data on errors.
   if (!renewal) {
-    void queryClient.cancelQueries({
-      queryKey: project
-        ? ["archidoc-project-rooms", project]
-        : ["archidoc-project-rooms"],
-    });
-    queryClient.removeQueries({
-      queryKey: project
-        ? ["archidoc-project-rooms", project]
-        : ["archidoc-project-rooms"],
-    });
+    invalidateRoomQueries(queryClient, project);
   }
   listeners.forEach((listener) =>
     listener(project, renewal || connectionPreserved),

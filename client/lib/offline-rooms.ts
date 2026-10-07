@@ -67,6 +67,9 @@ export class OfflineProjectRoomsService {
       );
       return { rooms, fromCache: false, cachedAt: null };
     } catch (error) {
+      // The operation was already invalidated. Invalidating again would cancel
+      // concurrent status checks and recursively restart active room observers.
+      if (error instanceof OAuthError && error.code === "CANCELLED") throw error;
       const denied =
         error instanceof ProjectRoomsApiError &&
         [401, 403, 404].includes(error.status);
