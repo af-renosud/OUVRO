@@ -10,7 +10,9 @@ export function pilotBoundaryEnabled(
 ): boolean {
   return (
     env.NODE_ENV === "production" &&
-    (env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" ||
+    (env.ARCHIDOC_NORMAL_WRITES_ENABLED === "true" ||
+      env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" ||
+      env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" ||
       env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" ||
       env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true")
   );
@@ -20,5 +22,5 @@ export function pilotBoundaryEnabled(
 export const pilotLegacyBoundary: RequestHandler = (_req, res, next) => {
   if (!pilotBoundaryEnabled()) return next();
   res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
-  return res.status(403).json({ error: "ACCESS_DENIED" });
+  return res.status(403).json({ error: "OUVRO_WORKFLOW_NOT_ENABLED" });
 };

@@ -71,7 +71,7 @@ test("production route order allows health/OAuth but blocks every remaining API 
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.equal(response.headers.get("pragma"), "no-cache");
       const body = await response.text();
-      assert.equal(body, '{"error":"ACCESS_DENIED"}');
+      assert.equal(body, '{"error":"OUVRO_WORKFLOW_NOT_ENABLED"}');
       assert.equal(body.includes("private"), false);
     }
   } finally {

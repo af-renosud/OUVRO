@@ -242,3 +242,19 @@ silently replay a test even when the user obeys "do not press Retry."
 **How to apply:** Require reconciliation and separate retry authorization before
 releasing attempted delegated records. Preserve their IDs, media and error
 evidence. Check automatic retry triggers as well as explicit Queue buttons.
+
+The owner accepted the normal réserve/défaut room-label workflow on 2026-10-07.
+Do not request further live acceptance submissions or repeat either successful
+test. Location remains reference text, not a structured room relationship.
+
+**Why:** ARCHIDOC's read-only checks verified both classifications, exact room
+text, readable stored photos and the corrected Queue ID. The missing défaut
+title was confirmed by the owner as intentional omission, not a defect.
+
+**How to apply:** Limit remaining work to coordinated removal of the redundant
+photo pilot. ARCHIDOC must confirm its cleanup release live before OUVRO
+publishes matching retirement. Keep normal forms/authentication/media and
+duplicate protection unchanged. Preserve historical drafts, queued media and
+failed-attempt evidence without migration, dispatch or deletion. Retain the
+approved account/project limits and keep unrelated workflows blocked; retiring
+capture-pilot code does not authorize a broader rollout.

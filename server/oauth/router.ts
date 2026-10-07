@@ -140,12 +140,6 @@ export function createOAuthRouter(
         if (kind === "start" && req.path === "/auth/archidoc/normal/start" &&
             !normalConsentEnabled())
           throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
-        if (
-          kind === "start" &&
-          req.path === "/auth/archidoc/capture/start" &&
-          (!production || !config.captureEnabled)
-        )
-          throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
         if (kind === "pilot" && !production)
           throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
         const origin = new URL(oauthCallback(profile)).origin;
@@ -563,11 +557,8 @@ export function createOAuthRouter(
               throw new OAuthError(429, "rate_limited", "60");
             const state = random(),
               verifier = random();
-            const captureConsent = req.path === "/auth/archidoc/capture/start";
             const normalConsent = req.path === "/auth/archidoc/normal/start";
-            if (captureConsent && (!production || !config.captureEnabled))
-              throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
-            const requestedScope = captureConsent || normalConsent ? CAPTURE_SCOPE : SCOPE;
+            const requestedScope = normalConsent ? CAPTURE_SCOPE : SCOPE;
             session.pending = {
               state,
               verifier,
@@ -705,8 +696,8 @@ export function createOAuthRouter(
           diagnostic?.at("token_preparation");
           if (pending.normalWrite && !normalConsentEnabled())
             throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
-          if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE && !config.captureEnabled)
-            throw new OAuthError(503, "CAPTURE_NOT_AVAILABLE");
+          if (!pending.normalWrite && pending.scope === CAPTURE_SCOPE)
+            throw new OAuthError(410, "CAPTURE_PILOT_RETIRED");
           const tokens = await protocol.tokens(
             {
               grant_type: "authorization_code",
@@ -745,9 +736,6 @@ export function createOAuthRouter(
               subject: identity.subject,
               scope: tokens.scope,
               ...(pending.normalWrite ? { normalWriteConsent: true } : {}),
-              ...(pending.scope === CAPTURE_SCOPE && !pending.normalWrite
-                ? { captureTestLocalId: config.captureTestLocalId }
-                : {}),
               expires: Math.min(
                 identity.expiresAt,
                 Date.now() + tokens.expires_in * 1000,
@@ -836,7 +824,10 @@ export function createOAuthRouter(
   router.get("/auth/archidoc/pilot", run("pilot"));
   router.post("/auth/archidoc/normal/start", run("start"));
   router.post("/auth/archidoc/start", run("start"));
-  router.post("/auth/archidoc/capture/start", run("start"));
+  router.all("/auth/archidoc/capture/start", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.status(410).json({ error: "CAPTURE_PILOT_RETIRED" });
+  });
   router.get("/auth/archidoc/callback", run("callback"));
   router.post("/auth/archidoc/logout", run("logout"));
   router.get("/project-rooms", run("rooms"));

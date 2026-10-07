@@ -1,0 +1,64 @@
+Copy this to **OUVRO Agent**:
+
+---
+
+## Room-label integration — accepted; coordinated cleanup remaining
+
+The owner has accepted the normal réserve/défaut workflow as working. **No further live acceptance submissions are required.**
+
+### Verified in ARCHIDOC production
+
+For **CLIVE GARDEN**:
+- **Réserve 482 — “Test res 1”**: correct classification, exact location `room 1 test`, attached photo retrieved and opened.
+- **Défaut 483 — “Sans titre”**: correct classification, exact location `room 1 test`, attached photo retrieved and opened.
+- OUVRO’s Queue screenshot confirmed **ARCHIDOC ID 483**, matching the saved record.
+
+The second submission was initially described as “Test def 2”, but both systems display “Sans titre”. The owner accepted the overall result; do not rename or replay it.
+
+Room identification remains **text in `location`**, preserving manual detail—not a structured room link.
+
+### ARCHIDOC cleanup completed in code
+
+Removed:
+- Separate capture-pilot upload/submission implementation and media helpers.
+- Unused pilot storage-cleanup prototype.
+- Pilot-only tests and obsolete handoff documents.
+- Pilot-specific OAuth consent branches and account exceptions.
+
+Preserved:
+- Existing normal upload/submission endpoints and media payloads.
+- User OAuth bearer token plus server-side `X-OUVRO-API-Key`.
+- Upload `projectId`, explicit normal-write consent, current user/project authorization, submitting identity and attachment ownership.
+- Duplicate protection and restrictions on unrelated workflows.
+- Historical implementation in Git and all retained data/evidence.
+
+After publication:
+- `/api/ouvro/capture-pilot/*` returns **410 `CAPTURE_PILOT_RETIRED`**, with no upload or submission.
+- Restricted, uncleared workflows return **403 `OUVRO_WORKFLOW_NOT_ENABLED`** rather than directing callers to the retired pilot.
+- The legacy pilot flag cannot enable write scopes.
+
+Verification passed: **137 room/submission regression tests**, four authorization/OAuth lifecycle test groups, server compilation and application startup.
+
+**Important: this cleanup is not yet published. ARCHIDOC must complete managed release preparation, publish and confirm the exact version is live.**
+
+### OUVRO’s remaining work
+
+Prepare cleanup now; coordinate publication with ARCHIDOC:
+
+1. Remove the separate pilot screens, navigation, callers, unused helpers, switches and pilot-only tests.
+2. Preserve all existing drafts, queued media and failed-attempt evidence. Retire pilot drafts without migrating or dispatching them.
+3. Treat **410** as retired/non-retryable and **403 workflow-not-enabled** as blocked. Neither response may trigger fallback endpoints or automatic replay.
+4. Leave the working normal form, room selection, authentication, upload transport, media handling and duplicate protection unchanged.
+5. Keep unrelated shared-upload workflows paused. This acceptance does not clear them for activation.
+6. Run local regressions for room selected/omitted, manual location detail, attachments, authorization and accurate Queue record IDs. Do not create more production submissions for testing.
+
+### Closeout order
+
+1. ARCHIDOC completes managed publication and confirms the cleanup release is live.
+2. OUVRO publishes its matching cleanup and confirms the normal interface remains available.
+3. Both sides report their published versions, cleanup verification and any remaining blocker.
+4. Close the room-label integration work.
+
+**Do not use Sync All, release old queues, replay failed captures, clear storage, delete retained evidence, weaken permissions or introduce a replacement workflow.**
+
+---

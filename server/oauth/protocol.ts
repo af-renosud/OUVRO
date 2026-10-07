@@ -3,8 +3,6 @@ import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
 import {
   CAPTURE_SCOPE,
   sameScopes,
-  capturePilotEnabled,
-  captureTestId,
 } from "./capture-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
 import type { CallbackLifecycle } from "./lifecycle";
@@ -47,11 +45,6 @@ export interface Config {
   integrationKey: string;
   profile?: OAuthProfile;
   pilot?: PilotPolicy;
-  captureEnabled?: boolean;
-  captureDispatchEnabled?: boolean;
-  captureTestLocalId?: string;
-  normalCaptureEnabled?: boolean;
-  singleCaptureLocalId?: string;
 }
 export function configuration(env = process.env): Config | undefined {
   if (env.ARCHIDOC_OAUTH_ENABLED !== "true") return;
@@ -79,14 +72,6 @@ export function configuration(env = process.env): Config | undefined {
     integrationKey,
     profile: oauthProfile(env.NODE_ENV, env.ARCHIDOC_OAUTH_DEV_ENABLED),
     pilot: readPilotPolicy(env),
-    captureEnabled: capturePilotEnabled(env),
-    captureTestLocalId: captureTestId(env.ARCHIDOC_CAPTURE_TEST_LOCAL_ID),
-    singleCaptureLocalId: captureTestId(env.ARCHIDOC_PHOTO_SINGLE_LOCAL_ID),
-    normalCaptureEnabled:
-      capturePilotEnabled(env) && env.ARCHIDOC_NORMAL_PHOTO_ENABLED === "true",
-    captureDispatchEnabled:
-      capturePilotEnabled(env) &&
-      env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true",
   };
 }
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -200,6 +185,8 @@ export class Protocol {
           "rate_limited",
           "temporarily_unavailable",
           "CAPTURE_PILOT_DISABLED",
+          "CAPTURE_PILOT_RETIRED",
+          "OUVRO_WORKFLOW_NOT_ENABLED",
           "IDEMPOTENCY_CONFLICT",
           "UPLOAD_EXPIRED",
           "PHOTO_NOT_UPLOADED",
