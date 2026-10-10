@@ -6,6 +6,8 @@ const path = require("node:path");
 const { describe, it } = require("node:test");
 const braces = require("braces");
 const forge = require("node-forge");
+const proxyaddr = require("proxy-addr");
+const { SourceMapConsumer, SourceNode } = require("source-map-js");
 
 const root = path.dirname(require.resolve("../../package.json"));
 const lock = JSON.parse(
@@ -20,6 +22,7 @@ const floors = {
   "@xmldom/xmldom": { 0: "0.8.15" },
   ajv: { 6: "6.14.0" },
   "body-parser": { 1: "1.20.6" },
+  compression: { 1: "1.8.2" },
   "brace-expansion": { 1: "1.1.21", 2: "2.1.7", 5: "5.0.12" },
   "decode-uri-component": { 0: "0.5.0" },
   "drizzle-orm": { 0: "0.45.2" },
@@ -30,7 +33,9 @@ const floors = {
   "path-to-regexp": { 0: "0.1.13" },
   picomatch: { 2: "2.3.2", 4: "4.0.4" },
   qs: { 6: "6.16.0" },
+  "proxy-addr": { 2: "2.0.8" },
   "shell-quote": { 1: "1.9.0" },
+  "source-map-js": { 1: "1.2.2" },
   uuid: { 11: "11.1.1" },
   ws: { 7: "7.5.11", 8: "8.21.0" },
   yaml: { 2: "2.8.3" },
@@ -84,6 +89,144 @@ describe("dependency security versions and installation", () => {
       assert.ok(
         fs.existsSync(path.join(root, "patches", `${name}+${version}.patch`)),
       );
+    }
+  });
+});
+
+describe("proxy-addr IPv4 trust boundaries", () => {
+  it("does not trust IPv4 clients through short or unmapped IPv6 subnets", () => {
+    for (const subnet of ["::ffff:10.0.0.0/8", "::/1"]) {
+      const trust = proxyaddr.compile(subnet);
+      assert.equal(trust("203.0.113.1"), false);
+      const request = {
+        socket: { remoteAddress: "203.0.113.1" },
+        headers: { "x-forwarded-for": "10.1.2.3" },
+      };
+      assert.equal(proxyaddr(request, trust), "203.0.113.1");
+    }
+  });
+
+  it("preserves correctly configured IPv4 and mapped IPv6 trust ranges", () => {
+    for (const subnet of ["10.0.0.0/8", "::ffff:10.0.0.0/104"]) {
+      const trust = proxyaddr.compile(subnet);
+      assert.equal(trust("10.1.2.3"), true);
+      assert.equal(trust("203.0.113.1"), false);
+      assert.equal(
+        proxyaddr(
+          {
+            socket: { remoteAddress: "10.1.2.3" },
+            headers: { "x-forwarded-for": "203.0.113.1" },
+          },
+          trust,
+        ),
+        "203.0.113.1",
+      );
+    }
+  });
+});
+
+describe("source-map-js indexed section offsets", () => {
+  const map = {
+    version: 3,
+    sources: ["input.js"],
+    names: [],
+    mappings: "AAAA",
+    sourcesContent: ["x"],
+  };
+  const indexed = (line, column = 0, inner = map) => ({
+    version: 3,
+    sections: [{ offset: { line, column }, map: inner }],
+  });
+
+  it("rejects enormous, invalid, and cumulative nested offsets", () => {
+    for (const line of [1e12, Infinity, NaN, -1, 0.5, "1"]) {
+      assert.throws(
+        () => new SourceMapConsumer(indexed(line)),
+        /Section offset/,
+      );
+    }
+    assert.throws(
+      () => new SourceMapConsumer(indexed(0, Infinity)),
+      /Section offset/,
+    );
+    assert.throws(
+      () => new SourceMapConsumer(indexed(6000000, 0, indexed(6000000))),
+      /Section offset/,
+    );
+  });
+
+  it("still consumes ordinary indexed maps and reconstructs source nodes", () => {
+    const consumer = new SourceMapConsumer(indexed(0));
+    const mappings = [];
+    consumer.eachMapping((mapping) => mappings.push(mapping));
+    assert.equal(mappings[0].source, "input.js");
+    assert.equal(mappings[0].originalLine, 1);
+    assert.equal(
+      SourceNode.fromStringWithSourceMap("x", consumer).toString(),
+      "x",
+    );
+  });
+});
+
+describe("compression aborted responses", () => {
+  it("releases native zlib resources when a client disconnects", async () => {
+    const http = require("node:http");
+    const zlib = require("node:zlib");
+    const compression = require("compression");
+    const descriptor = Object.getOwnPropertyDescriptor(zlib, "createGzip");
+    let stream;
+    let client;
+    const middleware = compression({ threshold: 0 });
+    const server = http.createServer((req, res) => {
+      middleware(req, res, () => {
+        res.setHeader("Content-Type", "text/plain");
+        res.write("x".repeat(4096));
+        res.flush();
+        // Deliberately keep the response unfinished so disconnect is premature.
+      });
+    });
+    Object.defineProperty(zlib, "createGzip", {
+      ...descriptor,
+      value: (...args) => {
+        stream = descriptor.value(...args);
+        return stream;
+      },
+    });
+    try {
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      await new Promise((resolve, reject) => {
+        client = http.get(
+          {
+            host: "127.0.0.1",
+            port: server.address().port,
+            headers: { "accept-encoding": "gzip" },
+          },
+          (res) => {
+            assert.equal(res.headers["content-encoding"], "gzip");
+            res.once("data", () => {
+              res.destroy();
+              client.destroy();
+              resolve();
+            });
+          },
+        );
+        client.once("error", reject);
+        client.setTimeout(2000, () => {
+          client.destroy(new Error("Compressed response timed out"));
+        });
+      });
+      const deadline = Date.now() + 2000;
+      while (!stream?._closed && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(stream, "response must create a gzip stream");
+      assert.equal(stream.destroyed, true);
+      assert.equal(stream._closed, true, "native zlib handle must be released");
+    } finally {
+      client?.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      Object.defineProperty(zlib, "createGzip", descriptor);
     }
   });
 });

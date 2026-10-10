@@ -2,6 +2,12 @@
 
 ## Published fixes
 
+The October 7, 2026 dependency refresh enforces `proxy-addr >= 2.0.8`
+(GHSA-jqcg-44mw-7w3h), `source-map-js >= 1.2.2`
+(GHSA-68fv-2mgg-jv7q), and `compression >= 1.8.2`
+(GHSA-vc2v-76pw-4v95). Expo is updated within SDK 57 to pick up
+current CLI and Metro dependency versions.
+
 The application stays on Expo SDK 57 / React Native 0.86 and Express 4.
 Express, Drizzle ORM/Kit and React Navigation Native are updated within their
 existing API lines. Updating React Navigation removes its old query-string
@@ -17,7 +23,7 @@ migration or production data change is involved.
 
 ## Two upstream advisories without published fixes
 
-As of 2026-10-03, both latest releases still have open advisories:
+As verified again on 2026-10-07, both latest releases still have open advisories:
 
 - `braces@3.0.3`: [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).
 - `node-forge@1.4.0`: [GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv).
@@ -58,7 +64,9 @@ npm audit
 ```
 
 The regression tests check every locked copy of the dependencies with published
-fixes, patch installation configuration, ordinary brace behavior, deeply nested
+fixes, proxy trust boundaries, indexed source-map offset rejection, native zlib
+resource cleanup after client disconnects, patch installation configuration,
+ordinary brace behavior, deeply nested
 strings and direct ASTs, valid RSA signatures, and malformed DigestAlgorithm
 elements. The two version-based high findings above are an explicit audit
 limitation, not a claim that upstream has released fixes.

@@ -58,7 +58,7 @@ isValidation = true
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "node --test server/__tests__/bundle-freshness.test.mjs && node --test server/__tests__/production-bundle.test.mjs && npx tsx --test server/__tests__/cache-headers.test.ts"
+args = "node --test server/__tests__/dependency-security.test.cjs && node --test server/__tests__/bundle-freshness.test.mjs && node --test server/__tests__/production-bundle.test.mjs && npx tsx --test server/__tests__/cache-headers.test.ts"
 
 [userenv]
 
