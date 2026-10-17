@@ -3843,6 +3843,26 @@ function createPilotPageRouter() {
   return router;
 }
 
+// server/oauth/normal-voice.ts
+import { Router as Router17 } from "express";
+function createNormalVoiceRouter(options) {
+  const router = Router17();
+  const authorize = async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      await options.authorize(req);
+      next();
+    } catch (error) {
+      if (error instanceof OAuthError)
+        return res.status(error.status).json({ error: error.code });
+      return res.status(503).json({ error: "AUTH_UNAVAILABLE" });
+    }
+  };
+  router.post("/transcribe", authorize, options.transcribe);
+  router.post("/voice/interpret", authorize, options.interpret);
+  return router;
+}
+
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.use(createDevRoomPageRouter());
@@ -3862,6 +3882,15 @@ async function registerRoutes(app2) {
   app2.use("/api", retiredCaptureApi);
   const normalSnags = createSnagsRouter({ authorizeWrite: authorizeNormalWrite });
   const normalUploads = createUploadsRouter({ authorizeWrite: authorizeNormalWrite });
+  const normalVoice = createNormalVoiceRouter({
+    authorize: authorizeNormalWrite,
+    transcribe: aiRouter,
+    interpret: voiceRouter
+  });
+  app2.use("/api", (req, res, next) => {
+    if (!requiresNormalWrite(req)) return next();
+    return normalVoice(req, res, next);
+  });
   app2.use("/api", (req, res, next) => {
     if (!requiresNormalWrite(req) || req.method !== "POST" || !NORMAL_WRITE_ROUTES.has(req.path)) return next();
     if (req.path === "/snags/submit") return normalSnags(req, res, next);

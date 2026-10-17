@@ -25,6 +25,8 @@ export interface ExecuteVoiceIntentParams {
   /** Provenance stored on the created record (local metadata only) so an
    * interrupted hand-off can be reconciled instead of re-executed. */
   sourceVoiceCommandId?: string;
+  /** Fresh explicit consent from the manual confirmation flow only. */
+  normalWriteSubject?: string;
 }
 
 export interface ExecuteVoiceIntentResult {
@@ -99,6 +101,7 @@ export async function executeVoiceIntent(
       location: intent.location,
       media: [],
       sourceVoiceCommandId,
+      normalWriteSubject: params.normalWriteSubject,
     });
     offlineSnagService.syncAllPending().catch(() => {});
   } else {

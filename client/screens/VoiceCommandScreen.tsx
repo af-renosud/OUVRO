@@ -31,6 +31,7 @@ import {
   transcribeVoiceCommand,
   interpretVoiceCommand,
   VoiceInterpretError,
+  voiceCredentials,
 } from "@/lib/voice-agent";
 import type { VoiceIntent, VoiceAction } from "../../shared/voice-intent-types";
 import { offlineTaskService } from "@/lib/offline-tasks";
@@ -41,6 +42,8 @@ import {
   type PendingVoiceCommand,
 } from "@/lib/offline-voice-commands";
 import { MissingProjectError } from "@/lib/project-guard";
+import { ArchidocConnection } from "@/components/ArchidocConnection";
+import { legacyCaptureDispatchAllowed } from "@/lib/capture-dispatch-policy";
 
 type Phase = "idle" | "recording" | "processing" | "confirm" | "executing";
 
@@ -57,6 +60,8 @@ const ACTION_ICONS: Record<VoiceAction, keyof typeof Feather.glyphMap> = {
   reserve: "flag",
   note: "file-text",
 };
+
+const connectionChecked = () => {};
 
 export default function VoiceCommandScreen() {
   const insets = useSafeAreaInsets();
@@ -141,9 +146,12 @@ export default function VoiceCommandScreen() {
           });
           discardRecording();
           setPhase("idle");
+          const automatic = await legacyCaptureDispatchAllowed();
           Alert.alert(
             "Commande enregistrée",
-            "Traitement en arrière-plan : la tâche, le défaut, la réserve ou la note sera créée automatiquement (marquée « à vérifier »). Suivez l'avancement dans la file d'attente.",
+            automatic
+              ? "Traitement en arrière-plan : la tâche, le défaut, la réserve ou la note sera créée automatiquement (marquée « à vérifier »). Suivez l'avancement dans la file d'attente."
+              : "L’enregistrement est conservé. Autorisez l’envoi pour ce projet, puis touchez « Traiter » pour vérifier et confirmer la commande. Aucun ancien enregistrement ne sera envoyé automatiquement.",
           );
         } catch (persistError) {
           // Keep the recorder file so the user can retry manually.
@@ -176,7 +184,7 @@ export default function VoiceCommandScreen() {
         }
 
         setProcessingLabel("Transcription…");
-        const text = await transcribeVoiceCommand(audioUri);
+        const text = await transcribeVoiceCommand(audioUri, sourceCmd.projectId);
         if (!text) {
           setPhase("idle");
           discardRecording();
@@ -194,7 +202,9 @@ export default function VoiceCommandScreen() {
         setTranscript(text);
 
         setProcessingLabel("Interprétation…");
-        const parsed = await interpretVoiceCommand(text, projectName);
+        const parsed = await interpretVoiceCommand(
+          text, sourceCmd.projectName, sourceCmd.projectId,
+        );
         setIntent(parsed);
         setEditTitle(parsed.title);
         setEditDescription(parsed.description || "");
@@ -305,6 +315,12 @@ export default function VoiceCommandScreen() {
     const targetProjectName = targetProject.name;
     let createdTaskLocalId: string | null = null;
     try {
+      const write = await voiceCredentials(targetProjectId);
+      if (write && intent.action !== "fault" && intent.action !== "reserve") {
+        throw new Error(
+          "L’envoi des tâches et notes n’est pas encore disponible avec cette connexion. La commande reste conservée.",
+        );
+      }
       if (sourceCmd) {
         // Durable pre-execution marker: a crash between record creation and
         // queue cleanup must be reconciled at startup, never re-executed.
@@ -322,6 +338,7 @@ export default function VoiceCommandScreen() {
         projectName: targetProjectName,
         audio: capturedAudioRef.current ?? undefined,
         sourceVoiceCommandId: sourceCmd?.localId,
+        normalWriteSubject: write?.subject,
       });
       createdTaskLocalId = result.createdTaskLocalId;
 
@@ -589,6 +606,11 @@ export default function VoiceCommandScreen() {
         <ThemedText style={styles.projectLine} numberOfLines={1}>
           Projet : {projectName}
         </ThemedText>
+        <ArchidocConnection
+          projectId={targetProject.id}
+          writeConsent
+          onConnected={connectionChecked}
+        />
 
         {phase === "confirm" || phase === "executing" ? (
           renderConfirmCard()

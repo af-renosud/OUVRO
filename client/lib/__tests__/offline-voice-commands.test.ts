@@ -11,6 +11,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const lib = (f: string) => pathToFileURL(path.resolve(__dirname, "..", f)).href;
+// These fault-injection cases exercise the legacy worker after authorization.
+// Production pause behavior is tested separately in capture-dispatch-policy.
+mock.module(lib("capture-dispatch-policy.ts"), {
+  namedExports: { legacyCaptureDispatchAllowed: async () => true },
+});
 
 // React Native global used by the modules under test.
 (globalThis as any).__DEV__ = false;

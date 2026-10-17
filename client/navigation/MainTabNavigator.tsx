@@ -8,7 +8,6 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProjectsScreen from "@/screens/ProjectsScreen";
 import QueueScreen from "@/screens/QueueScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
-import ArchidocRoomsScreen from "@/screens/ArchidocRoomsScreen";
 import { useTheme } from "@/hooks/useTheme";
 import {
   Colors,
@@ -25,7 +24,6 @@ import { useOfflineAnnotations } from "@/hooks/useOfflineAnnotations";
 
 export type MainTabParamList = {
   ProjectsTab: undefined;
-  RoomsTab: undefined;
   QueueTab: undefined;
   SettingsTab: undefined;
 };
@@ -46,7 +44,7 @@ function CaptureButton() {
     return null;
   });
 
-  if (currentRoute === "SettingsTab" || currentRoute === "RoomsTab") {
+  if (currentRoute === "SettingsTab") {
     return null;
   }
 
@@ -117,14 +115,6 @@ export default function MainTabNavigator() {
           options={{
             title: "Projects",
             tabBarIcon: () => <Feather name="home" size={28} color="#F59E0B" />,
-          }}
-        />
-        <Tab.Screen
-          name="RoomsTab"
-          component={ArchidocRoomsScreen}
-          options={{
-            title: "Rooms",
-            tabBarIcon: () => <Feather name="grid" size={28} color="#F59E0B" />,
           }}
         />
         <Tab.Screen

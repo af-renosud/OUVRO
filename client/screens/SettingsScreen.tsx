@@ -27,10 +27,6 @@ import {
 } from "@/constants/theme";
 import { AUDIT_PROMPTS, type AuditType } from "@/lib/audit-prompts";
 import { logoutArchidoc } from "@/lib/archidoc-auth";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import { nativeDevTestEnabled } from "../../shared/archidoc-oauth-profile";
 
 type SettingsItem = {
   icon: keyof typeof Feather.glyphMap;
@@ -44,8 +40,6 @@ type SettingsItem = {
 };
 
 export default function SettingsScreen() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -117,24 +111,6 @@ export default function SettingsScreen() {
   };
 
   const settingsGroups: { title: string; items: SettingsItem[] }[] = [
-    ...(nativeDevTestEnabled(
-      process.env.NODE_ENV,
-      process.env.EXPO_PUBLIC_ARCHIDOC_OAUTH_DEV_ENABLED,
-      Platform.OS,
-    )
-      ? [
-          {
-            title: "Development",
-            items: [
-              {
-                icon: "shield" as const,
-                label: "ARCHIDOC development test",
-                onPress: () => navigation.navigate("ArchidocNativeDevTest"),
-              },
-            ],
-          },
-        ]
-      : []),
     {
       title: "Profile",
       items: [

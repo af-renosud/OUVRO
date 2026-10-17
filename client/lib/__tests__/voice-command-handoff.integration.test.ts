@@ -14,6 +14,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const lib = (f: string) => pathToFileURL(path.resolve(__dirname, "..", f)).href;
+// Explicitly open the boundary in this isolated hand-off fixture; never query
+// the running environment to decide whether a deterministic unit test runs.
+mock.module(lib("capture-dispatch-policy.ts"), {
+  namedExports: { legacyCaptureDispatchAllowed: async () => true },
+});
 
 (globalThis as any).__DEV__ = false;
 
