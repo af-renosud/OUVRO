@@ -1089,7 +1089,8 @@ function createOAuthRouter(options = {}) {
       const profile = config.profile || "production";
       const production = profile === "production";
       const pilot = config.pilot;
-      const enabled = !production || pilot?.enabled === true;
+      const pilotOnly = production && !normalConsentEnabled();
+      const enabled = !pilotOnly || pilot?.enabled === true;
       if (kind === "start" && req.path === "/auth/archidoc/normal/start" && !normalConsentEnabled())
         throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
       if (kind === "pilot" && !production)
@@ -1107,12 +1108,12 @@ function createOAuthRouter(options = {}) {
         if (!allowed.includes(key) || params.getAll(key).length !== 1)
           throw new OAuthError(400, "invalid_request");
       const native = bearer(req);
-      if (native && production && (!pilot?.enabled || !["status", "rooms"].includes(kind) || typeof req.query.projectId !== "string"))
+      if (native && production && (pilotOnly && !pilot?.enabled || !["status", "rooms"].includes(kind) || typeof req.query.projectId !== "string"))
         throw new OAuthError(403, "PILOT_WEB_ONLY");
       if (native && (kind === "start" || kind === "logout" || kind === "callback"))
         throw new OAuthError(400, "NATIVE_DIRECT_AUTH_REQUIRED");
       const invalidatePolicy = async (session, locked) => {
-        if (production && (!pilot?.enabled || session.policyFingerprint !== pilot.fingerprint)) {
+        if (pilotOnly && (!pilot?.enabled || session.policyFingerprint !== pilot.fingerprint)) {
           const obsolete = pilot?.enabled ? Object.values(session.grants) : [];
           if (pilot?.enabled) session.grants = {};
           delete session.pending;
@@ -1133,22 +1134,22 @@ function createOAuthRouter(options = {}) {
         return false;
       };
       const verifiedIdentity = async (token, projectId, client, subject2) => {
-        if (production) requirePilotProject(pilot, projectId);
+        if (pilotOnly) requirePilotProject(pilot, projectId);
         return protocol.identity(
           token,
           projectId,
           client,
-          production && pilot?.enabled ? pilot.subject : subject2
+          pilotOnly && pilot?.enabled ? pilot.subject : subject2
         );
       };
       const verifyIssued = async (tokens, projectId, subject2, scope = SCOPE) => {
         try {
-          if (production) requirePilotProject(pilot, projectId);
+          if (pilotOnly) requirePilotProject(pilot, projectId);
           return await protocol.identity(
             tokens.access_token,
             projectId,
             "ouvro-web",
-            production && pilot?.enabled ? pilot.subject : subject2,
+            pilotOnly && pilot?.enabled ? pilot.subject : subject2,
             scope
           );
         } catch (error) {
@@ -1167,7 +1168,7 @@ function createOAuthRouter(options = {}) {
       if (kind === "status" || kind === "rooms" || kind === "pilot") {
         const bootstrap = kind === "status" && !native && req.query.projectId === void 0;
         const projectId = kind === "pilot" ? pilot?.enabled ? pilot.projectId : "" : bootstrap ? "" : parse(querySchema, req.query).projectId;
-        if (production && !bootstrap && kind !== "pilot")
+        if (pilotOnly && !bootstrap && kind !== "pilot")
           requirePilotProject(pilot, projectId);
         const respond = async (token, client, subject2, session, recover) => {
           const identity = await verifiedIdentity(
@@ -1230,7 +1231,7 @@ function createOAuthRouter(options = {}) {
               return res.json({ enabled: false, connected: false });
             session = {
               profile,
-              ...production && pilot?.enabled ? { policyFingerprint: pilot.fingerprint } : {},
+              ...pilotOnly && pilot?.enabled ? { policyFingerprint: pilot.fingerprint } : {},
               credential: random(),
               csrf: random(),
               expires: Date.now() + 30 * 864e5,
@@ -1372,14 +1373,14 @@ function createOAuthRouter(options = {}) {
           }
         }
         if (kind === "start") {
-          const input = production ? parse(
+          const input = pilotOnly ? parse(
             z2.object({ projectId: project.optional() }).strict(),
             req.body
           ) : parse(querySchema, req.body);
           const projectId = input.projectId ?? (pilot?.enabled ? pilot.projectId : "");
-          if (production) requirePilotProject(pilot, projectId);
+          if (pilotOnly) requirePilotProject(pilot, projectId);
           await invalidatePolicy(session, locked);
-          if (production && pilot?.enabled) {
+          if (production) {
             const now = Date.now();
             for (const [key2, value] of starts)
               if (value.until <= now) starts.delete(key2);
@@ -1392,7 +1393,8 @@ function createOAuthRouter(options = {}) {
               throw new OAuthError(429, "rate_limited", "60");
             entry.count++;
             starts.set(key, entry);
-            session.policyFingerprint = pilot.fingerprint;
+            if (pilotOnly && pilot?.enabled)
+              session.policyFingerprint = pilot.fingerprint;
           }
           await protocol.ensureDiscovery();
           if (Object.keys(session.grants).length >= 50 && !Object.hasOwn(session.grants, projectId))
@@ -1496,7 +1498,7 @@ function createOAuthRouter(options = {}) {
         diagnostic?.at("policy_validation");
         if (!pending.normalWrite && pending.scope === NORMAL_WRITE_SCOPE)
           throw new OAuthError(410, "CAPTURE_PILOT_RETIRED");
-        if (production) requirePilotProject(pilot, pending.project);
+        if (pilotOnly) requirePilotProject(pilot, pending.project);
         if (callback.error) {
           diagnostic?.result(
             callback.error === "access_denied" ? "authorization_denied" : "authorization_error",
@@ -1646,14 +1648,13 @@ function createNormalWriteAuthorizer(options) {
     const parsed = project.safeParse(req.body?.projectId);
     if (!parsed.success) throw new OAuthError(400, "INVALID_PROJECT");
     const projectId = parsed.data;
-    if (config.profile === "production") requirePilotProject(config.pilot, projectId);
     const protocol = new Protocol(config, options.transport);
     const authorize = async (token2, client, subject2) => {
       const identity = await protocol.identity(
         token2,
         projectId,
         client,
-        config.profile === "production" && config.pilot?.enabled ? config.pilot.subject : subject2,
+        subject2,
         NORMAL_WRITE_SCOPE
       );
       if (subject2 && identity.subject !== subject2)

@@ -30,7 +30,8 @@ test("prepared normal routes use delegated credentials without activating produc
   const config: Config = {
     secret: "fixture-secret", key: Buffer.alloc(32), databaseUrl: "unused",
     integrationKey: "fixture-integration", profile: "production",
-    pilot: { enabled: true, subject: "fixture-user", projectId: "p", fingerprint: "fixture" },
+    // Deliberately different: normal writes must not inherit pilot allowlists.
+    pilot: { enabled: true, subject: "old-test-user", projectId: "old-test-project", fingerprint: "fixture" },
   };
   let ready = false;
   let identity = {
@@ -131,6 +132,15 @@ test("prepared normal routes use delegated credentials without activating produc
       }
       assert.equal((await post("/snags/submit", snag)).status, 200);
       assert.equal(writes.at(-1)!.body.capturedBy, "fixture-user");
+    });
+    await t.test("normal authorization does not depend on remaining pilot configuration", async () => {
+      const pilot = config.pilot;
+      delete config.pilot;
+      try {
+        assert.equal((await post("/uploads/request-url", upload)).status, 200);
+      } finally {
+        config.pilot = pilot;
+      }
     });
     await t.test("invalid identity or room-only consent cannot authorize writes", async () => {
       const valid = { ...identity };

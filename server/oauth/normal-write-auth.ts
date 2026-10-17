@@ -11,7 +11,6 @@ import {
 import { CAPTURE_SCOPE, sameScopes } from "./scope-policy";
 import { PostgresSessionStore, type SessionStore } from "./store";
 import { oauthCallback } from "../../shared/archidoc-oauth-profile";
-import { requirePilotProject } from "./pilot-policy";
 
 type NormalWritePath = "/api/uploads/request-url" | "/api/ouvro/snags" | "/api/field-observations/upload-url";
 
@@ -45,7 +44,6 @@ export function createNormalWriteAuthorizer(options: {
     const parsed = project.safeParse(req.body?.projectId);
     if (!parsed.success) throw new OAuthError(400, "INVALID_PROJECT");
     const projectId = parsed.data;
-    if (config.profile === "production") requirePilotProject(config.pilot, projectId);
     const protocol = new Protocol(config, options.transport);
     const authorize = async (
       token: string,
@@ -54,7 +52,7 @@ export function createNormalWriteAuthorizer(options: {
     ): Promise<AuthorizedNormalWrite> => {
       const identity = await protocol.identity(
         token, projectId, client,
-        config.profile === "production" && config.pilot?.enabled ? config.pilot.subject : subject,
+        subject,
         CAPTURE_SCOPE,
       );
       if (subject && identity.subject !== subject)

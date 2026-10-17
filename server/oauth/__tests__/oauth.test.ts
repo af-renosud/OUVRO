@@ -178,6 +178,98 @@ async function fixture(
   };
   return { store, request, close, seed, roomEvents };
 }
+test("normal production consent works beyond the historical pilot without upgrading old grants", async () => {
+  const previousConsent = process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
+  const previousWrites = process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = "true";
+  process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = "false";
+  const captureScope = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+  let active = true;
+  let tokenProject = "normal-project";
+  let tokenSubject = "normal-user";
+  let tokenScope = SCOPE;
+  let tokenClient = "ouvro-web";
+  let currentConfig = config;
+  let exchanges = 0;
+  const f = await fixture(async (url) => {
+    if (url.endsWith("/oauth/introspect"))
+      return json({ ...identity(tokenClient, tokenProject), sub: tokenSubject, scope: tokenScope, active });
+    if (url.endsWith("/oauth/token")) {
+      exchanges++;
+      return json({ ...tokens, scope: captureScope });
+    }
+    if (url.endsWith("/oauth/revoke")) return json({});
+    throw new Error(`Unexpected upstream request: ${url}`);
+  }, true, false, () => currentConfig);
+  try {
+    const { id, session, headers } = f.seed();
+    session.captureUploads = { retained: { note: "historical evidence" } };
+    const oldGrant = structuredClone(session.grants.p);
+    const status = await f.request("/auth/archidoc/status?projectId=normal-project", { headers });
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).connected, false);
+    assert.deepEqual(f.store.rows.get(id)!.grants.p, oldGrant);
+    assert.deepEqual(f.store.rows.get(id)!.captureUploads, session.captureUploads);
+    assert.equal((await f.request("/auth/archidoc/normal/start", {
+      method: "POST", headers, body: "{}",
+    })).status, 400, "normal consent cannot silently select the pilot project");
+    const start = await f.request("/auth/archidoc/normal/start", {
+      method: "POST", headers, body: JSON.stringify({ projectId: "normal-project" }),
+    });
+    assert.equal(start.status, 200);
+    const authorization = new URL((await start.json()).authorizationUrl);
+    assert.equal(authorization.searchParams.get("project_id"), "normal-project");
+    assert.equal(authorization.searchParams.get("scope"), captureScope);
+    tokenScope = captureScope;
+    const callback = await f.request(
+      `/auth/archidoc/callback?state=${authorization.searchParams.get("state")}&code=fixture-code`,
+      { headers },
+    );
+    assert.equal(callback.status, 303);
+    assert.match(callback.headers.get("location")!, /archidocAuth=connected/);
+    assert.equal(exchanges, 1);
+    const current = f.store.rows.get(id)!;
+    assert.equal(current.grants["normal-project"].subject, "normal-user");
+    assert.equal(current.grants["normal-project"].normalWriteConsent, true);
+    assert.deepEqual(current.captureUploads, session.captureUploads);
+    const cookie = callback.headers.get("set-cookie")!.split(";")[0];
+    const connected = () => f.request("/auth/archidoc/status?projectId=normal-project", {
+      headers: { Cookie: cookie },
+    });
+    assert.equal((await connected()).status, 200);
+    currentConfig = { ...config, pilot: undefined };
+    assert.equal((await connected()).status, 200, "normal sessions survive pilot retirement");
+    tokenClient = "ouvro-expo-go";
+    const nativeStatus = await f.request("/auth/archidoc/status?projectId=normal-project", {
+      headers: { Authorization: "Bearer fixture-native" },
+    });
+    assert.equal(nativeStatus.status, 200);
+    assert.equal((await nativeStatus.json()).subject, "normal-user");
+    tokenClient = "ouvro-web";
+    tokenProject = "different-project";
+    assert.equal((await connected()).status, 401);
+    tokenProject = "normal-project";
+    // Use a fresh seeded grant after authorization loss invalidates the prior one.
+    const testIdentity = async (subject: string, isActive: boolean) => {
+      const fresh = f.seed();
+      fresh.session.grants["normal-project"] = {
+        ...oldGrant, subject: "normal-user", scope: SCOPE,
+      };
+      tokenSubject = subject;
+      active = isActive;
+      return f.request("/auth/archidoc/status?projectId=normal-project", { headers: fresh.headers });
+    };
+    assert.equal((await testIdentity("wrong-user", true)).status, 401);
+    assert.equal((await testIdentity("normal-user", false)).status, 401);
+  } finally {
+    await f.close();
+    if (previousConsent === undefined) delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
+    else process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = previousConsent;
+    if (previousWrites === undefined) delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+    else process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = previousWrites;
+  }
+});
+
 test("retired pending capture callbacks consume state without exchanging tokens or changing retained evidence", async () => {
   for (const denied of [false, true]) {
     let calls = 0;

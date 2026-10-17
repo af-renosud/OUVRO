@@ -3,7 +3,25 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
-## Current direction — 2026-10-06
+## Normal project authorization — 2026-10-17
+
+The owner authorized fixing OUVRO's remaining single-project/account restriction
+after normal use returned PILOT_PROJECT_FORBIDDEN for another project. Normal
+consent and normal writes must use ARCHIDOC's token-derived user/project
+authorization, not the historical pilot account/project allowlist.
+
+**Why:** Removing visible test screens alone left normal connection checks,
+consent and uploads blocked by the old pilot. The owner is coordinating the
+ARCHIDOC handoff separately and requested the OUVRO-side correction.
+
+**How to apply:** This supersedes the older requirement below to retain the
+pilot account/project limits for normal operation. Preserve exact token project
+binding, account continuity, explicit write consent, CSRF, upstream permission
+and attachment checks, and paused historical queues. It does not authorize
+live test submissions, replaying old records, changing rollout flags, or bypassing
+an ARCHIDOC denial. Pilot-only mode remains restricted when normal consent is off.
+
+## Earlier direction — 2026-10-06
 
 The coordinated order is upstream activation, fresh normal consent with OUVRO
 delivery still off, then separate approval of the two new submissions before
