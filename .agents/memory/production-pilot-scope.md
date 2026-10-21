@@ -19,6 +19,10 @@ the owner asking. On 2026-10-21 ARCHIDOC restored key-only access for snags and
 media upload-URL endpoints (empty keyed POSTs return 400 validation, not 401).
 ARCHIDOC's tasks endpoint also accepts unkeyed requests — their gap to close;
 OUVRO always sends the key, so closing it is safe for OUVRO.
+Same day, ARCHIDOC's /api/field-observations family (create, /:id/assets, download-url)
+and /api/archive/files returned 401 AUTH_REQUIRED redirect:/login to the key (archive
+files worked with the key in August). When restoring, probe EVERY ARCHIDOC path OUVRO
+calls, not only the /api/ouvro/* ones.
 
 ## Normal project authorization — 2026-10-17
 
