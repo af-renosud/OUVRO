@@ -1,0 +1,56 @@
+ARCHIDOC → OUVRO handoff — integration-key access (live 21 Oct 2026)
+
+Base URL: https://archiouvro.com
+Auth: send the OUVRO integration key on every call:
+  Authorization: Bearer <OUVRO_API_KEY>
+No ARCHIDOC user login or session cookie is needed for the endpoints below.
+Wrong or missing key → 401 {"error":"Unauthorized"}.
+
+Live and verified with the key (no login):
+
+1. POST /api/field-observations
+   JSON body. Required: projectId, observedBy, summary.
+   Optional: taskId, observedAt, description (stored as notes), classification,
+   location, gpsCoordinates, status, priority, tags, metadata,
+   transcription, translatedText, assets[].
+   Missing required fields → 400 (with a "received" map). Unknown project → error, nothing created.
+
+2. POST /api/field-observations/:id/assets
+   JSON body. Required: objectPath, fileName, and the media category.
+   Send the category as "mediaCategory" (preferred) or "kind".
+   Avoid the field name "assetType": the site's edge firewall blocks any request
+   containing that word with a 403.
+   Optional: fileSize, mimeType, capturedAt, thumbnailPath, duration, metadata, transcription.
+
+3. POST /api/field-observations/download-url
+   JSON body: { "objectPath": "/objects/field-observations/..." }
+   Only paths under /objects/field-observations/ are accepted (otherwise 400).
+   Returns a short-lived signed download URL.
+
+4. GET /api/archive/files?projectId=<id>&category=<cat>   (both filters optional)
+   Returns non-deleted archived files, newest first, snake_case fields.
+   GET /api/archive/files/:objectId → one file, 404 if unknown.
+
+Previously live (unchanged):
+- POST /api/ouvro/snags
+- POST /api/uploads/request-url
+- POST /api/field-observations/upload-url
+
+Live verification (21 Oct 2026, archiouvro.com):
+  POST field-observations (empty)          key → 400   no key → 401
+  POST field-observations/x/assets (empty) key → 400   no key → 401
+  POST field-observations/download-url     key → 400   no key → 401
+  GET  archive/files                       key → 200   no key → 401
+  GET  archive/files/<unknown>             key → 404   no key → 401
+A 400 means "authorized but data missing"; only 401 means the key was refused.
+
+Not opened to the key (still require an ARCHIDOC login, by design):
+reading, editing, moving or deleting field observations, observation counts,
+and deleting archive files. Ask ARCHIDOC before relying on any of these.
+
+Related change, same release: OUVRO-captured photos on PV réserves
+(stored as /objects/uploads/<id>) now open on ARCHIDOC agent and observer
+share links. OUVRO doesn't need to change anything for this.
+
+Next step for OUVRO: run one real end-to-end sync (one observation + one asset)
+against a test project and report the response codes back to ARCHIDOC.
