@@ -3,6 +3,20 @@ name: Production web pilot identity boundary
 description: Approved simplification of pilot identity and separate production approvals.
 ---
 
+## Owner override — rollout flags removed, 2026-10-21
+
+The owner explicitly ordered bypassing further testing and restoring the original
+key-based sync (notes/tasks queued from a meeting could not sync). All production
+pilot/normal-write flags were deleted so the legacy boundary is open and phone
+queues dispatch again, including previously paused items.
+
+**Why:** Owner needs OUVRO on site now; says it worked before the rollout work and
+will handle ARCHIDOC's side. ARCHIDOC's snags endpoint now rejects the integration
+key (requires user OAuth), while notes/tasks still accept it.
+
+**How to apply:** Do not reinstate rollout flags, pilot gates or test rounds without
+the owner asking. Réserve/défaut delivery depends on ARCHIDOC re-accepting the key.
+
 ## Normal project authorization — 2026-10-17
 
 The owner authorized fixing OUVRO's remaining single-project/account restriction
