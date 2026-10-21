@@ -15,7 +15,10 @@ will handle ARCHIDOC's side. ARCHIDOC's snags endpoint now rejects the integrati
 key (requires user OAuth), while notes/tasks still accept it.
 
 **How to apply:** Do not reinstate rollout flags, pilot gates or test rounds without
-the owner asking. Réserve/défaut delivery depends on ARCHIDOC re-accepting the key.
+the owner asking. On 2026-10-21 ARCHIDOC restored key-only access for snags and
+media upload-URL endpoints (empty keyed POSTs return 400 validation, not 401).
+ARCHIDOC's tasks endpoint also accepts unkeyed requests — their gap to close;
+OUVRO always sends the key, so closing it is safe for OUVRO.
 
 ## Normal project authorization — 2026-10-17
 
