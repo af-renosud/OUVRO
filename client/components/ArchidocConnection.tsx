@@ -104,6 +104,9 @@ export function ArchidocConnection({
       setBusy(false);
     }
   };
+  // Delegated write consent only exists when the server enables it; otherwise
+  // captures go through the integration key and this block would only confuse.
+  if (writeConsent && !status?.normalConsentEnabled) return null;
   return (
     <View style={{ gap: 8, marginVertical: 8 }}>
       <ThemedText>

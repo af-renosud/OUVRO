@@ -87,3 +87,7 @@ ARCHIDOC's real authorization response includes RFC 9207 `iss`, although the ori
 **Why:** Real browser consent reached OUVRO but its strict parameter allowlist rejected this field before exchange. Code/state-only fixtures missed the interoperability difference.
 
 **How to apply:** Validate the issuer against the canonical `https://archiouvro.com`, including in development; never validate it against the transport hostname or accept duplicates. Use synthetic callback values in tests, never copied real codes or state.
+## Room-only sign-in (decided 2026-10-25)
+The owner chose: ARCHIDOC sign-in for the room list only, with sending still on the integration key. The separate server flag ARCHIDOC_ROOM_SIGNIN_ENABLED lifts the pilot allowlist for room reads.
+**Why:** NORMAL_CONSENT/pilot flags turn on the pilot boundary, which blocks key-based sending.
+**How to apply:** never use consent or pilot flags to fix room access. Hide write-consent UI unless the server reports normal consent.

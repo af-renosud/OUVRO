@@ -178,6 +178,70 @@ async function fixture(
   };
   return { store, request, close, seed, roomEvents };
 }
+test("room-only sign-in lets the phone read rooms without the pilot and never unlocks writes", async () => {
+  const { roomSigninEnabled, normalConsentEnabled, normalWritesEnabled } =
+    await import("../normal-write-policy");
+  const { pilotBoundaryEnabled } = await import("../pilot-boundary");
+  const flagEnv = { NODE_ENV: "production", ARCHIDOC_ROOM_SIGNIN_ENABLED: "true" };
+  assert.equal(roomSigninEnabled(flagEnv), true);
+  assert.equal(normalConsentEnabled(flagEnv), false);
+  assert.equal(normalWritesEnabled(flagEnv), false);
+  assert.equal(pilotBoundaryEnabled(flagEnv), false, "key-based sending stays open");
+
+  const saved = {
+    room: process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED,
+    consent: process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED,
+    writes: process.env.ARCHIDOC_NORMAL_WRITES_ENABLED,
+  };
+  delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
+  delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+  const noPilot = { ...config, pilot: undefined };
+  const f = await fixture(async (url) => {
+    if (url.endsWith("/oauth/introspect"))
+      return json({ ...identity("ouvro-expo-go", "site-project"), sub: "site-user", scope: SCOPE, active: true });
+    if (url.endsWith("/api/ouvro/projects/site-project/rooms"))
+      return json({ projectId: "site-project", rooms: [
+        { reference: "r1", name: "Cuisine", floor: "RDC", roomNumber: "1" },
+      ] });
+    throw new Error(`Unexpected upstream request: ${url}`);
+  }, true, false, () => noPilot);
+  const native = { headers: { Authorization: "Bearer fixture-native" } };
+  try {
+    delete process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED;
+    assert.equal(
+      (await f.request("/project-rooms?projectId=site-project", native)).status,
+      403,
+      "without the flag the retired pilot still refuses native room reads",
+    );
+    process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED = "true";
+    const status = await f.request("/auth/archidoc/status?projectId=site-project", native);
+    assert.equal(status.status, 200);
+    assert.equal(status.headers.get("X-Ouvro-Normal-Consent"), "false");
+    assert.equal(status.headers.get("X-Ouvro-Normal-Writes"), "false");
+    const body = await status.json();
+    assert.equal(body.connected, true);
+    assert.equal(body.writeConnected, false);
+    const rooms = await f.request("/project-rooms?projectId=site-project", native);
+    assert.equal(rooms.status, 200);
+    assert.deepEqual((await rooms.json()).rooms.map((r: { name: string }) => r.name), ["Cuisine"]);
+    assert.equal((await f.request("/auth/archidoc/normal/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId: "site-project" }),
+    })).status, 503, "write consent stays unavailable");
+  } finally {
+    await f.close();
+    for (const [key, value] of [
+      ["ARCHIDOC_ROOM_SIGNIN_ENABLED", saved.room],
+      ["ARCHIDOC_NORMAL_CONSENT_ENABLED", saved.consent],
+      ["ARCHIDOC_NORMAL_WRITES_ENABLED", saved.writes],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("normal production consent works beyond the historical pilot without upgrading old grants", async () => {
   const previousConsent = process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
   const previousWrites = process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;

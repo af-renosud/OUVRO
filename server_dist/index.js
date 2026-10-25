@@ -1010,6 +1010,9 @@ function normalWritesEnabled(env = process.env) {
 function normalConsentEnabled(env = process.env) {
   return env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || normalWritesEnabled(env);
 }
+function roomSigninEnabled(env = process.env) {
+  return env.ARCHIDOC_ROOM_SIGNIN_ENABLED === "true";
+}
 var NORMAL_WRITE_ROUTES = /* @__PURE__ */ new Set([
   "/uploads/request-url",
   "/snags/submit",
@@ -1089,7 +1092,7 @@ function createOAuthRouter(options = {}) {
       const profile = config.profile || "production";
       const production = profile === "production";
       const pilot = config.pilot;
-      const pilotOnly = production && !normalConsentEnabled();
+      const pilotOnly = production && !normalConsentEnabled() && !roomSigninEnabled();
       const enabled = !pilotOnly || pilot?.enabled === true;
       if (kind === "start" && req.path === "/auth/archidoc/normal/start" && !normalConsentEnabled())
         throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");

@@ -30,7 +30,11 @@ import { callbackLifecycle, type LifecycleLogger } from "./lifecycle";
 import { readPilotRooms, type RoomLogger } from "./room-recovery";
 import { CAPTURE_SCOPE } from "./scope-policy";
 import { rejectRetiredCapture } from "./retired-capture";
-import { normalWritesEnabled, normalConsentEnabled } from "./normal-write-policy";
+import {
+  normalWritesEnabled,
+  normalConsentEnabled,
+  roomSigninEnabled,
+} from "./normal-write-policy";
 import { hasNormalWriteScope } from "../../shared/normal-write-policy";
 
 const COOKIE = "__Host-ouvro";
@@ -139,7 +143,10 @@ export function createOAuthRouter(
         const pilot = config.pilot;
         // Normal consent uses ARCHIDOC's token-derived identity/project access.
         // Historical pilot configuration must not restrict normal connections.
-        const pilotOnly = production && !normalConsentEnabled();
+        // Room-only sign-in lifts the pilot allowlist for room reads; write
+        // routes stay gated by normalConsentEnabled/normalWritesEnabled.
+        const pilotOnly =
+          production && !normalConsentEnabled() && !roomSigninEnabled();
         const enabled = !pilotOnly || pilot?.enabled === true;
         if (kind === "start" && req.path === "/auth/archidoc/normal/start" &&
             !normalConsentEnabled())
