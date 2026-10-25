@@ -1,5 +1,8 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
+/** Published OUVRO server, used when no build-time domain is supplied. */
+export const PRODUCTION_API_HOST = "site-scout--clivegpalmer.replit.app";
+
 /**
  * Gets the base URL for the Express API server (e.g., "http://localhost:3000")
  * @returns {string} The API base URL
@@ -10,13 +13,11 @@ export function getApiUrl(): string {
   if (typeof window !== "undefined" && window.location?.protocol === "https:") {
     return `${window.location.origin}/`;
   }
-  let host = process.env.EXPO_PUBLIC_DOMAIN;
+  // Store builds (TestFlight/App Store) compile on Expo's servers without
+  // Replit's environment, so they fall back to the published OUVRO server.
+  const host = process.env.EXPO_PUBLIC_DOMAIN || PRODUCTION_API_HOST;
 
-  if (!host) {
-    throw new Error("EXPO_PUBLIC_DOMAIN is not set");
-  }
-
-  let url = new URL(`https://${host}`);
+  const url = new URL(`https://${host}`);
 
   return url.href;
 }

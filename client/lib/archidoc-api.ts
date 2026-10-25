@@ -79,7 +79,10 @@ export type {
 
 export { FILE_CATEGORIES, ANNOTATION_COLORS } from "./archidoc-types";
 
-const ARCHIDOC_API_URL = process.env.EXPO_PUBLIC_ARCHIDOC_API_URL;
+// Store builds compile without Replit's environment; default to ARCHIDOC's
+// canonical public origin.
+const ARCHIDOC_API_URL =
+  process.env.EXPO_PUBLIC_ARCHIDOC_API_URL || "https://archiouvro.com";
 
 if (__DEV__)
   console.log("[ARCHIDOC] API URL configured:", ARCHIDOC_API_URL || "NOT SET");
