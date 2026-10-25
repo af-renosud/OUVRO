@@ -35,7 +35,7 @@ import {
 import { useProjectLock } from "@/hooks/useProjectLock";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
-const googleDriveLogo = require("../../attached_assets/google_drive_PNG4_1767526724030.png");
+const googleDriveLogo = require("../../assets/images/google-drive-logo.png");
 
 const DRIVE_BORDER_COLOR = "#EA4335";
 

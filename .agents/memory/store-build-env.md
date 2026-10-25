@@ -23,3 +23,7 @@ date the account had no Expo project, meaning the first launch failed before any
 Related (2026-10-25): a deployment secret showing a broken-link icon in Publishing → Production app
 secrets is NOT delivered to the server (absent, not empty) even though it appears set. Fix is
 "Sync to workspace value" in its ⋮ menu. The startup error logs per-secret presence to spot this.
+
+Launch uploads exclude attached_assets/: any app code requiring files from there fails the EAS
+"Export Expo app" step ("Unable to resolve module"). Keep app images in assets/. Workflow log
+files are Brotli-compressed (content-encoding: br), not gzip.
