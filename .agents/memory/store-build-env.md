@@ -10,6 +10,12 @@ therefore keeps built-in defaults for the published OUVRO server and ARCHIDOC's 
 **Why:** Without them the store app opens but cannot reach any API (found 2026-10-25 when the
 user moved off Expo Go after Expo Go jumped to SDK 58).
 
+The lockfile must not contain Replit-internal mirror URLs (package-firewall.replit.local/.internal):
+Expo's Mac builders can't reach them and `npm ci` dies with "Exit handler never called!".
+`.npmrc` sets replace-registry-host=always so installs use each machine's own registry.
+Launch builds run in the Replit-managed Expo account; REPLIT_EXPO_SESSION_SECRET (expo-session
+header to api.expo.dev GraphQL) can read its workflow runs and build logs (logs are gzip).
+
 **How to apply:** If the production domain or ARCHIDOC origin changes, update the defaults too.
 Launch build logs live in the Expo account (renosud), not in Replit deployment builds; at that
 date the account had no Expo project, meaning the first launch failed before any build was created.
