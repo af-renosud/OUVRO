@@ -8,6 +8,7 @@ channel = "stable-24_05"
 deploymentTarget = "gce"
 build = ["sh", "-c", "npm run expo:static:build && npm run server:build"]
 run = ["npm", "run", "server:prod"]
+ignorePorts = false
 
 
 [env]
