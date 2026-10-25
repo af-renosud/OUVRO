@@ -19,3 +19,7 @@ header to api.expo.dev GraphQL) can read its workflow runs and build logs (logs 
 **How to apply:** If the production domain or ARCHIDOC origin changes, update the defaults too.
 Launch build logs live in the Expo account (renosud), not in Replit deployment builds; at that
 date the account had no Expo project, meaning the first launch failed before any build was created.
+
+Related (2026-10-25): a deployment secret showing a broken-link icon in Publishing → Production app
+secrets is NOT delivered to the server (absent, not empty) even though it appears set. Fix is
+"Sync to workspace value" in its ⋮ menu. The startup error logs per-secret presence to spot this.

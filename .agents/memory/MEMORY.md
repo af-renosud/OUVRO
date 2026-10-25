@@ -20,5 +20,5 @@
 - [Expo root negotiation](expo-root-negotiation.md) — browser activation redirects must not intercept native manifest requests at the root URL.
 - [ARCHIDOC public origin](archidoc-public-origin.md) — verify legacy mobile reads separately from OAuth; an obsolete hostname can time out despite healthy consent.
 - [Device redemption uncertainty](device-redemption-replay.md) — uncertain or completed token exchanges must not replay a device code; ARCHIDOC can revoke its token family.
-- [Store builds lack Replit env](store-build-env.md) — App Store builds compile on Expo's servers without Replit env; lockfile must use public registry URLs.
+- [Store builds lack Replit env](store-build-env.md) — no Replit env on Expo builders; public lockfile URLs; broken-link deploy secrets arent delivered.
 - [Room-query revocation](room-query-revocation.md) — removing active room queries on auth failure creates refetch/cancellation loops; cancelled reads must not invalidate again.
