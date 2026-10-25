@@ -13,9 +13,13 @@ export function getApiUrl(): string {
   if (typeof window !== "undefined" && window.location?.protocol === "https:") {
     return `${window.location.origin}/`;
   }
-  // Store builds (TestFlight/App Store) compile on Expo's servers without
-  // Replit's environment, so they fall back to the published OUVRO server.
-  const host = process.env.EXPO_PUBLIC_DOMAIN || PRODUCTION_API_HOST;
+  // Release builds (TestFlight/App Store and the published bundle) always use
+  // the published OUVRO server. The App Store launch injects the private
+  // workspace dev domain as EXPO_PUBLIC_DOMAIN, which phones cannot reach.
+  const host =
+    typeof __DEV__ !== "undefined" && __DEV__
+      ? process.env.EXPO_PUBLIC_DOMAIN || PRODUCTION_API_HOST
+      : PRODUCTION_API_HOST;
 
   const url = new URL(`https://${host}`);
 

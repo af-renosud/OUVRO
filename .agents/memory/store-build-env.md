@@ -27,3 +27,8 @@ secrets is NOT delivered to the server (absent, not empty) even though it appear
 Launch uploads exclude attached_assets/: any app code requiring files from there fails the EAS
 "Export Expo app" step ("Unable to resolve module"). Keep app images in assets/. Workflow log
 files are Brotli-compressed (content-encoding: br), not gzip.
+
+The App Store launch writes a .env on the builder that sets EXPO_PUBLIC_DOMAIN to a private
+*.replit.dev workspace domain; phones can't reach it (shows NETWORK_OFFLINE). Release (!__DEV__)
+builds must ignore EXPO_PUBLIC_DOMAIN and use the published host. Verify by downloading the IPA
+(build artifacts.buildUrl via GraphQL) and grepping main.jsbundle for replit.dev.
