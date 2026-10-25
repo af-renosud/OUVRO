@@ -317,6 +317,24 @@ function setupErrorHandler(app: express.Application) {
 
 function validateRequiredEnv() {
   if (process.env.NODE_ENV === "production" && !process.env.OUVRO_API_KEY) {
+    // Names and presence only — never values — to tell a single missing
+    // secret apart from a deployment that received no secrets at all.
+    const presence = [
+      "OUVRO_API_KEY",
+      "SESSION_SECRET",
+      "ARCHIDOC_OAUTH_CLIENT_SECRET",
+      "ARCHIDOC_OAUTH_ENCRYPTION_KEY",
+      "AI_INTEGRATIONS_GEMINI_API_KEY",
+      "ARCHIDOC_API_URL",
+    ]
+      .map((name) => {
+        const value = process.env[name];
+        const state =
+          value === undefined ? "absent" : value.trim() ? "set" : "empty";
+        return `${name}=${state}`;
+      })
+      .join(" ");
+    console.error(`[Startup] secret presence: ${presence}`);
     throw new Error(
       "OUVRO_API_KEY is required in production — refusing to start. " +
         "Set OUVRO_API_KEY so requests forwarded to Archidoc are authenticated.",
