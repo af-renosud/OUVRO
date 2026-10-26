@@ -1,4 +1,9 @@
-import { fetchProjectRooms, ProjectRoomsApiError } from "./archidoc-api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  fetchProjectRooms,
+  fetchProjectRoomsWithKey,
+  ProjectRoomsApiError,
+} from "./archidoc-api";
 import {
   authStatus,
   clearRoomAccess,
@@ -16,12 +21,49 @@ export interface ProjectRoomListResult {
   rooms: ProjectRoom[];
   fromCache: boolean;
   cachedAt: string | null;
+  /** "key": loaded automatically, no sign-in needed. */
+  source?: "key" | "signin";
+}
+
+const KEY_ROOMS_PREFIX = "ouvro_key_rooms_v1_";
+
+async function readKeyRoomsCopy(
+  projectId: string,
+): Promise<{ rooms: ProjectRoom[]; cachedAt: string } | undefined> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY_ROOMS_PREFIX + projectId);
+    const copy = raw ? JSON.parse(raw) : undefined;
+    return copy && Array.isArray(copy.rooms) && typeof copy.cachedAt === "string"
+      ? copy
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export class OfflineProjectRoomsService {
   async getRoomsOfflineFirst(
     projectId: string,
   ): Promise<ProjectRoomListResult> {
+    // Automatic list through the integration key; sign-in is only a fallback
+    // while ARCHIDOC still requires a user session for rooms.
+    try {
+      const rooms = await fetchProjectRoomsWithKey(projectId);
+      if (rooms) {
+        const cachedAt = new Date().toISOString();
+        await AsyncStorage.setItem(
+          KEY_ROOMS_PREFIX + projectId,
+          JSON.stringify({ rooms, cachedAt }),
+        ).catch(() => {});
+        return { rooms, fromCache: false, cachedAt: null, source: "key" };
+      }
+    } catch (error) {
+      if (error instanceof ProjectRoomsApiError) throw error;
+      // Network failure: use the last automatic copy if there is one.
+      const copy = await readKeyRoomsCopy(projectId);
+      if (copy)
+        return { rooms: copy.rooms, fromCache: true, cachedAt: copy.cachedAt, source: "key" };
+    }
     const initialEpoch = roomAccessEpoch(projectId);
     try {
       let status = await authStatus(projectId);

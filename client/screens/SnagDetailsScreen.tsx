@@ -522,19 +522,19 @@ export default function SnagDetailsScreen() {
             ARCHIDOC ne modifiera pas cette capture.
           </ThemedText>
         ) : null}
-        <ArchidocConnection
-          projectId={projectId}
-          onConnected={connectedRooms}
-        />
+        {/* Rooms load automatically through the integration key; the per-user
+            sign-in only appears while ARCHIDOC still requires it. */}
+        {roomsLoading || roomsResult?.source === "key" ? null : (
+          <ArchidocConnection
+            projectId={projectId}
+            onConnected={connectedRooms}
+          />
+        )}
         <ArchidocConnection
           projectId={projectId}
           writeConsent
           onConnected={connectedWrite}
         />
-        <ThemedText>
-          L’autorisation concerne uniquement les nouvelles captures enregistrées
-          ici. Les anciennes captures en attente ne sont pas envoyées.
-        </ThemedText>
         {roomsResult?.fromCache && !roomsError && !roomsAccessLost ? (
           <ThemedText>
             Pièces hors ligne — copie précédemment autorisée, non actualisée.

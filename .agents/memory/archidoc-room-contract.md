@@ -91,3 +91,8 @@ ARCHIDOC's real authorization response includes RFC 9207 `iss`, although the ori
 The owner chose: ARCHIDOC sign-in for the room list only, with sending still on the integration key. The separate server flag ARCHIDOC_ROOM_SIGNIN_ENABLED lifts the pilot allowlist for room reads.
 **Why:** NORMAL_CONSENT/pilot flags turn on the pilot boundary, which blocks key-based sending.
 **How to apply:** never use consent or pilot flags to fix room access. Hide write-consent UI unless the server reports normal consent.
+
+## Automatic room list (decided 2026-10-26)
+The owner chose automatic rooms and will change ARCHIDOC so GET /api/ouvro/projects/:id/rooms accepts the integration key alone. OUVRO tries the key-based list first and uses sign-in only while ARCHIDOC still answers 401 SESSION_REQUIRED.
+**Why:** a per-project sign-in step confused field use; the owner wants it in the background.
+**How to apply:** once ARCHIDOC allows key reads, the sign-in fallback can be removed. Don't remove it before then.

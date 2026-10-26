@@ -344,6 +344,37 @@ export async function fetchProjectRooms(
   return parseProjectRooms(body, projectId);
 }
 
+/**
+ * Background room list through the integration key (no user sign-in).
+ * Returns undefined when ARCHIDOC does not allow key-only room reads yet, or
+ * when the server predates this route, so callers can fall back to sign-in.
+ */
+export async function fetchProjectRoomsWithKey(
+  projectId: string,
+): Promise<ProjectRoom[] | undefined> {
+  const { getApiUrl } = await import("./query-client");
+  const url = new URL("/api/project-rooms/key", getApiUrl());
+  url.searchParams.set("projectId", projectId);
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    credentials: "omit",
+    signal: AbortSignal.timeout(20000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  if (
+    (response.status === 503 && body.error === "ROOM_KEY_ACCESS_NOT_ENABLED") ||
+    (response.status === 404 && !body.error)
+  )
+    return undefined;
+  if (!response.ok)
+    throw new ProjectRoomsApiError(
+      `Impossible de charger les pièces (${response.status})`,
+      response.status,
+      body.error,
+    );
+  return parseProjectRooms(body, projectId);
+}
+
 export type DevCaptureReport = {
   destination: string;
   readback: "pending";

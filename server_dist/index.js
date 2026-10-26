@@ -3516,6 +3516,56 @@ function createProjectFilesRouter(deps = {}) {
 }
 var projectFilesRouter = createProjectFilesRouter();
 
+// server/routes/project-rooms-key.ts
+import { Router as Router15 } from "express";
+var PROJECT_ID = /^[A-Za-z0-9_-]{1,200}$/;
+function createProjectRoomsKeyRouter(upstream = (url, headers) => archidocFetch(url, { method: "GET", headers })) {
+  const router = Router15();
+  router.get(
+    "/project-rooms/key",
+    requireArchidocUrl,
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const projectId = req.query.projectId;
+      if (typeof projectId !== "string" || !PROJECT_ID.test(projectId))
+        return res.status(400).json({ error: "INVALID_PROJECT_ID" });
+      const headers = archidocAuthHeaders("ProjectRoomsKey");
+      if (!headers)
+        return res.status(500).json({ error: "INTEGRATION_KEY_MISSING" });
+      const base = res.locals.archidocApiUrl;
+      let response;
+      try {
+        response = await upstream(
+          `${base}/api/ouvro/projects/${encodeURIComponent(projectId)}/rooms`,
+          headers
+        );
+      } catch (error) {
+        console.error("[ProjectRoomsKey] ARCHIDOC unreachable:", String(error));
+        return res.status(504).json({ error: "ARCHIDOC_UNREACHABLE" });
+      }
+      const body = await response.json().catch(() => void 0);
+      if (response.status === 401) {
+        console.warn(
+          "[ProjectRoomsKey] ARCHIDOC refused key-only room read (401) \u2014 sign-in fallback"
+        );
+        return res.status(503).json({ error: "ROOM_KEY_ACCESS_NOT_ENABLED" });
+      }
+      if (!response.ok) {
+        console.error(`[ProjectRoomsKey] ARCHIDOC room list error (${response.status})`);
+        return res.status(response.status === 403 || response.status === 404 ? response.status : 502).json({ error: "ROOM_LIST_FAILED" });
+      }
+      try {
+        return res.json({ projectId, rooms: parseProjectRooms(body, projectId) });
+      } catch {
+        console.error("[ProjectRoomsKey] invalid ARCHIDOC room response");
+        return res.status(502).json({ error: "INVALID_ROOM_REFERENCES" });
+      }
+    }
+  );
+  return router;
+}
+var projectRoomsKeyRouter = createProjectRoomsKeyRouter();
+
 // server/oauth/pilot-boundary.ts
 function pilotBoundaryEnabled(env = process.env) {
   return env.NODE_ENV === "production" && (env.ARCHIDOC_NORMAL_WRITES_ENABLED === "true" || env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || env.ARCHIDOC_OAUTH_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_PILOT_ENABLED === "true" || env.ARCHIDOC_CAPTURE_DISPATCH_ENABLED === "true");
@@ -3527,7 +3577,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 };
 
 // server/oauth/dev-capture.ts
-import { Router as Router15 } from "express";
+import { Router as Router16 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -3698,7 +3748,7 @@ function publicState(state) {
   };
 }
 function createDevCaptureRouter(options = {}) {
-  const router = Router15(), persistence = options.store || store;
+  const router = Router16(), persistence = options.store || store;
   const transport = options.transport || fetch;
   const handler = (action) => async (req, res) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
@@ -3825,11 +3875,11 @@ function createDevCaptureRouter(options = {}) {
 var devCaptureRouter = createDevCaptureRouter();
 
 // server/oauth/pilot-page.ts
-import { Router as Router16 } from "express";
+import { Router as Router17 } from "express";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 function createPilotPageRouter() {
-  const router = Router16();
+  const router = Router17();
   router.get("/archidoc-pilot", (_req, res) => {
     res.set({
       "Cache-Control": "no-store",
@@ -3848,9 +3898,9 @@ function createPilotPageRouter() {
 }
 
 // server/oauth/normal-voice.ts
-import { Router as Router17 } from "express";
+import { Router as Router18 } from "express";
 function createNormalVoiceRouter(options) {
-  const router = Router17();
+  const router = Router18();
   const authorize = async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -3912,6 +3962,7 @@ async function registerRoutes(app2) {
   app2.use("/api", siteRemindersRouter);
   app2.use("/api", uploadsRouter);
   app2.use("/api", contractorsRouter);
+  app2.use("/api", projectRoomsKeyRouter);
   app2.use("/api", voiceRouter);
   app2.use("/api", notesRouter);
   app2.use("/api", projectFilesRouter);

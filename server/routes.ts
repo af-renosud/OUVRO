@@ -14,6 +14,7 @@ import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
+import { projectRoomsKeyRouter } from "./routes/project-rooms-key";
 import {
   pilotBoundaryEnabled,
   pilotLegacyBoundary,
@@ -73,6 +74,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", siteRemindersRouter);
   app.use("/api", uploadsRouter);
   app.use("/api", contractorsRouter);
+  app.use("/api", projectRoomsKeyRouter);
   app.use("/api", voiceRouter);
   app.use("/api", notesRouter);
   app.use("/api", projectFilesRouter);
