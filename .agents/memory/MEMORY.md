@@ -22,3 +22,4 @@
 - [Device redemption uncertainty](device-redemption-replay.md) — uncertain or completed token exchanges must not replay a device code; ARCHIDOC can revoke its token family.
 - [Store builds (App Store launch)](store-build-env.md) — no Replit env, public lockfile URLs, no attached_assets imports; broken-link deploy secrets.
 - [Room-query revocation](room-query-revocation.md) — removing active room queries on auth failure creates refetch/cancellation loops; cancelled reads must not invalidate again.
+- [Fixtures and fittings scope](fixtures-fittings-scope.md) — replace Fiches with project F&F for onsite viewing; use the forthcoming ARCHIDOC data contract.
