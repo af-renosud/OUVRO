@@ -6,9 +6,11 @@ import {
   Pressable,
   Platform,
   useWindowDimensions,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, useIsFocused, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import {
   CameraView,
@@ -16,7 +18,7 @@ import {
   useMicrophonePermissions,
 } from "expo-camera";
 import { Feather } from "@expo/vector-icons";
-import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useTheme } from "@/hooks/useTheme";
@@ -28,6 +30,7 @@ import { useCameraZoom } from "@/hooks/useCameraZoom";
 
 export default function VideoCaptureScreen() {
   const { theme } = useTheme();
+  const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const navigation =
@@ -39,6 +42,10 @@ export default function VideoCaptureScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [isRecording, setIsRecording] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const recordingBusyRef = useRef(false);
+  const mountedRef = useRef(true);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [capturedVideoUri, setCapturedVideoUri] = useState<string | null>(null);
   const [finalDuration, setFinalDuration] = useState(0);
@@ -57,16 +64,31 @@ export default function VideoCaptureScreen() {
   const isPhone = width < 500;
   const buttonSize = isPhone ? 64 : 80;
 
-  const videoSource = capturedVideoUri || "";
-  const player = useVideoPlayer(videoSource, (p: VideoPlayer) => {
-    if (capturedVideoUri) {
-      p.loop = true;
-      p.play();
-    }
-  });
+  // Keep one empty player. Loading a local recording in the native constructor
+  // during render can block the iOS main thread; replaceAsync avoids that path.
+  const player = useVideoPlayer(null, (p) => { p.loop = true; });
 
   useEffect(() => {
+    let cancelled = false;
+    setPreviewLoading(!!capturedVideoUri);
+    player.pause();
+    if (!isFocused) return;
+    void player.replaceAsync(capturedVideoUri).then(() => {
+      if (!cancelled && capturedVideoUri) player.play();
+    }).catch(() => {
+      if (!cancelled && capturedVideoUri) {
+        Alert.alert("Preview unavailable", "Your video is still available. You can use it without playing the preview.");
+      }
+    }).finally(() => {
+      if (!cancelled) setPreviewLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [capturedVideoUri, player, isFocused]);
+
+  useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current) {
         clearInterval(timerRef.current);
       }
@@ -80,7 +102,8 @@ export default function VideoCaptureScreen() {
   };
 
   const handleStartRecording = async () => {
-    if (cameraRef.current) {
+    if (cameraRef.current && !recordingBusyRef.current) {
+      recordingBusyRef.current = true;
       setIsRecording(true);
       setRecordingDuration(0);
       durationRef.current = 0;
@@ -94,7 +117,7 @@ export default function VideoCaptureScreen() {
           maxDuration: 120,
           maxFileSize: 50 * 1024 * 1024,
         });
-        if (video) {
+        if (video && mountedRef.current) {
           setCapturedVideoUri(video.uri);
           setFinalDuration(durationRef.current);
           // Fire-and-forget: also save to the device camera roll.
@@ -102,6 +125,19 @@ export default function VideoCaptureScreen() {
         }
       } catch (error) {
         console.error("Error recording video:", error);
+        if (mountedRef.current) {
+          Alert.alert("Recording failed", "The video could not be finalised. Please try recording again.");
+        }
+      } finally {
+        recordingBusyRef.current = false;
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+        if (mountedRef.current) {
+          setIsRecording(false);
+          setIsFinalizing(false);
+        }
       }
     }
   };
@@ -109,6 +145,7 @@ export default function VideoCaptureScreen() {
   const handleStopRecording = () => {
     if (cameraRef.current && isRecording) {
       cameraRef.current.stopRecording();
+      setIsFinalizing(true);
       setIsRecording(false);
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -118,6 +155,7 @@ export default function VideoCaptureScreen() {
 
   const handleUseVideo = () => {
     if (capturedVideoUri) {
+      player.pause();
       const mediaItems = [
         {
           type: "video" as const,
@@ -142,17 +180,31 @@ export default function VideoCaptureScreen() {
   };
 
   const handleDiscard = () => {
+    player.pause();
     setCapturedVideoUri(null);
     setFinalDuration(0);
     setRecordingDuration(0);
   };
 
   const handleClose = () => {
+    player.pause();
     if (isRecording) {
       handleStopRecording();
     }
     navigation.goBack();
   };
+
+  const processingIndicator = (isFinalizing || previewLoading) ? (
+    <View pointerEvents="none" style={{
+      position: "absolute", top: "45%", alignSelf: "center",
+      padding: 16, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.75)", zIndex: 20,
+    }}>
+      <ActivityIndicator color="#FFFFFF" />
+      <ThemedText style={{ color: "#FFFFFF", marginTop: 8 }}>
+        {isFinalizing ? "Finalising video…" : "Loading preview…"}
+      </ThemedText>
+    </View>
+  ) : null;
 
   if (!cameraPermission || !micPermission) {
     return <ThemedView style={styles.container} />;
@@ -199,6 +251,7 @@ export default function VideoCaptureScreen() {
     if (isLandscape) {
       return (
         <View style={styles.landscapeContainer}>
+          {processingIndicator}
           <View
             style={[
               styles.landscapeTopBar,
@@ -261,6 +314,7 @@ export default function VideoCaptureScreen() {
 
     return (
       <View style={styles.container}>
+        {processingIndicator}
         <VideoView
           style={styles.previewVideo}
           player={player}
@@ -320,6 +374,7 @@ export default function VideoCaptureScreen() {
   if (isLandscape) {
     return (
       <View style={styles.landscapeContainer}>
+        {processingIndicator}
         <View
           style={[
             styles.landscapeTopBar,
@@ -379,12 +434,13 @@ export default function VideoCaptureScreen() {
             { paddingRight: insets.right + Spacing.md },
           ]}
         >
-          {!isRecording ? (
+          {!isRecording && !isFinalizing ? (
             <Pressable style={styles.flipButton} onPress={flipFacing}>
               <Feather name="refresh-cw" size={24} color="#FFFFFF" />
             </Pressable>
           ) : null}
           <Pressable
+            disabled={isFinalizing}
             style={({ pressed }) => [
               styles.recordButton,
               { width: buttonSize, height: buttonSize },
@@ -407,6 +463,7 @@ export default function VideoCaptureScreen() {
 
   return (
     <View style={styles.container}>
+      {processingIndicator}
       {Platform.OS === "web" ? (
         <View
           style={[
@@ -455,7 +512,7 @@ export default function VideoCaptureScreen() {
             </ThemedText>
           </View>
         ) : (
-          <Pressable style={styles.flipButton} onPress={flipFacing}>
+          <Pressable disabled={isFinalizing} style={styles.flipButton} onPress={flipFacing}>
             <Feather name="refresh-cw" size={24} color="#FFFFFF" />
           </Pressable>
         )}
@@ -472,6 +529,7 @@ export default function VideoCaptureScreen() {
       >
         <View style={{ width: isPhone ? 48 : 56 }} />
         <Pressable
+          disabled={isFinalizing}
           style={({ pressed }) => [
             styles.recordButton,
             { width: buttonSize, height: buttonSize },

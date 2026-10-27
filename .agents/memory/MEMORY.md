@@ -23,3 +23,4 @@
 - [Store builds (App Store launch)](store-build-env.md) — no Replit env, public lockfile URLs, no attached_assets imports; broken-link deploy secrets.
 - [Room-query revocation](room-query-revocation.md) — removing active room queries on auth failure creates refetch/cancellation loops; cancelled reads must not invalidate again.
 - [Fixtures and fittings scope](fixtures-fittings-scope.md) — replace Fiches with project F&F for onsite viewing; use the forthcoming ARCHIDOC data contract.
+- [iOS video loading](ios-video-loading.md) — use asynchronous preview loading; server timings cannot establish a phone-local freeze.
