@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   StyleSheet,
@@ -75,95 +75,9 @@ export default function ObservationDetailsScreen() {
     if (annotatedMedia) navigation.setParams({ annotatedMedia: undefined });
   }, [annotatedMedia, navigation]);
 
-  const lastTitleRef = useRef("");
-  const lastDescriptionRef = useRef("");
-
-  const detectAndRemoveDuplication = useCallback(
-    (text: string, prev: string): string => {
-      const trimmedText = text.trim();
-      if (trimmedText.length < 6) return text;
-
-      const words = trimmedText.split(/\s+/);
-      if (words.length < 2) return text;
-
-      for (
-        let splitPoint = Math.ceil(words.length / 2);
-        splitPoint < words.length;
-        splitPoint++
-      ) {
-        const firstPart = words.slice(0, splitPoint).join(" ").toLowerCase();
-        const secondPart = words.slice(splitPoint).join(" ").toLowerCase();
-
-        if (
-          firstPart.startsWith(secondPart) ||
-          secondPart.startsWith(
-            firstPart
-              .split(" ")
-              .slice(0, words.length - splitPoint)
-              .join(" "),
-          )
-        ) {
-          return words.slice(0, splitPoint).join(" ");
-        }
-      }
-
-      const trimmedPrev = prev.trim();
-      if (trimmedPrev.length >= 3) {
-        if (
-          trimmedText === trimmedPrev + " " + trimmedPrev ||
-          trimmedText === trimmedPrev + trimmedPrev
-        ) {
-          return trimmedPrev;
-        }
-
-        if (trimmedText.startsWith(trimmedPrev + " ")) {
-          const remainder = trimmedText.slice(trimmedPrev.length + 1).trim();
-          const prevWords = trimmedPrev.toLowerCase().split(/\s+/);
-          const remainderWords = remainder.toLowerCase().split(/\s+/);
-
-          if (
-            remainderWords.length > 0 &&
-            remainderWords.length <= prevWords.length
-          ) {
-            const matchCount = remainderWords.filter(
-              (word, i) => prevWords[i] === word,
-            ).length;
-            if (matchCount >= remainderWords.length * 0.6) {
-              return trimmedPrev;
-            }
-          }
-        }
-      }
-
-      return text;
-    },
-    [],
-  );
-
-  const handleTitleChange = useCallback(
-    (text: string) => {
-      const prev = lastTitleRef.current;
-      const cleaned = detectAndRemoveDuplication(text, prev);
-      lastTitleRef.current = cleaned;
-      setTitle(cleaned);
-    },
-    [detectAndRemoveDuplication],
-  );
-
-  const handleDescriptionChange = useCallback(
-    (text: string) => {
-      const prev = lastDescriptionRef.current;
-      const cleaned = detectAndRemoveDuplication(text, prev);
-      lastDescriptionRef.current = cleaned;
-      setDescription(cleaned);
-    },
-    [detectAndRemoveDuplication],
-  );
-
   const appendDescription = useCallback((text: string) => {
     setDescription((prev) => {
       const next = prev.trim() ? `${prev.trim()} ${text}` : text;
-      lastDescriptionRef.current = next;
       return next;
     });
   }, []);
@@ -355,7 +269,7 @@ export default function ObservationDetailsScreen() {
             placeholder="Enter observation title..."
             placeholderTextColor={theme.textTertiary}
             value={title}
-            onChangeText={handleTitleChange}
+            onChangeText={setTitle}
           />
         </View>
 
@@ -377,7 +291,7 @@ export default function ObservationDetailsScreen() {
             placeholder="Describe what you observed..."
             placeholderTextColor={theme.textTertiary}
             value={description}
-            onChangeText={handleDescriptionChange}
+            onChangeText={setDescription}
             multiline
             numberOfLines={4}
             textAlignVertical="top"
