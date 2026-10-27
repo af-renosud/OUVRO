@@ -87,25 +87,7 @@ function buildSmoothFreehandPath(points: number[][]): string {
  * jitter; skipping points closer than this removes the wobble without
  * losing real hand movement.
  */
-const MIN_POINT_DISTANCE = 2;
-
-/**
- * Weighted 3-point moving average applied once when the stroke ends.
- * Removes residual digitizer noise while keeping endpoints anchored, so
- * finished lines look like a steady pen stroke instead of raw samples.
- */
-function smoothStrokePoints(points: number[][]): number[][] {
-  if (points.length < 3) return points;
-  const out: number[][] = [points[0]];
-  for (let i = 1; i < points.length - 1; i++) {
-    out.push([
-      points[i - 1][0] * 0.25 + points[i][0] * 0.5 + points[i + 1][0] * 0.25,
-      points[i - 1][1] * 0.25 + points[i][1] * 0.5 + points[i + 1][1] * 0.25,
-    ]);
-  }
-  out.push(points[points.length - 1]);
-  return out;
-}
+const MIN_POINT_DISTANCE = 0.5;
 
 const TOOLS: { type: AnnotationType; icon: FeatherIconName; label: string }[] =
   [
@@ -170,9 +152,12 @@ export default function AnnotationScreen() {
   // Use refs for real-time point collection to avoid React state update delays
   const currentPointsRef = useRef<number[][]>([]);
   const isDrawingRef = useRef(false);
-  const drawingUpdateCounter = useSharedValue(0);
-  // Batching counter: only trigger a React re-render every N freehand points
-  const renderBatchCountRef = useRef(0);
+  const activeElementRef = useRef<DrawingElement | null>(null);
+  const drawingFrameRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (drawingFrameRef.current !== null)
+      cancelAnimationFrame(drawingFrameRef.current);
+  }, []);
 
   const handleImageError = useCallback(() => {
     setImageError("Unable to load image. The URL may have expired.");
@@ -211,7 +196,6 @@ export default function AnnotationScreen() {
     (x: number, y: number, tool: AnnotationType) => {
       if (tool === "text") return;
       isDrawingRef.current = true;
-      renderBatchCountRef.current = 0;
       currentPointsRef.current = [[x, y]];
       const newElement: DrawingElement = {
         id: generateId(),
@@ -220,6 +204,7 @@ export default function AnnotationScreen() {
         strokeWidth,
         points: [[x, y]],
       };
+      activeElementRef.current = newElement;
       setCurrentElement(newElement);
     },
     [selectedColor, strokeWidth],
@@ -241,46 +226,47 @@ export default function AnnotationScreen() {
           return;
         }
         pts.push([x, y]);
-        renderBatchCountRef.current += 1;
-        // Batch SVG re-renders: only update React state every 2 points for freehand.
-        // The first points always render so the stroke appears immediately.
-        // All points are still captured in currentPointsRef — none are lost.
-        if (
-          renderBatchCountRef.current % 2 !== 0 &&
-          currentPointsRef.current.length > 4
-        ) {
-          return;
-        }
       } else {
         // For shapes, just update the end point
         currentPointsRef.current = [currentPointsRef.current[0], [x, y]];
       }
 
-      // Update React state with current points
-      setCurrentElement((prev) => {
-        if (!prev) return prev;
-        return { ...prev, points: [...currentPointsRef.current] };
-      });
+      // Retain every sample, but publish at display cadence rather than every
+      // other point (which leaves slow strokes visibly trailing the finger).
+      if (drawingFrameRef.current === null) {
+        drawingFrameRef.current = requestAnimationFrame(() => {
+          drawingFrameRef.current = null;
+          const active = activeElementRef.current;
+          if (active)
+            setCurrentElement({ ...active, points: [...currentPointsRef.current] });
+        });
+      }
     },
     [],
   );
 
-  const handlePanEnd = useCallback(() => {
+  const handlePanEnd = useCallback((x: number, y: number) => {
+    if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
-    setCurrentElement((prev) => {
-      if (prev && currentPointsRef.current.length > 0) {
-        // Use the complete points from ref; apply a final smoothing pass to
-        // freehand strokes so the committed line is free of touch jitter.
-        const finalPoints =
-          prev.type === "freehand"
-            ? smoothStrokePoints(currentPointsRef.current)
-            : [...currentPointsRef.current];
-        const finalElement = { ...prev, points: finalPoints };
-        setElements((els) => [...els, finalElement]);
-      }
-      currentPointsRef.current = [];
-      return null;
-    });
+    if (drawingFrameRef.current !== null)
+      cancelAnimationFrame(drawingFrameRef.current);
+    drawingFrameRef.current = null;
+    const active = activeElementRef.current;
+    if (active) {
+      const points = currentPointsRef.current;
+      const last = points[points.length - 1];
+      if (active.type !== "freehand")
+        currentPointsRef.current = [points[0], [x, y]];
+      else if (last && (last[0] !== x || last[1] !== y))
+        points.push([x, y]);
+      // Snapshot before clearing refs. Never mutate refs or commit another
+      // state update inside a React updater, which may execute later/replay.
+      const finalElement = { ...active, points: [...currentPointsRef.current] };
+      setElements((els) => [...els, finalElement]);
+    }
+    activeElementRef.current = null;
+    currentPointsRef.current = [];
+    setCurrentElement(null);
   }, []);
 
   const handleTapEnd = useCallback(
@@ -296,10 +282,11 @@ export default function AnnotationScreen() {
 
   // Drawing gestures (when not in zoom mode)
   const drawPanGesture = Gesture.Pan()
-    .minDistance(1)
-    .enabled(!isZoomMode)
+    .minDistance(0)
+    .maxPointers(1)
+    .enabled(!isZoomMode && selectedTool !== "text")
     // eslint-disable-next-line react-hooks/refs -- RNGH registers a deferred gesture callback; no ref is read here
-    .onStart((e) => {
+    .onBegin((e) => {
       runOnJS(handlePanStart)(e.x, e.y, selectedTool);
     })
     // eslint-disable-next-line react-hooks/refs -- ref access occurs only in the gesture callback
@@ -307,12 +294,12 @@ export default function AnnotationScreen() {
       runOnJS(handlePanUpdate)(e.x, e.y, selectedTool);
     })
     // eslint-disable-next-line react-hooks/refs -- ref access occurs only after the gesture ends
-    .onEnd(() => {
-      runOnJS(handlePanEnd)();
+    .onFinalize((e) => {
+      runOnJS(handlePanEnd)(e.x, e.y);
     });
 
   const tapGesture = Gesture.Tap()
-    .enabled(!isZoomMode)
+    .enabled(!isZoomMode && selectedTool === "text")
     .onEnd((e) => {
       runOnJS(handleTapEnd)(e.x, e.y, selectedTool);
     });
@@ -514,6 +501,10 @@ export default function AnnotationScreen() {
   const renderElement = (element: DrawingElement) => {
     const { id, type, color, strokeWidth: sw, points, text } = element;
 
+    if (type === "freehand" && points.length === 1) {
+      return <Circle key={id} cx={points[0][0]} cy={points[0][1]}
+        r={sw / 2} fill={color} />;
+    }
     if (type === "freehand" && points.length > 1) {
       const pathData = buildSmoothFreehandPath(points);
       return (
