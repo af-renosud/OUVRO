@@ -51,18 +51,14 @@ describe("Contractors BFF — mock mode (explicit)", () => {
     delete process.env.CONTRACTORS_MODE;
   });
 
-  it("GET returns a non-empty seeded contractor list", async () => {
-    await withServer({}, async (port) => {
+  it("ignores legacy mock setting and returns real data", async () => {
+    const wire = [{ id: "real-1", name: "Real contractor" }];
+    await withServer({ validateArchidocUrl: okValidate, listLive: async () => ({ data: { contractors: wire } }) }, async (port) => {
       const res = await fetch(`http://localhost:${port}/api/contractors`);
       assert.equal(res.status, 200);
       const data = (await res.json()) as { contractors: ContractorWire[] };
-      assert.ok(Array.isArray(data.contractors));
-      assert.ok(data.contractors.length >= 3);
-      for (const c of data.contractors) {
-        assert.equal(typeof c.id, "string");
-        assert.equal(typeof c.name, "string");
-        assert.ok(c.name.length > 0);
-      }
+      assert.deepEqual(data.contractors, wire);
+      assert.equal(res.headers.get("cache-control"), "no-store");
     });
   });
 });
@@ -90,7 +86,7 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
     );
   });
 
-  it("falls back to the seeded list when ARCHIDOC returns 404 (route not deployed)", async () => {
+  it("returns an explicit error when ARCHIDOC returns 404, never samples", async () => {
     await withServer(
       {
         validateArchidocUrl: okValidate,
@@ -101,10 +97,8 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
       },
       async (port) => {
         const res = await fetch(`http://localhost:${port}/api/contractors`);
-        assert.equal(res.status, 200);
-        const data = (await res.json()) as { contractors: ContractorWire[] };
-        assert.ok(data.contractors.length >= 3);
-        assert.equal(typeof data.contractors[0].name, "string");
+        assert.equal(res.status, 404);
+        assert.deepEqual(await res.json(), { error: "Failed to load contractors" });
       },
     );
   });
@@ -126,7 +120,7 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
     });
   });
 
-  it("invokes the ARCHIDOC URL guard in auto mode but skips it in mock mode", async () => {
+  it("always invokes the ARCHIDOC URL guard including legacy mock mode", async () => {
     let guardCalls = 0;
     const countingValidate = (
       _req: Request,
@@ -149,7 +143,7 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
         try {
           const res = await fetch(`http://localhost:${port}/api/contractors`);
           assert.equal(res.status, 200);
-          assert.equal(guardCalls, 1);
+          assert.equal(guardCalls, 2);
         } finally {
           delete process.env.CONTRACTORS_MODE;
         }

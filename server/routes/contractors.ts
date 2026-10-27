@@ -19,28 +19,11 @@ import {
  * token — the key must never reach the mobile client. This mirrors the Site
  * Reminders proxy.
  *
- * Modes:
- *   CONTRACTORS_MODE=auto  → (default) try ARCHIDOC `GET /api/ouvro/contractors`
- *                            with Bearer OUVRO_API_KEY. If ARCHIDOC responds
- *                            404 (route not deployed yet — verified missing on
- *                            2026-07-15), fall back to the seeded mock list so
- *                            the field UI never goes empty. As soon as ARCHIDOC
- *                            deploys the route, real data flows with no
- *                            redeploy needed. Any other upstream failure is
- *                            surfaced as an explicit error (no silent mock).
- *   CONTRACTORS_MODE=live  → proxy only; ARCHIDOC errors (incl. 404) surface.
- *   CONTRACTORS_MODE=mock  → in-memory seeded store only.
+ * Always returns live data or an explicit error, never sample contractors.
+ * Historical CONTRACTORS_MODE settings are intentionally ignored.
  */
 
 const CONTRACTORS_TIMEOUT_MS = 15_000;
-
-export type ContractorsMode = "mock" | "live" | "auto";
-
-function getMode(): ContractorsMode {
-  const mode = process.env.CONTRACTORS_MODE;
-  if (mode === "live" || mode === "mock") return mode;
-  return "auto";
-}
 
 export type ContractorWire = {
   id: string;
@@ -53,52 +36,6 @@ export type ContractorWire = {
   contact_email?: string;
   contact_mobile?: string;
 };
-
-// ---------------------------------------------------------------------------
-// Mock store
-// ---------------------------------------------------------------------------
-
-const MOCK_CONTRACTORS: ContractorWire[] = [
-  {
-    id: "ent-1",
-    name: "Batim Gros Œuvre",
-    town: "Nîmes",
-    postcode: "30000",
-    contact_name: "Karim Belaïd",
-  },
-  {
-    id: "ent-2",
-    name: "Électricité Cévenole",
-    town: "Alès",
-    postcode: "30100",
-    contact_name: "Sophie Durand",
-  },
-  {
-    id: "ent-3",
-    name: "Plomberie Gardoise",
-    town: "Uzès",
-    postcode: "30700",
-    contact_name: "Marc Reynaud",
-  },
-  {
-    id: "ent-4",
-    name: "Menuiseries du Sud",
-    town: "Montpellier",
-    postcode: "34000",
-    contact_name: "Claire Fabre",
-  },
-  {
-    id: "ent-5",
-    name: "Ateliers Peinture Provence",
-    town: "Avignon",
-    postcode: "84000",
-    contact_name: "Julien Roux",
-  },
-];
-
-function mockList(): ContractorWire[] {
-  return [...MOCK_CONTRACTORS];
-}
 
 // ---------------------------------------------------------------------------
 // Live proxy
@@ -174,37 +111,15 @@ export function createContractorsRouter(
   const effectiveList = deps.listLive ?? defaultListLive;
 
   const router = Router();
-  const guardUnlessMock = (
-    req: Request,
-    res: ExpressResponse,
-    next: NextFunction,
-  ) => {
-    if (getMode() === "mock") return next();
-    return effectiveValidate(req, res, next);
-  };
-
   router.get(
     "/contractors",
-    guardUnlessMock,
+    effectiveValidate,
     async (_req: Request, res: ExpressResponse) => {
+      res.setHeader("Cache-Control", "no-store");
       try {
-        const mode = getMode();
-        if (mode === "mock") {
-          return res.status(200).json({ contractors: mockList() });
-        }
         const archidocApiUrl: string = res.locals.archidocApiUrl;
         const result = await effectiveList(archidocApiUrl);
         if ("error" in result) {
-          if (mode === "auto" && result.status === 404) {
-            // ARCHIDOC hasn't deployed /api/ouvro/contractors yet — serve the
-            // seeded list so the field UI keeps working. Logged loudly so the
-            // gap stays visible; flips to live data automatically once the
-            // route exists.
-            console.warn(
-              "[Contractors] ARCHIDOC route missing (404) — serving seeded fallback list (mode=auto)",
-            );
-            return res.status(200).json({ contractors: mockList() });
-          }
           return res.status(result.status).json({ error: result.error });
         }
         return res.status(200).json(result.data);

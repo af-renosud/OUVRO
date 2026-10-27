@@ -2911,51 +2911,6 @@ import {
   Router as Router10
 } from "express";
 var CONTRACTORS_TIMEOUT_MS = 15e3;
-function getMode2() {
-  const mode = process.env.CONTRACTORS_MODE;
-  if (mode === "live" || mode === "mock") return mode;
-  return "auto";
-}
-var MOCK_CONTRACTORS = [
-  {
-    id: "ent-1",
-    name: "Batim Gros \u0152uvre",
-    town: "N\xEEmes",
-    postcode: "30000",
-    contact_name: "Karim Bela\xEFd"
-  },
-  {
-    id: "ent-2",
-    name: "\xC9lectricit\xE9 C\xE9venole",
-    town: "Al\xE8s",
-    postcode: "30100",
-    contact_name: "Sophie Durand"
-  },
-  {
-    id: "ent-3",
-    name: "Plomberie Gardoise",
-    town: "Uz\xE8s",
-    postcode: "30700",
-    contact_name: "Marc Reynaud"
-  },
-  {
-    id: "ent-4",
-    name: "Menuiseries du Sud",
-    town: "Montpellier",
-    postcode: "34000",
-    contact_name: "Claire Fabre"
-  },
-  {
-    id: "ent-5",
-    name: "Ateliers Peinture Provence",
-    town: "Avignon",
-    postcode: "84000",
-    contact_name: "Julien Roux"
-  }
-];
-function mockList2() {
-  return [...MOCK_CONTRACTORS];
-}
 function buildAuthHeaders2() {
   const headers = {
     "Content-Type": "application/json"
@@ -2995,28 +2950,15 @@ function createContractorsRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveList = deps.listLive ?? defaultListLive2;
   const router = Router10();
-  const guardUnlessMock = (req, res, next) => {
-    if (getMode2() === "mock") return next();
-    return effectiveValidate(req, res, next);
-  };
   router.get(
     "/contractors",
-    guardUnlessMock,
+    effectiveValidate,
     async (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
       try {
-        const mode = getMode2();
-        if (mode === "mock") {
-          return res.status(200).json({ contractors: mockList2() });
-        }
         const archidocApiUrl = res.locals.archidocApiUrl;
         const result = await effectiveList(archidocApiUrl);
         if ("error" in result) {
-          if (mode === "auto" && result.status === 404) {
-            console.warn(
-              "[Contractors] ARCHIDOC route missing (404) \u2014 serving seeded fallback list (mode=auto)"
-            );
-            return res.status(200).json({ contractors: mockList2() });
-          }
           return res.status(result.status).json({ error: result.error });
         }
         return res.status(200).json(result.data);

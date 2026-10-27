@@ -20,7 +20,7 @@ export interface ContractorListResult {
  * successful fetch and served as a fallback when the network is down.
  * Refreshes automatically on NetInfo reconnect.
  */
-class OfflineContractorsService {
+export class OfflineContractorsService {
   private cache: CachedContractorList | null = null;
   private store = new DurableQueueStore<CachedContractorList>(
     "ouvro_contractor_list",
@@ -29,19 +29,34 @@ class OfflineContractorsService {
   );
 
   private isInitialized = false;
-  private isRefreshing = false;
+  private refreshPromise: Promise<Contractor[]> | null = null;
+  private initializePromise: Promise<void> | null = null;
   private netInfoUnsubscribe: (() => void) | null = null;
 
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
+    if (!this.initializePromise) {
+      this.initializePromise = this.loadCache().finally(() => {
+        this.initializePromise = null;
+      });
+    }
+    return this.initializePromise;
+  }
+
+  private async loadCache(): Promise<void> {
     try {
       const entries = await this.store.load();
       this.cache = entries.find((e) => e.localId === CACHE_LOCAL_ID) ?? null;
+      // Discard the legacy seeded list; it is not safe to offer fake IDs offline.
+      if (this.cache?.contractors.some((c) => /^ent-[1-5]$/.test(c.id))) {
+        this.cache = null;
+        await this.store.save([]);
+      }
       this.isInitialized = true;
 
       this.netInfoUnsubscribe = NetInfo.addEventListener(
         (state: NetInfoState) => {
-          if (state.isConnected && !this.isRefreshing) {
+          if (state.isConnected) {
             this.refreshFromServer().catch(() => {});
           }
         },
@@ -64,18 +79,28 @@ class OfflineContractorsService {
     return this.cache;
   }
 
+  subscribe(listener: () => void): () => void {
+    return this.store.subscribe(listener);
+  }
+
   /**
    * Fetches the contractor list from the BFF and refreshes the durable
    * cache. Throws on failure so the caller can fall back to cached data.
    */
   async refreshFromServer(): Promise<Contractor[]> {
-    if (this.isRefreshing) {
-      // A refresh is already in flight; serve current knowledge.
-      return this.cache?.contractors ?? [];
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.fetchAndCache().finally(() => {
+        this.refreshPromise = null;
+      });
     }
-    this.isRefreshing = true;
-    try {
+    return this.refreshPromise;
+  }
+
+  private async fetchAndCache(): Promise<Contractor[]> {
       const fresh = await fetchContractors();
+      if (fresh.some((c) => /^ent-[1-5]$/.test(c.id))) {
+        throw new Error("Contractor endpoint returned legacy sample data.");
+      }
       const entry: CachedContractorList = {
         localId: CACHE_LOCAL_ID,
         contractors: fresh,
@@ -85,9 +110,6 @@ class OfflineContractorsService {
       await this.store.save([entry]);
       this.store.emit("listUpdated");
       return fresh;
-    } finally {
-      this.isRefreshing = false;
-    }
   }
 
   /**

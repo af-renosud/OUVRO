@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { OuvroScreenHeader } from "@/components/OuvroScreenHeader";
@@ -31,6 +31,7 @@ import { DictationButton } from "@/components/DictationButton";
 import { ProjectRoomsApiError, type ProjectFile } from "@/lib/archidoc-api";
 import {
   getContractorsOfflineFirst,
+  offlineContractorsService,
   type ContractorListResult,
 } from "@/lib/offline-contractors";
 import {
@@ -77,15 +78,28 @@ export default function SnagDetailsScreen() {
 
   const { mode, unlockMode } = useCaptureModeLock();
   const { addCapture } = useSnagSync();
+  const queryClient = useQueryClient();
+
+  useEffect(() => offlineContractorsService.subscribe(() => {
+    const cached = offlineContractorsService.getCached();
+    if (cached) {
+      queryClient.setQueryData<ContractorListResult>(["archidoc-contractors"], {
+        contractors: cached.contractors,
+        cachedAt: cached.cachedAt,
+        fromCache: false,
+      });
+    }
+  }), [queryClient]);
 
   const {
     data: contractorsResult,
     isLoading: contractorsLoading,
     isError: contractorsError,
+    refetch: refetchContractors,
   } = useQuery<ContractorListResult>({
     queryKey: ["archidoc-contractors"],
     queryFn: getContractorsOfflineFirst,
-    staleTime: 1000 * 60 * 10,
+    staleTime: 0,
   });
 
   const contractors = contractorsResult?.contractors ?? [];
@@ -582,7 +596,10 @@ export default function SnagDetailsScreen() {
 
         <ThemedText style={styles.label}>Entreprise / Lot</ThemedText>
         <Pressable
-          onPress={() => setShowContractorPicker(true)}
+          onPress={() => {
+            setShowContractorPicker(true);
+            void refetchContractors();
+          }}
           style={[
             styles.input,
             styles.pickerInput,
