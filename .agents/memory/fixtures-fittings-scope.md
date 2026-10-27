@@ -8,6 +8,6 @@ The owner wants Fiches to become F&F, connected to the project's fixtures and fi
 
 **How to apply:** Use ARCHIDOC's dedicated read-only F&F contract, not archive attachments or DQE items. The agreed dataset is all active items including drafts/unconfirmed choices, with separate status labels and no editing actions.
 
-The v1 handoff says production publication and real-file download verification are not yet confirmed. Do not report end-to-end readiness from development tests alone.
+Verify upstream publication separately from OUVRO publication and the installed phone build. An upstream development restart is not evidence of production readiness.
 
-**Why:** Upstream development restart does not publish the endpoints used by phones. The handoff explicitly requires coordinated production verification after ARCHIDOC confirms publication.
+**Why:** ARCHIDOC's live F&F endpoint and managed files became available while OUVRO's live proxy routes still returned 404. Check each layer rather than treating a working upstream as a completed mobile release.
