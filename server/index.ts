@@ -93,6 +93,7 @@ function setupRequestLogging(app: express.Application) {
       (pilotBoundaryEnabled() && path.startsWith("/api")) ||
       path.startsWith("/api/auth/archidoc") ||
       path.startsWith("/api/capture-pilot") ||
+      path.startsWith("/api/ff/") ||
       path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 

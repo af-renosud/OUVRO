@@ -3516,11 +3516,91 @@ function createProjectFilesRouter(deps = {}) {
 }
 var projectFilesRouter = createProjectFilesRouter();
 
-// server/routes/project-rooms-key.ts
+// server/routes/ff.ts
 import { Router as Router15 } from "express";
+function createFfRouter(transport = fetch) {
+  const router = Router15();
+  const segment = (value) => typeof value === "string" && value.length > 0 && value.length <= 500 && value !== "." && value !== ".." && !/[\x00-\x20/\\?#]/.test(value);
+  async function read(base, path2) {
+    const headers = archidocAuthHeaders("F&F");
+    if (!headers) return { status: 503, body: { error: "FF_INTEGRATION_UNAVAILABLE" } };
+    const response = await transport(`${base.replace(/\/$/, "")}${path2}`, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(15e3)
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      const status2 = [401, 404, 422, 503].includes(response.status) ? response.status : 502;
+      return { status: status2, body: { error: body ? "FF_REQUEST_FAILED" : "FF_INTEGRATION_UNAVAILABLE" } };
+    }
+    return { status: 200, body };
+  }
+  router.get("/ff/:projectId", requireArchidocUrl, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { projectId } = req.params;
+    if (!segment(projectId)) return res.status(400).json({ error: "INVALID_PROJECT_ID" });
+    try {
+      const result = await read(
+        res.locals.archidocApiUrl,
+        `/api/ouvro/projects/${encodeURIComponent(projectId)}/ff`
+      );
+      if (result.status !== 200) return res.status(result.status).json(result.body);
+      const b = result.body;
+      if (!b || b.version !== 1 || b.projectId !== projectId || !Array.isArray(b.items) || b.total !== b.items.length || b.pagination !== null || b.items.some((item) => !item || !Number.isSafeInteger(item.id) || item.projectId !== projectId || !["FIXTURE", "COLOUR", "FINISH"].includes(item.itemCategory) || !Array.isArray(item.files) || !Array.isArray(item.rooms) || !Array.isArray(item.options))) {
+        return res.status(502).json({ error: "FF_INVALID_RESPONSE" });
+      }
+      return res.json(b);
+    } catch {
+      return res.status(503).json({ error: "FF_INTEGRATION_UNAVAILABLE" });
+    }
+  });
+  router.get("/ff/:projectId/items/:itemId/files/:fileId", requireArchidocUrl, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { projectId, itemId, fileId } = req.params;
+    if (![projectId, itemId, fileId].every(segment) || !/^\d+$/.test(itemId))
+      return res.status(400).json({ error: "INVALID_FILE_ID" });
+    try {
+      const result = await read(
+        res.locals.archidocApiUrl,
+        `/api/ouvro/projects/${encodeURIComponent(projectId)}/ff/${itemId}/files/${encodeURIComponent(fileId)}`
+      );
+      if (result.status !== 200) return res.status(result.status).json(result.body);
+      const b = result.body;
+      let validUrl = false;
+      if (b && typeof b.url === "string") {
+        if (b.source === "inline") {
+          validUrl = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/.test(b.url);
+        } else if (["managed", "external"].includes(b.source)) {
+          try {
+            const url = new URL(b.url);
+            validUrl = ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
+          } catch {
+          }
+        }
+      }
+      if (!validUrl || b.id !== fileId || typeof b.name !== "string")
+        return res.status(502).json({ error: "FF_INVALID_FILE_RESPONSE" });
+      return res.json({
+        id: b.id,
+        name: b.name,
+        source: b.source,
+        url: b.url,
+        expiresInSeconds: b.expiresInSeconds
+      });
+    } catch {
+      return res.status(503).json({ error: "FF_FILE_UNAVAILABLE" });
+    }
+  });
+  return router;
+}
+var ffRouter = createFfRouter();
+
+// server/routes/project-rooms-key.ts
+import { Router as Router16 } from "express";
 var PROJECT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 function createProjectRoomsKeyRouter(upstream = (url, headers) => archidocFetch(url, { method: "GET", headers })) {
-  const router = Router15();
+  const router = Router16();
   router.get(
     "/project-rooms/key",
     requireArchidocUrl,
@@ -3577,7 +3657,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 };
 
 // server/oauth/dev-capture.ts
-import { Router as Router16 } from "express";
+import { Router as Router17 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -3748,7 +3828,7 @@ function publicState(state) {
   };
 }
 function createDevCaptureRouter(options = {}) {
-  const router = Router16(), persistence = options.store || store;
+  const router = Router17(), persistence = options.store || store;
   const transport = options.transport || fetch;
   const handler = (action) => async (req, res) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
@@ -3875,11 +3955,11 @@ function createDevCaptureRouter(options = {}) {
 var devCaptureRouter = createDevCaptureRouter();
 
 // server/oauth/pilot-page.ts
-import { Router as Router17 } from "express";
+import { Router as Router18 } from "express";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 function createPilotPageRouter() {
-  const router = Router17();
+  const router = Router18();
   router.get("/archidoc-pilot", (_req, res) => {
     res.set({
       "Cache-Control": "no-store",
@@ -3898,9 +3978,9 @@ function createPilotPageRouter() {
 }
 
 // server/oauth/normal-voice.ts
-import { Router as Router18 } from "express";
+import { Router as Router19 } from "express";
 function createNormalVoiceRouter(options) {
-  const router = Router18();
+  const router = Router19();
   const authorize = async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -3953,6 +4033,7 @@ async function registerRoutes(app2) {
     next();
   });
   app2.use("/api", pilotLegacyBoundary);
+  app2.use("/api", ffRouter);
   app2.use("/api", devCaptureRouter);
   app2.use("/api", aiRouter);
   app2.use("/api", archidocRouter);
@@ -4062,7 +4143,7 @@ function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
     const path2 = req.path;
-    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2 === "/api/project-rooms";
+    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2.startsWith("/api/ff/") || path2 === "/api/project-rooms";
     let capturedJsonResponse = void 0;
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {

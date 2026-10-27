@@ -6,4 +6,8 @@ The owner wants Fiches to become F&F, connected to the project's fixtures and fi
 
 **Why:** The existing attachment filenames provide insufficient context for field use.
 
-**How to apply:** Base the scope and data mapping on ARCHIDOC's F&F overview, which the owner will supply. Do not treat archive attachments as the F&F register or assume its schema.
+**How to apply:** Use ARCHIDOC's dedicated read-only F&F contract, not archive attachments or DQE items. The agreed dataset is all active items including drafts/unconfirmed choices, with separate status labels and no editing actions.
+
+The v1 handoff says production publication and real-file download verification are not yet confirmed. Do not report end-to-end readiness from development tests alone.
+
+**Why:** Upstream development restart does not publish the endpoints used by phones. The handoff explicitly requires coordinated production verification after ARCHIDOC confirms publication.

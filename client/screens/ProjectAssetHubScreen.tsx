@@ -84,7 +84,7 @@ const assetButtons: AssetButtonConfig[] = [
   },
   {
     id: "fiches",
-    label: "FICHES",
+    label: "F&F",
     icon: "paperclip",
     color: BUTTON_ICON_COLOR,
     bgColor: BUTTON_BG_COLOR,
@@ -295,11 +295,7 @@ export default function ProjectAssetHubScreen() {
       case "links":
         return !!(project.photosUrl || project.model3dUrl || project.tour3dUrl);
       case "fiches":
-        // Fiches now live in the file archive (dqe-items / fixture-spec
-        // categories), fetched on the FICHES screen itself — the project
-        // detail payload no longer carries per-item attachments, so gating
-        // on them would grey the button out everywhere. The screen shows a
-        // clear empty state when the project has no fiches.
+        // F&F loads its own read-only project envelope, including empty/error states.
         return true;
       case "drive":
         return !!project.googleDriveUrl;
