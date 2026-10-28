@@ -214,7 +214,11 @@ export default function RootStackNavigator() {
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen name="ProjectFiles" component={ProjectFilesScreen} />
-      <Stack.Screen name="DQEBrowser" component={DQEBrowserScreen} />
+      <Stack.Screen
+        name="DQEBrowser"
+        component={DQEBrowserScreen}
+        options={{ headerBackTitle: "Projet" }}
+      />
       <Stack.Screen name="SiteReminders" component={SiteRemindersScreen} />
       <Stack.Screen name="ProjectLinks" component={ProjectLinksScreen} />
       <Stack.Screen name="PlansScreen" component={PlansScreen} />

@@ -1,682 +1,591 @@
-import React, { useState, useMemo } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useState,
+} from "react";
 import {
-  View,
-  StyleSheet,
-  Pressable,
   FlatList,
-  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
   ScrollView,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import {
+  useNavigation,
+  usePreventRemove,
+  useRoute,
+  type RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useQuery } from "@tanstack/react-query";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
+import { DQESelectionSheet } from "@/components/dqe/DQESelectionSheet";
+import { DQEResultCard } from "@/components/dqe/DQEResultCard";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  Spacing,
-  BorderRadius,
-  Typography,
-  BrandColors,
-} from "@/constants/theme";
-import {
-  fetchProjectById,
-  getUniqueLotCodes,
-  type DQEItem,
-} from "@/lib/archidoc-api";
+import { fetchProjectById } from "@/lib/archidoc-api";
 import {
   getContractorsOfflineFirst,
+  offlineContractorsService,
   type ContractorListResult,
 } from "@/lib/offline-contractors";
+import {
+  buildDQEFacets,
+  contractorFromKey,
+  contractorKey,
+  contractorLabel,
+  dqeBrowseReducer,
+  filterDQEItems,
+  hasDQEFilters,
+  initialDQEState,
+  itemContractorId,
+  type DQEFilters,
+} from "@/lib/dqe-filters";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import { useHeaderHeight } from "@react-navigation/elements";
+import { styles } from "./dqe-browser.styles";
 
-type FilterType = "lot" | "contractor";
+const CONTRACTOR_QUERY_KEY = ["archidoc-contractors"];
 
 export default function DQEBrowserScreen() {
+  const route = useRoute<RouteProp<RootStackParamList, "DQEBrowser">>();
+  // Remount the complete browsing session if a mounted route changes project.
+  return <ProjectDQEBrowser key={route.params.projectId} {...route.params} />;
+}
+
+function ProjectDQEBrowser({
+  projectId,
+  projectName,
+}: RootStackParamList["DQEBrowser"]) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route = useRoute<RouteProp<RootStackParamList, "DQEBrowser">>();
-  const { projectId, projectName } = route.params;
-
-  const [selectedLot, setSelectedLot] = useState<string | null>(null);
-  const [selectedContractor, setSelectedContractor] = useState<string | null>(
-    null,
+  const queryClient = useQueryClient();
+  const [state, dispatch] = useReducer(
+    dqeBrowseReducer,
+    projectId,
+    initialDQEState,
   );
-  const [activeFilter, setActiveFilter] = useState<FilterType>("lot");
-  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
-
-  const {
-    data: project,
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
+  const [sheet, setSheet] = useState<"lot" | "contractor" | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const projectQuery = useQuery({
     queryKey: ["/api/projects", projectId],
     queryFn: () => fetchProjectById(projectId),
     staleTime: 1000 * 60 * 5,
   });
+  const contractorQuery = useQuery<ContractorListResult>({
+    queryKey: CONTRACTOR_QUERY_KEY,
+    queryFn: getContractorsOfflineFirst,
+    staleTime: 1000 * 60 * 10,
+  });
 
-  const { data: contractorsResult, isError: contractorsError } =
-    useQuery<ContractorListResult>({
-      queryKey: ["archidoc-contractors"],
-      queryFn: getContractorsOfflineFirst,
-      staleTime: 1000 * 60 * 10,
+  useEffect(() => {
+    // Reconnect refreshes happen in the service, outside React Query.
+    return offlineContractorsService.subscribe(() => {
+      const cached = offlineContractorsService.getCached();
+      if (cached)
+        queryClient.setQueryData<ContractorListResult>(CONTRACTOR_QUERY_KEY, {
+          contractors: cached.contractors,
+          cachedAt: cached.cachedAt,
+          fromCache: false,
+        });
     });
+  }, [queryClient]);
 
-  const contractors = contractorsResult?.contractors ?? [];
-  const contractorsFromCache = contractorsResult?.fromCache ?? false;
-
-  const contractorMap = useMemo(() => {
-    const map = new Map<string, string>();
-    contractors.forEach((c) => {
-      map.set(c.id, c.name);
+  const backWithinDQE = useCallback(() => {
+    if (expandedId !== null) setExpandedId(null);
+    else dispatch({ type: "modify" });
+  }, [expandedId]);
+  // Native back, swipe-back and Android hardware back follow the same hierarchy.
+  usePreventRemove(
+    state.mode === "results" && !projectQuery.isError && !!projectQuery.data,
+    backWithinDQE,
+  );
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerLeft: () => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            state.mode === "results"
+              ? expandedId !== null
+                ? "Revenir aux résultats"
+                : "Revenir aux filtres"
+              : "Revenir au projet"
+          }
+          onPress={() => {
+            if (state.mode === "results") backWithinDQE();
+            else navigation.goBack();
+          }}
+          style={styles.iconButton}
+        >
+          <Feather name="chevron-left" size={26} color={theme.text} />
+        </Pressable>
+      ),
     });
-    return map;
-  }, [contractors]);
+  }, [navigation, state.mode, expandedId, backWithinDQE, theme.text]);
 
-  const items = project?.items || [];
-  const lotCodes = useMemo(() => getUniqueLotCodes(items), [items]);
-
-  const lotContractors = project?.lotContractors || {};
-
-  const getContractorForItem = (item: DQEItem): string | null => {
-    if (item.assignedContractorId) return item.assignedContractorId;
-    return lotContractors[item.lotCode] || null;
+  const project = projectQuery.data;
+  const names = useMemo(
+    () =>
+      new Map(
+        (contractorQuery.data?.contractors ?? []).map((contractor) => [
+          contractor.id,
+          contractor.name,
+        ]),
+      ),
+    [contractorQuery.data],
+  );
+  const visibleFilters = state.mode === "results" ? state.applied : state.draft;
+  const matches = useMemo(
+    () =>
+      filterDQEItems(
+        project?.items ?? [],
+        project?.lotContractors ?? {},
+        visibleFilters,
+      ),
+    [project, visibleFilters],
+  );
+  const facets = useMemo(
+    () =>
+      buildDQEFacets(
+        project?.items ?? [],
+        project?.lotContractors ?? {},
+        state.draft,
+        names,
+      ),
+    [project, state.draft, names],
+  );
+  const hasUnknownNames = (project?.items ?? []).some((item) => {
+    const id = itemContractorId(item, project?.lotContractors ?? {});
+    return id !== null && !names.get(id)?.trim();
+  });
+  const selectedContractorKey = state.draft.contractor
+    ? contractorKey(
+        state.draft.contractor.kind === "assigned"
+          ? state.draft.contractor.id
+          : null,
+      )
+    : null;
+  const selectedContractorLabel = (filters: DQEFilters) =>
+    filters.contractor
+      ? contractorLabel(
+          filters.contractor.kind === "assigned" ? filters.contractor.id : null,
+          names,
+        )
+      : "Toutes les entreprises";
+  const edit = (change: Partial<DQEFilters>) =>
+    dispatch({ type: "edit", filters: { ...state.draft, ...change } });
+  const reset = () => {
+    setExpandedId(null);
+    dispatch({ type: "reset" });
   };
+  const modify = () => {
+    setExpandedId(null);
+    dispatch({ type: "modify" });
+  };
+  const primaryButton = (
+    label: string,
+    onPress: () => void,
+    disabled = false,
+  ) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.primary,
+        { backgroundColor: theme.primary, opacity: disabled ? 0.45 : 1 },
+      ]}
+    >
+      <ThemedText style={[styles.primaryText, { color: theme.buttonText }]}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+  const link = (label: string, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.secondary}
+    >
+      <ThemedText type="link">{label}</ThemedText>
+    </Pressable>
+  );
+  const context = (
+    <ThemedText
+      type="small"
+      style={[styles.context, { color: theme.textSecondary }]}
+    >
+      {project?.name || projectName} · DQE
+    </ThemedText>
+  );
+  const notice =
+    contractorQuery.isError ||
+    contractorQuery.data?.fromCache ||
+    contractorQuery.isPending ||
+    hasUnknownNames ? (
+      <View style={[styles.notice, { borderColor: theme.border }]}>
+        <ThemedText type="small" accessibilityLiveRegion="polite">
+          {contractorQuery.isPending
+            ? "Chargement des noms d’entreprises…"
+            : contractorQuery.data?.fromCache
+              ? "Noms d’entreprises issus de la dernière synchronisation. Les articles DQE ne disposent pas d’un cache hors ligne durable."
+              : contractorQuery.isError
+                ? "Noms d’entreprises indisponibles. Les affectations restent consultables par identifiant."
+                : "Certains noms d’entreprises sont indisponibles. Ces articles restent attribués : leur identifiant est affiché."}
+        </ThemedText>
+        {!contractorQuery.isPending
+          ? link("Réessayer les noms", () => {
+              void contractorQuery.refetch();
+            })
+          : null}
+      </View>
+    ) : null;
 
-  const uniqueContractors = useMemo(() => {
-    const contractorSet = new Map<string, string>();
-    items.forEach((item) => {
-      const contractorId = getContractorForItem(item);
-      if (contractorId) {
-        contractorSet.set(contractorId, contractorId);
-      }
+  const filterControl = (
+    title: string,
+    label: string,
+    count: number,
+    kind: "lot" | "contractor",
+  ) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title} : ${label}. ${count} choix. Ouvrir la sélection`}
+      onPress={() => {
+        Keyboard.dismiss();
+        setSheet(kind);
+      }}
+      style={[
+        styles.selector,
+        { backgroundColor: theme.backgroundDefault, borderColor: theme.border },
+      ]}
+    >
+      <View style={styles.selectorText}>
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>
+          {title} · {count} choix
+        </ThemedText>
+        <ThemedText type="h3">{label}</ThemedText>
+      </View>
+      <Feather name="chevron-down" size={22} color={theme.primary} />
+    </Pressable>
+  );
+  const discovery = (
+    <>
+      {context}
+      <ThemedText type="h1" accessibilityRole="header" style={styles.title}>
+        Trouver un article DQE
+      </ThemedText>
+      <ThemedText style={[styles.guidance, { color: theme.textSecondary }]}>
+        Recherchez un article, choisissez un lot ou une entreprise. Vous pouvez
+        combiner les critères.
+      </ThemedText>
+      <ThemedText type="small" style={{ marginBottom: 8 }}>
+        Description ou référence
+      </ThemedText>
+      <View
+        style={[
+          styles.search,
+          {
+            borderColor: theme.border,
+            backgroundColor: theme.backgroundDefault,
+          },
+        ]}
+      >
+        <Feather name="search" size={20} color={theme.textSecondary} />
+        <TextInput
+          accessibilityLabel="Rechercher une description, un identifiant, un lot ou une étape"
+          placeholder="Description, identifiant, lot, étape"
+          placeholderTextColor={theme.textTertiary}
+          value={state.draft.search}
+          onChangeText={(search) => edit({ search })}
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={Keyboard.dismiss}
+          style={[styles.input, { color: theme.text }]}
+        />
+        {state.draft.search ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Effacer la recherche"
+            onPress={() => edit({ search: "" })}
+            style={styles.iconButton}
+          >
+            <Feather name="x" size={20} color={theme.text} />
+          </Pressable>
+        ) : null}
+      </View>
+      {filterControl(
+        "Lot",
+        state.draft.lot === null
+          ? "Tous les lots"
+          : state.draft.lot
+            ? `Lot ${state.draft.lot}`
+            : "Lot non renseigné",
+        facets.lots.length,
+        "lot",
+      )}
+      {filterControl(
+        "Entreprise",
+        selectedContractorLabel(state.draft),
+        facets.contractors.length,
+        "contractor",
+      )}
+      {notice}
+      <ThemedText
+        type="small"
+        style={{ color: theme.textSecondary, marginTop: 8 }}
+      >
+        Les sélections se croisent. Aucun article n’est affiché avant votre
+        validation.
+      </ThemedText>
+      {primaryButton(
+        `Afficher les résultats (${matches.length})`,
+        () => {
+          Keyboard.dismiss();
+          dispatch({ type: "apply" });
+        },
+        !hasDQEFilters(state.draft),
+      )}
+      {!hasDQEFilters(state.draft) ? (
+        <ThemedText
+          type="small"
+          style={{ color: theme.textSecondary, marginTop: 8 }}
+        >
+          Ajoutez au moins un critère, ou choisissez « Voir tout ».
+        </ThemedText>
+      ) : (
+        link("Réinitialiser les filtres", reset)
+      )}
+      {link(`Voir tout (${project?.items?.length ?? 0} articles)`, () => {
+        Keyboard.dismiss();
+        dispatch({ type: "viewAll" });
+      })}
+    </>
+  );
+  const chips: { field: keyof DQEFilters; label: string }[] = [];
+  if (state.applied.search.trim())
+    chips.push({
+      field: "search",
+      label: `Recherche : ${state.applied.search.trim()}`,
     });
-    return Array.from(contractorSet.keys()).sort();
-  }, [items, lotContractors]);
-
-  const filteredItems = useMemo(() => {
-    let result = items;
-    if (activeFilter === "lot" && selectedLot) {
-      result = result.filter((item) => item.lotCode === selectedLot);
-    }
-    if (activeFilter === "contractor" && selectedContractor) {
-      result = result.filter(
-        (item) => getContractorForItem(item) === selectedContractor,
-      );
-    }
-    return result;
-  }, [items, selectedLot, selectedContractor, lotContractors, activeFilter]);
-
-  const renderFilterTab = (type: FilterType, label: string, count: number) => {
-    const isActive = activeFilter === type;
-    return (
-      <Pressable
-        style={[
-          styles.filterTab,
-          isActive && { backgroundColor: BrandColors.primary },
-        ]}
-        onPress={() => setActiveFilter(type)}
+  if (state.applied.lot !== null)
+    chips.push({
+      field: "lot",
+      label: state.applied.lot
+        ? `Lot ${state.applied.lot}`
+        : "Lot non renseigné",
+    });
+  if (state.applied.contractor)
+    chips.push({
+      field: "contractor",
+      label: selectedContractorLabel(state.applied),
+    });
+  const resultHeader = (
+    <>
+      {context}
+      <ThemedText
+        type="h1"
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        style={styles.title}
       >
-        <ThemedText
-          style={[
-            styles.filterTabText,
-            isActive ? { color: "#FFFFFF" } : { color: theme.textSecondary },
-          ]}
-        >
-          {label} ({count})
-        </ThemedText>
-      </Pressable>
-    );
-  };
-
-  const renderLotTab = (lot: string) => {
-    const isActive = selectedLot === lot;
-    return (
-      <Pressable
-        key={lot}
-        style={[
-          styles.optionTab,
-          isActive && { backgroundColor: BrandColors.primary },
-        ]}
-        onPress={() => setSelectedLot(isActive ? null : lot)}
-      >
-        <ThemedText
-          style={[
-            styles.optionTabText,
-            isActive ? { color: "#FFFFFF" } : { color: theme.textSecondary },
-          ]}
-        >
-          {lot}
-        </ThemedText>
-      </Pressable>
-    );
-  };
-
-  const getContractorDisplayName = (contractorId: string | null): string => {
-    if (!contractorId) return "Non assigné";
-    const name = contractorMap.get(contractorId);
-    if (name) return name;
-    return "Non assigné";
-  };
-
-  const renderContractorTab = (contractorId: string) => {
-    const isActive = selectedContractor === contractorId;
-    return (
-      <Pressable
-        key={contractorId}
-        style={[
-          styles.optionTab,
-          isActive && { backgroundColor: BrandColors.primary },
-        ]}
-        onPress={() => setSelectedContractor(isActive ? null : contractorId)}
-      >
-        <ThemedText
-          style={[
-            styles.optionTabText,
-            isActive ? { color: "#FFFFFF" } : { color: theme.textSecondary },
-          ]}
-          numberOfLines={1}
-        >
-          {getContractorDisplayName(contractorId)}
-        </ThemedText>
-      </Pressable>
-    );
-  };
-
-  const truncateText = (text: string, maxLength: number = 50): string => {
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength).trim() + "...";
-  };
-
-  const renderItem = ({ item, index }: { item: DQEItem; index: number }) => {
-    const isExpanded = expandedItemId === item.id;
-    const contractorId = getContractorForItem(item);
-    const itemNumber = index + 1;
-    const showLotBadge = activeFilter !== "lot" || !selectedLot;
-
-    return (
-      <Pressable
-        style={[
-          styles.itemCard,
-          { backgroundColor: theme.backgroundSecondary },
-        ]}
-        onPress={() => setExpandedItemId(isExpanded ? null : item.id)}
-      >
-        <View style={styles.itemHeader}>
-          <View
+        {matches.length} article{matches.length !== 1 ? "s" : ""}
+      </ThemedText>
+      <View style={styles.chips}>
+        {chips.map(({ field, label }) => (
+          <Pressable
+            key={field}
+            accessibilityRole="button"
+            accessibilityLabel={`Retirer le filtre ${label}`}
+            onPress={() => {
+              setExpandedId(null);
+              dispatch({ type: "remove", field });
+            }}
             style={[
-              styles.itemNumberBadge,
-              { backgroundColor: theme.backgroundTertiary },
+              styles.chip,
+              {
+                borderColor: theme.border,
+                backgroundColor: theme.backgroundDefault,
+              },
             ]}
           >
-            <ThemedText
-              style={[styles.itemNumberText, { color: theme.textSecondary }]}
-            >
-              {itemNumber}
+            <ThemedText type="small" style={styles.chipText}>
+              {label}
             </ThemedText>
-          </View>
-          <View style={styles.itemTitleContainer}>
-            <ThemedText
-              style={[styles.itemTitle, { color: theme.text }]}
-              numberOfLines={isExpanded ? undefined : 1}
-            >
-              {isExpanded
-                ? item.description
-                : truncateText(item.description, 45)}
-            </ThemedText>
-            {!isExpanded ? (
-              <View style={styles.compactMeta}>
-                {showLotBadge ? (
-                  <View
-                    style={[
-                      styles.metaBadge,
-                      { backgroundColor: BrandColors.primary },
-                    ]}
-                  >
-                    <ThemedText style={styles.metaBadgeText}>
-                      {item.lotCode}
-                    </ThemedText>
-                  </View>
-                ) : null}
-                <View
-                  style={[
-                    styles.metaBadge,
-                    { backgroundColor: theme.backgroundTertiary },
-                  ]}
-                >
-                  <ThemedText
-                    style={[
-                      styles.metaBadgeTextDark,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    {item.quantity} {item.unit}
-                  </ThemedText>
-                </View>
-              </View>
-            ) : null}
-          </View>
-          <Feather
-            name={isExpanded ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={theme.textTertiary}
-          />
-        </View>
-
-        {isExpanded ? (
-          <View style={styles.itemDetails}>
-            <View style={styles.expandedMetaRow}>
-              {showLotBadge ? (
-                <View
-                  style={[
-                    styles.metaBadgeLarge,
-                    { backgroundColor: BrandColors.primary },
-                  ]}
-                >
-                  <ThemedText style={styles.metaBadgeText}>
-                    {item.lotCode}
-                  </ThemedText>
-                </View>
-              ) : null}
-              <View
-                style={[
-                  styles.metaBadgeLarge,
-                  { backgroundColor: theme.backgroundTertiary },
-                ]}
-              >
-                <ThemedText
-                  style={[styles.metaBadgeTextDark, { color: theme.text }]}
-                >
-                  {item.quantity} {item.unit}
-                </ThemedText>
-              </View>
-            </View>
-            {item.zone ? (
-              <View style={styles.detailRow}>
-                <ThemedText
-                  style={[styles.detailLabel, { color: theme.textSecondary }]}
-                >
-                  Zone:
-                </ThemedText>
-                <ThemedText style={[styles.detailValue, { color: theme.text }]}>
-                  {item.zone}
-                </ThemedText>
-              </View>
-            ) : null}
-            {item.stageCode ? (
-              <View style={styles.detailRow}>
-                <ThemedText
-                  style={[styles.detailLabel, { color: theme.textSecondary }]}
-                >
-                  Étape:
-                </ThemedText>
-                <ThemedText style={[styles.detailValue, { color: theme.text }]}>
-                  {item.stageCode}
-                </ThemedText>
-              </View>
-            ) : null}
-            <View style={styles.detailRow}>
-              <ThemedText
-                style={[styles.detailLabel, { color: theme.textSecondary }]}
-              >
-                Entreprise:
-              </ThemedText>
-              <ThemedText
-                style={[
-                  styles.detailValue,
-                  {
-                    color: theme.text,
-                    fontStyle: contractorId ? "normal" : "italic",
-                  },
-                ]}
-              >
-                {getContractorDisplayName(contractorId)}
-              </ThemedText>
-            </View>
-            {item.notes ? (
-              <View style={styles.notesContainer}>
-                <ThemedText
-                  style={[styles.detailLabel, { color: theme.textSecondary }]}
-                >
-                  Notes:
-                </ThemedText>
-                <ThemedText style={[styles.notesText, { color: theme.text }]}>
-                  {item.notes}
-                </ThemedText>
-              </View>
-            ) : null}
-          </View>
+            <Feather name="x" size={18} color={theme.textSecondary} />
+          </Pressable>
+        ))}
+        {!chips.length ? (
+          <ThemedText type="small">Tous les articles du projet</ThemedText>
         ) : null}
-      </Pressable>
-    );
-  };
-
-  const renderEmptyState = () => (
-    <View style={styles.emptyContainer}>
-      <Feather name="list" size={64} color={theme.textTertiary} />
-      <ThemedText style={[styles.emptyTitle, { color: theme.text }]}>
-        Aucun Article DQE
-      </ThemedText>
-      <ThemedText style={[styles.emptyText, { color: theme.textSecondary }]}>
-        {selectedLot || selectedContractor
-          ? "Aucun article correspondant aux filtres"
-          : "Ce projet n'a pas encore d'articles DQE"}
-      </ThemedText>
-    </View>
+      </View>
+      <View style={styles.actions}>
+        {link("Modifier les filtres", modify)}
+        {link("Tout réinitialiser", reset)}
+      </View>
+      {notice}
+    </>
   );
 
-  if (error) {
-    return (
-      <BackgroundView style={styles.container}>
-        <View
-          style={[styles.content, { paddingTop: headerHeight + Spacing.md }]}
-        >
-          <View style={styles.errorContainer}>
-            <Feather name="alert-circle" size={64} color={theme.textTertiary} />
-            <ThemedText
-              style={[styles.errorText, { color: theme.textSecondary }]}
-            >
-              {(error as Error).message || "Échec du chargement"}
-            </ThemedText>
-            <Pressable
-              style={[
-                styles.retryButton,
-                { backgroundColor: BrandColors.primary },
-              ]}
-              onPress={() => refetch()}
-            >
-              <ThemedText style={styles.retryText}>Réessayer</ThemedText>
-            </Pressable>
-          </View>
-        </View>
-      </BackgroundView>
-    );
-  }
-
-  return (
-    <BackgroundView style={styles.container}>
-      <View style={[styles.content, { paddingTop: headerHeight + Spacing.sm }]}>
-        <View style={styles.filterRow}>
-          {renderFilterTab("lot", "Lot", lotCodes.length)}
-          {renderFilterTab(
-            "contractor",
-            "Entreprise",
-            uniqueContractors.length,
-          )}
-        </View>
-
-        {activeFilter === "lot" && lotCodes.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.optionScroll}
-            contentContainerStyle={styles.optionContainer}
-          >
-            {lotCodes.map(renderLotTab)}
-          </ScrollView>
-        ) : null}
-
-        {activeFilter === "contractor" && uniqueContractors.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.optionScroll}
-            contentContainerStyle={styles.optionContainer}
-          >
-            {uniqueContractors.map(renderContractorTab)}
-          </ScrollView>
-        ) : null}
-
-        {activeFilter === "contractor" && uniqueContractors.length === 0 ? (
-          <View style={styles.noFilterData}>
-            <ThemedText
-              style={[styles.noFilterText, { color: theme.textSecondary }]}
-            >
-              Aucune entreprise assignée
-            </ThemedText>
-          </View>
-        ) : null}
-
-        {activeFilter === "contractor" && contractorsFromCache ? (
-          <View style={styles.noFilterData}>
-            <ThemedText
-              style={[styles.noFilterText, { color: theme.textSecondary }]}
-            >
-              Noms d&apos;entreprises hors ligne (dernière synchro connue).
-            </ThemedText>
-          </View>
-        ) : null}
-
-        {activeFilter === "contractor" && contractorsError ? (
-          <View style={styles.noFilterData}>
-            <ThemedText
-              style={[styles.noFilterText, { color: theme.textSecondary }]}
-            >
-              Impossible de charger les noms des entreprises — vérifiez la
-              connexion.
-            </ThemedText>
-          </View>
-        ) : null}
-
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={BrandColors.primary} />
-            <ThemedText
-              style={[styles.loadingText, { color: theme.textSecondary }]}
-            >
-              Chargement DQE...
-            </ThemedText>
-          </View>
-        ) : (
-          <FlatList
-            data={filteredItems}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: insets.bottom + Spacing.xl },
-            ]}
-            ListEmptyComponent={renderEmptyState}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
+  let body: React.ReactNode;
+  if (projectQuery.isPending) {
+    body = (
+      <View
+        style={styles.state}
+        accessibilityLabel="Chargement du DQE"
+        accessibilityRole="progressbar"
+      >
+        <ThemedText type="h2">Chargement du DQE…</ThemedText>
+        {[0, 1, 2].map((key) => (
+          <View
+            key={key}
+            style={[styles.skeleton, { backgroundColor: theme.borderLight }]}
           />
+        ))}
+      </View>
+    );
+  } else if (projectQuery.isError || !project) {
+    body = (
+      <View style={styles.state}>
+        <Feather name="alert-circle" size={36} color={theme.primary} />
+        <ThemedText type="h2">
+          {projectQuery.isError ? "DQE indisponible" : "Projet introuvable"}
+        </ThemedText>
+        <ThemedText>
+          {projectQuery.isError
+            ? "Impossible de charger le projet. Vérifiez votre connexion puis réessayez. Aucun cache DQE hors ligne durable n’est disponible."
+            : "Ce projet n’est plus disponible ou vous n’y avez plus accès."}
+        </ThemedText>
+        {primaryButton(
+          projectQuery.isFetching ? "Nouvelle tentative…" : "Réessayer",
+          () => {
+            void projectQuery.refetch();
+          },
+          projectQuery.isFetching,
+        )}
+        {link("Revenir au projet", () => navigation.goBack())}
+      </View>
+    );
+  } else if (!project.items?.length) {
+    body = (
+      <View style={styles.state}>
+        {context}
+        <Feather name="file-text" size={36} color={theme.primary} />
+        <ThemedText type="h2">Aucun article DQE</ThemedText>
+        <ThemedText>
+          Ce projet ne contient pas encore d’articles DQE.
+        </ThemedText>
+        {primaryButton(
+          projectQuery.isFetching ? "Actualisation…" : "Actualiser",
+          () => {
+            void projectQuery.refetch();
+          },
+          projectQuery.isFetching,
         )}
       </View>
+    );
+  } else body = discovery;
+
+  return (
+    <BackgroundView>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={[
+          styles.page,
+          {
+            paddingTop: headerHeight + 16,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
+        {state.mode === "results" &&
+        !projectQuery.isPending &&
+        !projectQuery.isError &&
+        !!project?.items?.length ? (
+          <FlatList
+            data={matches}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: insets.bottom + 32 },
+            ]}
+            ListHeaderComponent={resultHeader}
+            renderItem={({ item }) => (
+              <DQEResultCard
+                item={item}
+                contractor={contractorLabel(
+                  itemContractorId(item, project.lotContractors ?? {}),
+                  names,
+                )}
+                expanded={expandedId === item.id}
+                onToggle={() =>
+                  setExpandedId(expandedId === item.id ? null : item.id)
+                }
+              />
+            )}
+            ListEmptyComponent={
+              <View style={styles.state}>
+                <Feather name="search" size={36} color={theme.primary} />
+                <ThemedText type="h2">Aucun article correspondant</ThemedText>
+                <ThemedText>
+                  Essayez une autre recherche ou élargissez vos filtres.
+                </ThemedText>
+                {primaryButton("Modifier les filtres", modify)}
+                {link("Réinitialiser", reset)}
+              </View>
+            }
+          />
+        ) : (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: insets.bottom + 32 },
+            ]}
+          >
+            {body}
+          </ScrollView>
+        )}
+      </KeyboardAvoidingView>
+      {sheet ? (
+        <DQESelectionSheet
+          key={sheet}
+          title={sheet === "lot" ? "Choisir un lot" : "Choisir une entreprise"}
+          allLabel={
+            sheet === "lot" ? "Tous les lots" : "Toutes les entreprises"
+          }
+          options={sheet === "lot" ? facets.lots : facets.contractors}
+          totalCount={(sheet === "lot"
+            ? facets.lots
+            : facets.contractors
+          ).reduce((sum, option) => sum + option.count, 0)}
+          selectedKey={
+            sheet === "lot" ? state.draft.lot : selectedContractorKey
+          }
+          onSelect={(key) =>
+            edit(
+              sheet === "lot"
+                ? { lot: key }
+                : { contractor: key === null ? null : contractorFromKey(key) },
+            )
+          }
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
     </BackgroundView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    flex: 1,
-  },
-  filterRow: {
-    flexDirection: "row",
-    paddingHorizontal: Spacing.lg,
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  filterTab: {
-    flex: 1,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.md,
-    backgroundColor: "rgba(0,0,0,0.05)",
-    alignItems: "center",
-  },
-  filterTabText: {
-    ...Typography.caption,
-    fontWeight: "600",
-  },
-  optionScroll: {
-    maxHeight: 44,
-  },
-  optionContainer: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  optionTab: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.full,
-    backgroundColor: "rgba(0,0,0,0.05)",
-  },
-  optionTabText: {
-    ...Typography.caption,
-    fontWeight: "600",
-  },
-  noFilterData: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  noFilterText: {
-    ...Typography.caption,
-    fontStyle: "italic",
-  },
-  listContent: {
-    paddingHorizontal: Spacing.sm,
-    paddingTop: Spacing.sm,
-  },
-  itemCard: {
-    padding: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  itemHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: Spacing.sm,
-  },
-  itemNumberBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  itemNumberText: {
-    ...Typography.caption,
-    fontWeight: "700",
-  },
-  itemTitleContainer: {
-    flex: 1,
-    gap: Spacing.xs,
-  },
-  itemTitle: {
-    ...Typography.body,
-    fontWeight: "500",
-    lineHeight: 20,
-  },
-  compactMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    flexWrap: "wrap",
-    marginTop: 2,
-  },
-  metaBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.full,
-  },
-  metaBadgeLarge: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-  },
-  metaBadgeText: {
-    fontSize: 10,
-    color: "#FFFFFF",
-    fontWeight: "600",
-  },
-  metaBadgeTextDark: {
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  expandedMetaRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  itemDetails: {
-    marginTop: Spacing.md,
-    marginLeft: 0,
-    gap: Spacing.sm,
-  },
-  detailRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-  },
-  detailLabel: {
-    ...Typography.caption,
-    width: 70,
-  },
-  detailValue: {
-    ...Typography.body,
-    flex: 1,
-  },
-  notesContainer: {
-    marginTop: Spacing.sm,
-  },
-  notesText: {
-    ...Typography.caption,
-    marginTop: Spacing.xs,
-    fontStyle: "italic",
-  },
-  separator: {
-    height: Spacing.sm,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: Spacing.md,
-  },
-  loadingText: {
-    ...Typography.body,
-  },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: Spacing.xl * 3,
-    paddingHorizontal: Spacing.xl,
-    gap: Spacing.md,
-  },
-  emptyTitle: {
-    ...Typography.h2,
-    textAlign: "center",
-  },
-  emptyText: {
-    ...Typography.body,
-    textAlign: "center",
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: Spacing.md,
-    padding: Spacing.xl,
-  },
-  errorText: {
-    ...Typography.body,
-    textAlign: "center",
-  },
-  retryButton: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-    marginTop: Spacing.md,
-  },
-  retryText: {
-    ...Typography.bodyBold,
-    color: "#FFFFFF",
-  },
-});
