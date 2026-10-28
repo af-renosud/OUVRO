@@ -27,12 +27,18 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
+import NetInfo from "@react-native-community/netinfo";
+import { visibleDQEProject } from "@/lib/dqe-offline-navigation";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
 import { DQESelectionSheet } from "@/components/dqe/DQESelectionSheet";
 import { DQEResultCard } from "@/components/dqe/DQEResultCard";
 import { useTheme } from "@/hooks/useTheme";
-import { fetchProjectById } from "@/lib/archidoc-api";
+import { refreshProjectDQE } from "@/lib/archidoc-api";
+import {
+  projectDQECache,
+  type ProjectDQEResult,
+} from "@/lib/project-dqe-cache";
 import {
   getContractorsOfflineFirst,
   offlineContractorsService,
@@ -78,11 +84,72 @@ function ProjectDQEBrowser({
   );
   const [sheet, setSheet] = useState<"lot" | "contractor" | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [cacheLoaded, setCacheLoaded] = useState(false);
+  const [webAuthorized, setWebAuthorized] = useState(false);
+  // Production web reads retain the existing server access boundary.
+  const allowCache =
+    Platform.OS !== "web" || process.env.NODE_ENV !== "production";
   const projectQuery = useQuery({
-    queryKey: ["/api/projects", projectId],
-    queryFn: () => fetchProjectById(projectId),
-    staleTime: 1000 * 60 * 5,
+    queryKey: ["project-dqe", projectId],
+    queryFn: async () => {
+      try {
+        const fresh = await refreshProjectDQE(projectId);
+        setWebAuthorized(true);
+        return fresh;
+      } catch (error) {
+        setWebAuthorized(false);
+        if (!allowCache || projectDQECache.isDenied(projectId)) {
+          // Drop retained data, not just the current error: retries replace
+          // errors and must never restore a denied snapshot.
+          queryClient.setQueryData<ProjectDQEResult>(
+            ["project-dqe", projectId],
+            {
+              project: null,
+              cachedAt: "",
+              fromCache: false,
+              persisted: false,
+            },
+          );
+        }
+        throw error;
+      }
+    },
+    enabled: cacheLoaded,
+    networkMode: "always",
+    retry: false,
+    staleTime: 0,
   });
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const saved = allowCache
+        ? await projectDQECache.read(projectId)
+        : undefined;
+      if (!mounted) return;
+      if (saved)
+        queryClient.setQueryData<ProjectDQEResult>(
+          ["project-dqe", projectId],
+          saved,
+        );
+      setCacheLoaded(true);
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [projectId, queryClient, allowCache]);
+  useEffect(() => {
+    let wasOffline = false;
+    return NetInfo.addEventListener((connection) => {
+      const disconnected =
+        connection.isConnected === false ||
+        connection.isInternetReachable === false;
+      setOffline(disconnected);
+      if (wasOffline && !disconnected && cacheLoaded)
+        void projectQuery.refetch();
+      wasOffline = disconnected;
+    });
+  }, [cacheLoaded, projectQuery.refetch]);
   const contractorQuery = useQuery<ContractorListResult>({
     queryKey: CONTRACTOR_QUERY_KEY,
     queryFn: getContractorsOfflineFirst,
@@ -108,7 +175,7 @@ function ProjectDQEBrowser({
   }, [expandedId]);
   // Native back, swipe-back and Android hardware back follow the same hierarchy.
   usePreventRemove(
-    state.mode === "results" && !projectQuery.isError && !!projectQuery.data,
+    state.mode === "results" && !!projectQuery.data?.project,
     backWithinDQE,
   );
   useLayoutEffect(() => {
@@ -135,7 +202,15 @@ function ProjectDQEBrowser({
     });
   }, [navigation, state.mode, expandedId, backWithinDQE, theme.text]);
 
-  const project = projectQuery.data;
+  const denied = [401, 403].includes(
+    (projectQuery.error as { status?: number } | null)?.status ?? 0,
+  );
+  const project = visibleDQEProject(
+    projectQuery.data,
+    denied || projectDQECache.isDenied(projectId),
+    allowCache,
+    webAuthorized,
+  );
   const names = useMemo(
     () =>
       new Map(
@@ -224,12 +299,36 @@ function ProjectDQEBrowser({
     </Pressable>
   );
   const context = (
-    <ThemedText
-      type="small"
-      style={[styles.context, { color: theme.textSecondary }]}
-    >
-      {project?.name || projectName} · DQE
-    </ThemedText>
+    <>
+      <ThemedText
+        type="small"
+        style={[styles.context, { color: theme.textSecondary }]}
+      >
+        {project?.name || projectName} · DQE
+      </ThemedText>
+      <View style={[styles.notice, { borderColor: theme.border }]}>
+        <ThemedText type="small" accessibilityLiveRegion="polite">
+          {offline ? "Hors ligne. " : ""}
+          {projectQuery.isError || projectQuery.data?.fromCache || offline
+            ? "DQE enregistré — données potentiellement anciennes. "
+            : "DQE actualisé. "}
+          {projectQuery.data?.cachedAt
+            ? `Dernière récupération : ${new Date(projectQuery.data.cachedAt).toLocaleString("fr-FR")}. `
+            : ""}
+          {projectQuery.data?.persisted === false
+            ? "Enregistrement sur cet appareil impossible : cette version ne sera pas disponible après fermeture. "
+            : ""}
+          Les pièces jointes nécessitent une connexion.
+        </ThemedText>
+        {primaryButton(
+          projectQuery.isFetching ? "Actualisation…" : "Actualiser le DQE",
+          () => {
+            void projectQuery.refetch();
+          },
+          projectQuery.isFetching,
+        )}
+      </View>
+    </>
   );
   const notice =
     contractorQuery.isError ||
@@ -241,7 +340,7 @@ function ProjectDQEBrowser({
           {contractorQuery.isPending
             ? "Chargement des noms d’entreprises…"
             : contractorQuery.data?.fromCache
-              ? "Noms d’entreprises issus de la dernière synchronisation. Les articles DQE ne disposent pas d’un cache hors ligne durable."
+              ? "Noms d’entreprises issus de leur cache séparé. Leur synchronisation est indépendante des articles DQE."
               : contractorQuery.isError
                 ? "Noms d’entreprises indisponibles. Les affectations restent consultables par identifiant."
                 : "Certains noms d’entreprises sont indisponibles. Ces articles restent attribués : leur identifiant est affiché."}
@@ -456,7 +555,7 @@ function ProjectDQEBrowser({
         ))}
       </View>
     );
-  } else if (projectQuery.isError || !project) {
+  } else if (!project) {
     body = (
       <View style={styles.state}>
         <Feather name="alert-circle" size={36} color={theme.primary} />
@@ -465,7 +564,7 @@ function ProjectDQEBrowser({
         </ThemedText>
         <ThemedText>
           {projectQuery.isError
-            ? "Impossible de charger le projet. Vérifiez votre connexion puis réessayez. Aucun cache DQE hors ligne durable n’est disponible."
+            ? "Impossible de charger le projet. Vérifiez votre connexion puis réessayez. Aucun DQE enregistré n’est disponible pour ce projet."
             : "Ce projet n’est plus disponible ou vous n’y avez plus accès."}
         </ThemedText>
         {primaryButton(
@@ -513,7 +612,6 @@ function ProjectDQEBrowser({
       >
         {state.mode === "results" &&
         !projectQuery.isPending &&
-        !projectQuery.isError &&
         !!project?.items?.length ? (
           <FlatList
             data={matches}

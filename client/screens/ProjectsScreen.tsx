@@ -15,7 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
@@ -32,6 +32,11 @@ import {
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { fetchArchidocProjects, type MappedProject } from "@/lib/archidoc-api";
 import { useProjectLock } from "@/hooks/useProjectLock";
+import {
+  projectDQECache,
+  type ProjectDQEResult,
+} from "@/lib/project-dqe-cache";
+import { savedDQERoute } from "@/lib/dqe-offline-navigation";
 
 type StatusFilter = "active" | "archived" | "all";
 
@@ -48,6 +53,26 @@ export default function ProjectsScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [savedDQE, setSavedDQE] = useState<ProjectDQEResult[]>([]);
+  const [savedOnly, setSavedOnly] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (Platform.OS !== "web") {
+        void projectDQECache
+          .listSaved()
+          .then((entries) => {
+            if (active) setSavedDQE(entries);
+          })
+          .catch(() => {
+            if (active) setSavedDQE([]);
+          });
+      }
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
   const { lockedProject, isLocked, lockProject, unlockProject } =
     useProjectLock();
 
@@ -282,7 +307,57 @@ export default function ProjectsScreen() {
         </View>
       </View>
 
-      {isLoading ? (
+      {Platform.OS !== "web" && savedDQE.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.syncButton}
+          onPress={() => setSavedOnly(!savedOnly)}
+        >
+          <ThemedText type="link">
+            {savedOnly
+              ? "Revenir aux projets en ligne"
+              : `DQE enregistrés sur cet appareil (${savedDQE.length})`}
+          </ThemedText>
+        </Pressable>
+      ) : null}
+      {Platform.OS !== "web" &&
+      (savedOnly || ((isLoading || isError) && savedDQE.length > 0)) ? (
+        <FlatList
+          data={savedDQE.filter((entry) =>
+            entry.project?.name
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase()),
+          )}
+          keyExtractor={(entry) => entry.project!.id}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: tabBarHeight + Spacing.xl },
+          ]}
+          ListHeaderComponent={
+            <ThemedText>
+              DQE enregistrés — lecture seule. Données potentiellement
+              anciennes.
+            </ThemedText>
+          }
+          renderItem={({ item }) => (
+            <Card
+              style={styles.projectCard}
+              onPress={() =>
+                navigation.navigate("DQEBrowser", savedDQERoute(item))
+              }
+            >
+              <View style={styles.projectInfo}>
+                <ThemedText type="h3">{item.project!.name}</ThemedText>
+                <ThemedText type="small">
+                  Dernière récupération :{" "}
+                  {new Date(item.cachedAt).toLocaleString("fr-FR")}
+                </ThemedText>
+                <ThemedText type="link">Consulter le DQE enregistré</ThemedText>
+              </View>
+            </Card>
+          )}
+        />
+      ) : isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={BrandColors.primary} />
         </View>

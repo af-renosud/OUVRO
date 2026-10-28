@@ -2,6 +2,7 @@ import type { FeatherIconName } from "@/lib/types";
 import { Platform } from "react-native";
 import { withRequestTimeout } from "./request-timeout";
 import { parseProjectRooms } from "../../shared/project-rooms";
+import { projectDQECache } from "./project-dqe-cache";
 
 import {
   FILE_CATEGORIES as FILE_CATEGORIES_DATA,
@@ -122,9 +123,15 @@ async function archidocApiFetch(
 
   if (!response.ok) {
     if (allowNotFound && response.status === 404) return response;
-    if (response.status === 401)
-      throw new Error("Session expired. Please re-authenticate.");
-    if (response.status === 403) throw new Error("No access to this project.");
+    if (response.status === 401 || response.status === 403)
+      throw Object.assign(
+        new Error(
+          response.status === 401
+            ? "Session expired. Please re-authenticate."
+            : "No access to this project.",
+        ),
+        { status: response.status },
+      );
     const errorText = await response.text().catch(() => "Unknown error");
     throw new Error(
       `ARCHIDOC request failed (${response.status}): ${errorText}`,
@@ -461,24 +468,44 @@ export async function fetchArchidocProjects(): Promise<MappedProject[]> {
 export async function fetchProjectById(
   projectId: string,
 ): Promise<MappedProject | null> {
+  return (await refreshProjectDQE(projectId)).project;
+}
+
+export async function refreshProjectDQE(projectId: string) {
+  // Keep the production web access gate outside the cache.
   await requireWebProjectBoundary();
-  const response = await archidocApiFetch(`/api/ouvro/projects/${projectId}`, {
-    allowNotFound: true,
-  });
+  return projectDQECache.refresh(projectId, () =>
+    withRequestTimeout(async (signal) => {
+      const response = await archidocApiFetch(
+        `/api/ouvro/projects/${encodeURIComponent(projectId)}`,
+        {
+          allowNotFound: true,
+          signal,
+        },
+      );
 
-  if (response.status === 404) return null;
+      if (response.status === 404) return null;
 
-  const rawData = await response.json();
+      const rawData = await response.json();
 
-  if (__DEV__)
-    console.log(
-      "[ARCHIDOC] Project",
-      projectId,
-      "keys:",
-      Object.keys(rawData).join(", "),
-    );
+      if (__DEV__)
+        console.log(
+          "[ARCHIDOC] Project",
+          projectId,
+          "keys:",
+          Object.keys(rawData).join(", "),
+        );
 
-  return mapRawProject(rawData);
+      if (
+        !rawData ||
+        (rawData.project_id || rawData.id) !== projectId ||
+        (rawData.items !== undefined && !Array.isArray(rawData.items))
+      ) {
+        throw new Error("ARCHIDOC returned an invalid project.");
+      }
+      return mapRawProject(rawData);
+    }),
+  );
 }
 
 /**
@@ -579,12 +606,16 @@ export async function requestUploadUrl(
       headers: {
         "Content-Type": "application/json",
         ...(write?.headers.Authorization
-          ? { Authorization: write.headers.Authorization } : {}),
+          ? { Authorization: write.headers.Authorization }
+          : {}),
         ...(write?.headers["X-CSRF-Token"]
-          ? { "X-CSRF-Token": write.headers["X-CSRF-Token"] } : {}),
+          ? { "X-CSRF-Token": write.headers["X-CSRF-Token"] }
+          : {}),
       },
       body: JSON.stringify({
-        name: fileName, contentType, size,
+        name: fileName,
+        contentType,
+        size,
         ...(write ? { projectId: write.projectId } : {}),
       }),
       credentials: write?.headers.Authorization ? "omit" : "include",

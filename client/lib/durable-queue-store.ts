@@ -4,6 +4,12 @@ import * as FileSystem from "expo-file-system/legacy";
 type EventListener = (event: string, data?: unknown) => void;
 
 export class DurableQueueStore<T extends { localId: string }> {
+  static async keys(prefix: string): Promise<string[]> {
+    return (await AsyncStorage.getAllKeys()).filter((key) =>
+      key.startsWith(prefix),
+    );
+  }
+
   private listeners: Set<EventListener> = new Set();
   private storageKey: string;
   private durableSubdir: string;
