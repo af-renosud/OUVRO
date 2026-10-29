@@ -165,21 +165,23 @@ export function createUploadsRouter(deps: UploadsRouterDeps = {}): Router {
           ? await deps.authorizeWrite(req)
           : undefined;
         const result = authorization
-          ? { data: await authorization.forward("/api/uploads/request-url", {
-              name: body.name,
-              contentType: body.contentType,
-              size: body.size,
-              projectId: authorization.projectId,
-            }) }
+          ? {
+              data: await authorization.forward("/api/uploads/request-url", {
+                name: body.name,
+                contentType: body.contentType,
+                size: body.size,
+                projectId: authorization.projectId,
+              }),
+            }
           : await effectiveForward(
-          archidocApiUrl,
-          {
-            name: body.name,
-            contentType: body.contentType,
-            size: body.size,
-          },
-          clientVersion,
-        );
+              archidocApiUrl,
+              {
+                name: body.name,
+                contentType: body.contentType,
+                size: body.size,
+              },
+              clientVersion,
+            );
 
         if ("error" in result) {
           return res
@@ -190,7 +192,9 @@ export function createUploadsRouter(deps: UploadsRouterDeps = {}): Router {
         return res.status(200).json(result.data);
       } catch (error: unknown) {
         if (error instanceof OAuthError)
-          return res.status(error.status).json({ error: error.code, code: error.code });
+          return res
+            .status(error.status)
+            .json({ error: error.code, code: error.code });
         const { status, message } = formatServerError(
           error,
           "Upload URL request",

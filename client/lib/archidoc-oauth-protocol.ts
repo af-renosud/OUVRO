@@ -1,5 +1,9 @@
 // Opaque OAuth credentials. This module has no platform dependencies.
-import { NORMAL_WRITE_SCOPE, ROOM_READ_SCOPE, hasNormalWriteScope } from "../../shared/normal-write-policy";
+import {
+  NORMAL_WRITE_SCOPE,
+  ROOM_READ_SCOPE,
+  hasNormalWriteScope,
+} from "../../shared/normal-write-policy";
 import {
   ARCHIDOC_ISSUER,
   oauthOrigin,
@@ -274,9 +278,11 @@ export class NativeOAuth {
       );
     return {
       ...body,
-      normalWritesEnabled: body.normalWritesEnabled === true ||
+      normalWritesEnabled:
+        body.normalWritesEnabled === true ||
         res.headers.get("X-Ouvro-Normal-Writes") === "true",
-      normalConsentEnabled: body.normalConsentEnabled === true ||
+      normalConsentEnabled:
+        body.normalConsentEnabled === true ||
         res.headers.get("X-Ouvro-Normal-Consent") === "true",
     };
   }
@@ -335,8 +341,7 @@ export class NativeOAuth {
     await this.load();
     const epoch = this.epoch;
     const status = await this.status(project);
-    if (!status.enabled)
-      throw new OAuthError("ROOM_AUTH_UNAVAILABLE");
+    if (!status.enabled) throw new OAuthError("ROOM_AUTH_UNAVAILABLE");
     if (writeConsent && !status.normalConsentEnabled)
       throw new OAuthError("NORMAL_CONSENT_NOT_READY");
     if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
@@ -412,26 +417,32 @@ export class NativeOAuth {
       // must never send it to the token endpoint a second time.
       this.device = undefined;
       this.deviceProject = undefined;
-      const grant = await this.accept(project, body, epoch, generation, undefined, device.scope);
+      const grant = await this.accept(
+        project,
+        body,
+        epoch,
+        generation,
+        undefined,
+        device.scope,
+      );
       return grant;
     } catch (e) {
       if (epoch !== this.epoch) throw new OAuthError("CANCELLED");
       if (
         !tokenResponseReceived &&
         e instanceof OAuthError &&
-        [
-          "authorization_pending",
-          "slow_down",
-          "rate_limited",
-        ].includes(e.code)
+        ["authorization_pending", "slow_down", "rate_limited"].includes(e.code)
       ) {
         if (e.code === "slow_down") device.interval += 5000;
         device.nextAt = this.d.now() + Math.max(device.interval, e.retryAfter);
         return;
       }
       this.cancel();
-      if (!tokenResponseReceived && e instanceof OAuthError &&
-        ["NETWORK_UNCERTAIN", "temporarily_unavailable"].includes(e.code))
+      if (
+        !tokenResponseReceived &&
+        e instanceof OAuthError &&
+        ["NETWORK_UNCERTAIN", "temporarily_unavailable"].includes(e.code)
+      )
         throw new OAuthError("DEVICE_EXCHANGE_UNCERTAIN");
       throw e;
     } finally {

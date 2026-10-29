@@ -4,7 +4,9 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidateRoomQueries } from "../room-query-invalidation";
 
 test("revocation cancels an active room read without destroying its observed query", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const key = ["archidoc-project-rooms", "p"];
   let reads = 0;
   let aborted = false;
@@ -12,7 +14,9 @@ test("revocation cancels an active room read without destroying its observed que
     queryKey: key,
     queryFn: ({ signal }) => {
       reads++;
-      signal.addEventListener("abort", () => { aborted = true; });
+      signal.addEventListener("abort", () => {
+        aborted = true;
+      });
       return new Promise<never>(() => {});
     },
   });
@@ -25,7 +29,10 @@ test("revocation cancels an active room read without destroying its observed que
     assert.equal(aborted, true);
     assert.equal(client.getQueryCache().find({ queryKey: key }), original);
     assert.equal(client.getQueryState(key)?.fetchStatus, "idle");
-    assert.equal(client.getQueryData(["archidoc-project-rooms", "inactive"]), undefined);
+    assert.equal(
+      client.getQueryData(["archidoc-project-rooms", "inactive"]),
+      undefined,
+    );
     observer.setOptions(observer.options);
     assert.equal(reads, 1, "a render must not restart the denied query");
   } finally {

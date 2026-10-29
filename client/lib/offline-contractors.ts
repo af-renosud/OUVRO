@@ -97,19 +97,19 @@ export class OfflineContractorsService {
   }
 
   private async fetchAndCache(): Promise<Contractor[]> {
-      const fresh = await fetchContractors();
-      if (fresh.some((c) => /^ent-[1-5]$/.test(c.id))) {
-        throw new Error("Contractor endpoint returned legacy sample data.");
-      }
-      const entry: CachedContractorList = {
-        localId: CACHE_LOCAL_ID,
-        contractors: fresh,
-        cachedAt: new Date().toISOString(),
-      };
-      this.cache = entry;
-      await this.store.save([entry]);
-      this.store.emit("listUpdated");
-      return fresh;
+    const fresh = await fetchContractors();
+    if (fresh.some((c) => /^ent-[1-5]$/.test(c.id))) {
+      throw new Error("Contractor endpoint returned legacy sample data.");
+    }
+    const entry: CachedContractorList = {
+      localId: CACHE_LOCAL_ID,
+      contractors: fresh,
+      cachedAt: new Date().toISOString(),
+    };
+    this.cache = entry;
+    await this.store.save([entry]);
+    this.store.emit("listUpdated");
+    return fresh;
   }
 
   /**

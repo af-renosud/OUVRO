@@ -182,11 +182,18 @@ test("room-only sign-in lets the phone read rooms without the pilot and never un
   const { roomSigninEnabled, normalConsentEnabled, normalWritesEnabled } =
     await import("../normal-write-policy");
   const { pilotBoundaryEnabled } = await import("../pilot-boundary");
-  const flagEnv = { NODE_ENV: "production", ARCHIDOC_ROOM_SIGNIN_ENABLED: "true" };
+  const flagEnv = {
+    NODE_ENV: "production",
+    ARCHIDOC_ROOM_SIGNIN_ENABLED: "true",
+  };
   assert.equal(roomSigninEnabled(flagEnv), true);
   assert.equal(normalConsentEnabled(flagEnv), false);
   assert.equal(normalWritesEnabled(flagEnv), false);
-  assert.equal(pilotBoundaryEnabled(flagEnv), false, "key-based sending stays open");
+  assert.equal(
+    pilotBoundaryEnabled(flagEnv),
+    false,
+    "key-based sending stays open",
+  );
 
   const saved = {
     room: process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED,
@@ -196,15 +203,28 @@ test("room-only sign-in lets the phone read rooms without the pilot and never un
   delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
   delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
   const noPilot = { ...config, pilot: undefined };
-  const f = await fixture(async (url) => {
-    if (url.endsWith("/oauth/introspect"))
-      return json({ ...identity("ouvro-expo-go", "site-project"), sub: "site-user", scope: SCOPE, active: true });
-    if (url.endsWith("/api/ouvro/projects/site-project/rooms"))
-      return json({ projectId: "site-project", rooms: [
-        { reference: "r1", name: "Cuisine", floor: "RDC", roomNumber: "1" },
-      ] });
-    throw new Error(`Unexpected upstream request: ${url}`);
-  }, true, false, () => noPilot);
+  const f = await fixture(
+    async (url) => {
+      if (url.endsWith("/oauth/introspect"))
+        return json({
+          ...identity("ouvro-expo-go", "site-project"),
+          sub: "site-user",
+          scope: SCOPE,
+          active: true,
+        });
+      if (url.endsWith("/api/ouvro/projects/site-project/rooms"))
+        return json({
+          projectId: "site-project",
+          rooms: [
+            { reference: "r1", name: "Cuisine", floor: "RDC", roomNumber: "1" },
+          ],
+        });
+      throw new Error(`Unexpected upstream request: ${url}`);
+    },
+    true,
+    false,
+    () => noPilot,
+  );
   const native = { headers: { Authorization: "Bearer fixture-native" } };
   try {
     delete process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED;
@@ -214,21 +234,36 @@ test("room-only sign-in lets the phone read rooms without the pilot and never un
       "without the flag the retired pilot still refuses native room reads",
     );
     process.env.ARCHIDOC_ROOM_SIGNIN_ENABLED = "true";
-    const status = await f.request("/auth/archidoc/status?projectId=site-project", native);
+    const status = await f.request(
+      "/auth/archidoc/status?projectId=site-project",
+      native,
+    );
     assert.equal(status.status, 200);
     assert.equal(status.headers.get("X-Ouvro-Normal-Consent"), "false");
     assert.equal(status.headers.get("X-Ouvro-Normal-Writes"), "false");
     const body = await status.json();
     assert.equal(body.connected, true);
     assert.equal(body.writeConnected, false);
-    const rooms = await f.request("/project-rooms?projectId=site-project", native);
+    const rooms = await f.request(
+      "/project-rooms?projectId=site-project",
+      native,
+    );
     assert.equal(rooms.status, 200);
-    assert.deepEqual((await rooms.json()).rooms.map((r: { name: string }) => r.name), ["Cuisine"]);
-    assert.equal((await f.request("/auth/archidoc/normal/start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId: "site-project" }),
-    })).status, 503, "write consent stays unavailable");
+    assert.deepEqual(
+      (await rooms.json()).rooms.map((r: { name: string }) => r.name),
+      ["Cuisine"],
+    );
+    assert.equal(
+      (
+        await f.request("/auth/archidoc/normal/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId: "site-project" }),
+        })
+      ).status,
+      503,
+      "write consent stays unavailable",
+    );
   } finally {
     await f.close();
     for (const [key, value] of [
@@ -247,7 +282,8 @@ test("normal production consent works beyond the historical pilot without upgrad
   const previousWrites = process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
   process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = "true";
   process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = "false";
-  const captureScope = "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
+  const captureScope =
+    "ouvro:rooms:read ouvro:projects:read ouvro:captures:write";
   let active = true;
   let tokenProject = "normal-project";
   let tokenSubject = "normal-user";
@@ -255,34 +291,63 @@ test("normal production consent works beyond the historical pilot without upgrad
   let tokenClient = "ouvro-web";
   let currentConfig = config;
   let exchanges = 0;
-  const f = await fixture(async (url) => {
-    if (url.endsWith("/oauth/introspect"))
-      return json({ ...identity(tokenClient, tokenProject), sub: tokenSubject, scope: tokenScope, active });
-    if (url.endsWith("/oauth/token")) {
-      exchanges++;
-      return json({ ...tokens, scope: captureScope });
-    }
-    if (url.endsWith("/oauth/revoke")) return json({});
-    throw new Error(`Unexpected upstream request: ${url}`);
-  }, true, false, () => currentConfig);
+  const f = await fixture(
+    async (url) => {
+      if (url.endsWith("/oauth/introspect"))
+        return json({
+          ...identity(tokenClient, tokenProject),
+          sub: tokenSubject,
+          scope: tokenScope,
+          active,
+        });
+      if (url.endsWith("/oauth/token")) {
+        exchanges++;
+        return json({ ...tokens, scope: captureScope });
+      }
+      if (url.endsWith("/oauth/revoke")) return json({});
+      throw new Error(`Unexpected upstream request: ${url}`);
+    },
+    true,
+    false,
+    () => currentConfig,
+  );
   try {
     const { id, session, headers } = f.seed();
     session.captureUploads = { retained: { note: "historical evidence" } };
     const oldGrant = structuredClone(session.grants.p);
-    const status = await f.request("/auth/archidoc/status?projectId=normal-project", { headers });
+    const status = await f.request(
+      "/auth/archidoc/status?projectId=normal-project",
+      { headers },
+    );
     assert.equal(status.status, 200);
     assert.equal((await status.json()).connected, false);
     assert.deepEqual(f.store.rows.get(id)!.grants.p, oldGrant);
-    assert.deepEqual(f.store.rows.get(id)!.captureUploads, session.captureUploads);
-    assert.equal((await f.request("/auth/archidoc/normal/start", {
-      method: "POST", headers, body: "{}",
-    })).status, 400, "normal consent cannot silently select the pilot project");
+    assert.deepEqual(
+      f.store.rows.get(id)!.captureUploads,
+      session.captureUploads,
+    );
+    assert.equal(
+      (
+        await f.request("/auth/archidoc/normal/start", {
+          method: "POST",
+          headers,
+          body: "{}",
+        })
+      ).status,
+      400,
+      "normal consent cannot silently select the pilot project",
+    );
     const start = await f.request("/auth/archidoc/normal/start", {
-      method: "POST", headers, body: JSON.stringify({ projectId: "normal-project" }),
+      method: "POST",
+      headers,
+      body: JSON.stringify({ projectId: "normal-project" }),
     });
     assert.equal(start.status, 200);
     const authorization = new URL((await start.json()).authorizationUrl);
-    assert.equal(authorization.searchParams.get("project_id"), "normal-project");
+    assert.equal(
+      authorization.searchParams.get("project_id"),
+      "normal-project",
+    );
     assert.equal(authorization.searchParams.get("scope"), captureScope);
     tokenScope = captureScope;
     const callback = await f.request(
@@ -297,16 +362,24 @@ test("normal production consent works beyond the historical pilot without upgrad
     assert.equal(current.grants["normal-project"].normalWriteConsent, true);
     assert.deepEqual(current.captureUploads, session.captureUploads);
     const cookie = callback.headers.get("set-cookie")!.split(";")[0];
-    const connected = () => f.request("/auth/archidoc/status?projectId=normal-project", {
-      headers: { Cookie: cookie },
-    });
+    const connected = () =>
+      f.request("/auth/archidoc/status?projectId=normal-project", {
+        headers: { Cookie: cookie },
+      });
     assert.equal((await connected()).status, 200);
     currentConfig = { ...config, pilot: undefined };
-    assert.equal((await connected()).status, 200, "normal sessions survive pilot retirement");
+    assert.equal(
+      (await connected()).status,
+      200,
+      "normal sessions survive pilot retirement",
+    );
     tokenClient = "ouvro-expo-go";
-    const nativeStatus = await f.request("/auth/archidoc/status?projectId=normal-project", {
-      headers: { Authorization: "Bearer fixture-native" },
-    });
+    const nativeStatus = await f.request(
+      "/auth/archidoc/status?projectId=normal-project",
+      {
+        headers: { Authorization: "Bearer fixture-native" },
+      },
+    );
     assert.equal(nativeStatus.status, 200);
     assert.equal((await nativeStatus.json()).subject, "normal-user");
     tokenClient = "ouvro-web";
@@ -317,19 +390,25 @@ test("normal production consent works beyond the historical pilot without upgrad
     const testIdentity = async (subject: string, isActive: boolean) => {
       const fresh = f.seed();
       fresh.session.grants["normal-project"] = {
-        ...oldGrant, subject: "normal-user", scope: SCOPE,
+        ...oldGrant,
+        subject: "normal-user",
+        scope: SCOPE,
       };
       tokenSubject = subject;
       active = isActive;
-      return f.request("/auth/archidoc/status?projectId=normal-project", { headers: fresh.headers });
+      return f.request("/auth/archidoc/status?projectId=normal-project", {
+        headers: fresh.headers,
+      });
     };
     assert.equal((await testIdentity("wrong-user", true)).status, 401);
     assert.equal((await testIdentity("normal-user", false)).status, 401);
   } finally {
     await f.close();
-    if (previousConsent === undefined) delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
+    if (previousConsent === undefined)
+      delete process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED;
     else process.env.ARCHIDOC_NORMAL_CONSENT_ENABLED = previousConsent;
-    if (previousWrites === undefined) delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
+    if (previousWrites === undefined)
+      delete process.env.ARCHIDOC_NORMAL_WRITES_ENABLED;
     else process.env.ARCHIDOC_NORMAL_WRITES_ENABLED = previousWrites;
   }
 });
@@ -343,9 +422,16 @@ test("retired pending capture callbacks consume state without exchanging tokens 
     });
     try {
       const { id, session, headers } = f.seed();
-      session.captureUploads = { historical: { ticket: "fixture-evidence", submitted: { title: "retained" } } };
+      session.captureUploads = {
+        historical: {
+          ticket: "fixture-evidence",
+          submitted: { title: "retained" },
+        },
+      };
       session.pending = {
-        state: "s".repeat(43), verifier: "v".repeat(43), project: "p",
+        state: "s".repeat(43),
+        verifier: "v".repeat(43),
+        project: "p",
         expires: Date.now() + 600000,
         scope: "ouvro:rooms:read ouvro:projects:read ouvro:captures:write",
       };
@@ -356,13 +442,18 @@ test("retired pending capture callbacks consume state without exchanging tokens 
         { headers },
       );
       assert.equal(response.status, 303);
-      assert.equal(response.headers.get("location"), `${ORIGIN}/archidoc-pilot?archidocAuth=failed`);
+      assert.equal(
+        response.headers.get("location"),
+        `${ORIGIN}/archidoc-pilot?archidocAuth=failed`,
+      );
       assert.equal(calls, 0);
       const saved = f.store.rows.get(id)!;
       assert.equal(saved.pending, undefined);
       assert.deepEqual(saved.captureUploads, evidence);
       assert.deepEqual(saved.grants, grants);
-    } finally { await f.close(); }
+    } finally {
+      await f.close();
+    }
   }
 });
 

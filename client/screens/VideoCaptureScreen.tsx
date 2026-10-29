@@ -10,7 +10,12 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, useIsFocused, RouteProp } from "@react-navigation/native";
+import {
+  useNavigation,
+  useRoute,
+  useIsFocused,
+  RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import {
   CameraView,
@@ -66,23 +71,33 @@ export default function VideoCaptureScreen() {
 
   // Keep one empty player. Loading a local recording in the native constructor
   // during render can block the iOS main thread; replaceAsync avoids that path.
-  const player = useVideoPlayer(null, (p) => { p.loop = true; });
+  const player = useVideoPlayer(null, (p) => {
+    p.loop = true;
+  });
 
   useEffect(() => {
     let cancelled = false;
-    setPreviewLoading(!!capturedVideoUri);
     player.pause();
     if (!isFocused) return;
-    void player.replaceAsync(capturedVideoUri).then(() => {
-      if (!cancelled && capturedVideoUri) player.play();
-    }).catch(() => {
-      if (!cancelled && capturedVideoUri) {
-        Alert.alert("Preview unavailable", "Your video is still available. You can use it without playing the preview.");
-      }
-    }).finally(() => {
-      if (!cancelled) setPreviewLoading(false);
-    });
-    return () => { cancelled = true; };
+    void player
+      .replaceAsync(capturedVideoUri)
+      .then(() => {
+        if (!cancelled && capturedVideoUri) player.play();
+      })
+      .catch(() => {
+        if (!cancelled && capturedVideoUri) {
+          Alert.alert(
+            "Preview unavailable",
+            "Your video is still available. You can use it without playing the preview.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [capturedVideoUri, player, isFocused]);
 
   useEffect(() => {
@@ -118,6 +133,7 @@ export default function VideoCaptureScreen() {
           maxFileSize: 50 * 1024 * 1024,
         });
         if (video && mountedRef.current) {
+          setPreviewLoading(true);
           setCapturedVideoUri(video.uri);
           setFinalDuration(durationRef.current);
           // Fire-and-forget: also save to the device camera roll.
@@ -126,7 +142,10 @@ export default function VideoCaptureScreen() {
       } catch (error) {
         console.error("Error recording video:", error);
         if (mountedRef.current) {
-          Alert.alert("Recording failed", "The video could not be finalised. Please try recording again.");
+          Alert.alert(
+            "Recording failed",
+            "The video could not be finalised. Please try recording again.",
+          );
         }
       } finally {
         recordingBusyRef.current = false;
@@ -181,6 +200,7 @@ export default function VideoCaptureScreen() {
 
   const handleDiscard = () => {
     player.pause();
+    setPreviewLoading(false);
     setCapturedVideoUri(null);
     setFinalDuration(0);
     setRecordingDuration(0);
@@ -194,17 +214,26 @@ export default function VideoCaptureScreen() {
     navigation.goBack();
   };
 
-  const processingIndicator = (isFinalizing || previewLoading) ? (
-    <View pointerEvents="none" style={{
-      position: "absolute", top: "45%", alignSelf: "center",
-      padding: 16, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.75)", zIndex: 20,
-    }}>
-      <ActivityIndicator color="#FFFFFF" />
-      <ThemedText style={{ color: "#FFFFFF", marginTop: 8 }}>
-        {isFinalizing ? "Finalising video…" : "Loading preview…"}
-      </ThemedText>
-    </View>
-  ) : null;
+  const processingIndicator =
+    isFinalizing || previewLoading ? (
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: "45%",
+          alignSelf: "center",
+          padding: 16,
+          borderRadius: 12,
+          backgroundColor: "rgba(0,0,0,0.75)",
+          zIndex: 20,
+        }}
+      >
+        <ActivityIndicator color="#FFFFFF" />
+        <ThemedText style={{ color: "#FFFFFF", marginTop: 8 }}>
+          {isFinalizing ? "Finalising video…" : "Loading preview…"}
+        </ThemedText>
+      </View>
+    ) : null;
 
   if (!cameraPermission || !micPermission) {
     return <ThemedView style={styles.container} />;
@@ -512,7 +541,11 @@ export default function VideoCaptureScreen() {
             </ThemedText>
           </View>
         ) : (
-          <Pressable disabled={isFinalizing} style={styles.flipButton} onPress={flipFacing}>
+          <Pressable
+            disabled={isFinalizing}
+            style={styles.flipButton}
+            onPress={flipFacing}
+          >
             <Feather name="refresh-cw" size={24} color="#FFFFFF" />
           </Pressable>
         )}

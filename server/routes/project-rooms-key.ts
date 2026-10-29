@@ -57,13 +57,22 @@ export function createProjectRoomsKeyRouter(
         return res.status(503).json({ error: "ROOM_KEY_ACCESS_NOT_ENABLED" });
       }
       if (!response.ok) {
-        console.error(`[ProjectRoomsKey] ARCHIDOC room list error (${response.status})`);
+        console.error(
+          `[ProjectRoomsKey] ARCHIDOC room list error (${response.status})`,
+        );
         return res
-          .status(response.status === 403 || response.status === 404 ? response.status : 502)
+          .status(
+            response.status === 403 || response.status === 404
+              ? response.status
+              : 502,
+          )
           .json({ error: "ROOM_LIST_FAILED" });
       }
       try {
-        return res.json({ projectId, rooms: parseProjectRooms(body, projectId) });
+        return res.json({
+          projectId,
+          rooms: parseProjectRooms(body, projectId),
+        });
       } catch {
         console.error("[ProjectRoomsKey] invalid ARCHIDOC room response");
         return res.status(502).json({ error: "INVALID_ROOM_REFERENCES" });

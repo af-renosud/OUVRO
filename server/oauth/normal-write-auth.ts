@@ -12,7 +12,10 @@ import { CAPTURE_SCOPE, sameScopes } from "./scope-policy";
 import { PostgresSessionStore, type SessionStore } from "./store";
 import { oauthCallback } from "../../shared/archidoc-oauth-profile";
 
-type NormalWritePath = "/api/uploads/request-url" | "/api/ouvro/snags" | "/api/field-observations/upload-url";
+type NormalWritePath =
+  | "/api/uploads/request-url"
+  | "/api/ouvro/snags"
+  | "/api/field-observations/upload-url";
 
 export interface AuthorizedNormalWrite {
   projectId: string;
@@ -51,7 +54,9 @@ export function createNormalWriteAuthorizer(options: {
       subject?: string,
     ): Promise<AuthorizedNormalWrite> => {
       const identity = await protocol.identity(
-        token, projectId, client,
+        token,
+        projectId,
+        client,
         subject,
         CAPTURE_SCOPE,
       );
@@ -63,17 +68,28 @@ export function createNormalWriteAuthorizer(options: {
         forward: async (path, payload) => {
           // Defense in depth: no arbitrary endpoint or substituted project.
           if (
-            !["/api/uploads/request-url", "/api/ouvro/snags", "/api/field-observations/upload-url"].includes(path) ||
+            ![
+              "/api/uploads/request-url",
+              "/api/ouvro/snags",
+              "/api/field-observations/upload-url",
+            ].includes(path) ||
             payload.projectId !== projectId
-          ) throw new OAuthError(403, "PROJECT_FORBIDDEN");
-          const body = path === "/api/ouvro/snags"
-            ? { ...payload, capturedBy: identity.subject }
-            : payload;
+          )
+            throw new OAuthError(403, "PROJECT_FORBIDDEN");
+          const body =
+            path === "/api/ouvro/snags"
+              ? { ...payload, capturedBy: identity.subject }
+              : payload;
           // Protocol sends user Bearer + server-only X-OUVRO-API-Key, pinned
           // upstream, with redirects forbidden. Storage PUT is not involved.
           // ARCHIDOC must recheck write permission and attachment ownership.
           return protocol.request(
-            path, undefined, token, undefined, undefined, body,
+            path,
+            undefined,
+            token,
+            undefined,
+            undefined,
+            body,
             req.header("x-ouvro-client-version"),
           );
         },
@@ -87,24 +103,32 @@ export function createNormalWriteAuthorizer(options: {
     }
     if (!cookie) throw new OAuthError(401, "SESSION_REQUIRED");
     const profile = config.profile ?? "production";
-    const store = options.store ?? stores.get(profile) ??
+    const store =
+      options.store ??
+      stores.get(profile) ??
       new PostgresSessionStore(config.databaseUrl, config.key, profile);
     stores.set(profile, store);
     const [id, credential] = cookie.split(".");
     return store.lock(id, async (locked) => {
       const session = await locked.load();
       if (
-        !session || session.profile !== profile ||
+        !session ||
+        session.profile !== profile ||
         session.expires <= Date.now() ||
         !equal(session.credential, credential)
-      ) throw new OAuthError(401, "SESSION_REQUIRED");
+      )
+        throw new OAuthError(401, "SESSION_REQUIRED");
       csrf(req, session, new URL(oauthCallback(profile)).origin);
       const grant = Object.hasOwn(session.grants, projectId)
-        ? session.grants[projectId] : undefined;
+        ? session.grants[projectId]
+        : undefined;
       if (
-        !grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, CAPTURE_SCOPE) ||
+        !grant ||
+        grant.normalWriteConsent !== true ||
+        !sameScopes(grant.scope, CAPTURE_SCOPE) ||
         grant.captureTestLocalId
-      ) throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
+      )
+        throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
       // No automatic upgrade of room consent or refresh/replay of write grants.
       return authorize(grant.access, "ouvro-web", grant.subject);
     });

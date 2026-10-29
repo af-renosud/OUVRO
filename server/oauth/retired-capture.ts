@@ -20,9 +20,12 @@ export function createRetiredCapturePages() {
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     });
-    res.status(410).type("text/plain").send(
-      `${CAPTURE_RETIRED} — Use the normal OUVRO app. Retained drafts have not been sent, migrated or deleted.`,
-    );
+    res
+      .status(410)
+      .type("text/plain")
+      .send(
+        `${CAPTURE_RETIRED} — Use the normal OUVRO app. Retained drafts have not been sent, migrated or deleted.`,
+      );
   });
   return router;
 }

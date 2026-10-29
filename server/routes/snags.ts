@@ -321,11 +321,7 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           : undefined;
         const result = authorization
           ? { data: await authorization.forward("/api/ouvro/snags", payload) }
-          : await effectiveForward(
-          archidocApiUrl,
-          payload,
-          clientVersion,
-        );
+          : await effectiveForward(archidocApiUrl, payload, clientVersion);
 
         if ("error" in result) {
           return res.status(result.status).json({
@@ -336,12 +332,19 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           });
         }
 
-        const rawId = result.data?.archidocSnagId ??
-          result.data?.id ?? result.data?.snagId ?? result.data?.snag_id;
+        const rawId =
+          result.data?.archidocSnagId ??
+          result.data?.id ??
+          result.data?.snagId ??
+          result.data?.snag_id;
         const archidocSnagId =
-          typeof rawId === "string" && rawId.trim().length > 0 && rawId.length <= 200
+          typeof rawId === "string" &&
+          rawId.trim().length > 0 &&
+          rawId.length <= 200
             ? rawId.trim()
-            : typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
+            : typeof rawId === "number" &&
+                Number.isSafeInteger(rawId) &&
+                rawId > 0
               ? String(rawId)
               : undefined;
         if (!archidocSnagId) {
@@ -349,7 +352,8 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
           // a receipt or submit again here; delegated queues retain the attempt.
           return res.status(502).json({
             success: false,
-            error: "ARCHIDOC response did not contain a valid record ID. Verify delivery before any retry.",
+            error:
+              "ARCHIDOC response did not contain a valid record ID. Verify delivery before any retry.",
             code: "SUBMISSION_UNCONFIRMED",
             localId,
           });
@@ -370,7 +374,10 @@ export function createSnagsRouter(deps: SnagsRouterDeps = {}): Router {
       } catch (error: unknown) {
         if (error instanceof OAuthError)
           return res.status(error.status).json({
-            success: false, error: error.code, code: error.code, localId,
+            success: false,
+            error: error.code,
+            code: error.code,
+            localId,
           });
         const { status, message } = formatServerError(error, "Snag Submit");
         const responseStatus = status === 503 || status === 504 ? status : 502;

@@ -60,10 +60,17 @@ test("all legacy queue item dispatchers pause before changing queued records", (
     if (name === "offline-snags") {
       // New explicitly consent-bound captures have a separate permission check.
       // Legacy records must still return before the first queue mutation.
-      const methodSource = source.slice(source.indexOf("private async syncCapture("));
-      assert.match(methodSource, /else if \(!\(await legacyCaptureDispatchAllowed\(\)\)\) return;/);
-      assert.ok(methodSource.indexOf("legacyCaptureDispatchAllowed()") <
-        methodSource.indexOf('capture.syncState = "uploading_media"'));
+      const methodSource = source.slice(
+        source.indexOf("private async syncCapture("),
+      );
+      assert.match(
+        methodSource,
+        /else if \(!\(await legacyCaptureDispatchAllowed\(\)\)\) return;/,
+      );
+      assert.ok(
+        methodSource.indexOf("legacyCaptureDispatchAllowed()") <
+          methodSource.indexOf('capture.syncState = "uploading_media"'),
+      );
       continue;
     }
     assert.match(

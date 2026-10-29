@@ -117,25 +117,48 @@ function fixture() {
 test("normal write consent is explicit, scope-preserving on refresh and default-off", async () => {
   const f = fixture();
   await assert.rejects(f.oauth.begin("p1", true), /NORMAL_CONSENT_NOT_READY/);
-  assert.equal(f.calls.some(c => c.url.includes("device_authorization")), false);
+  assert.equal(
+    f.calls.some((c) => c.url.includes("device_authorization")),
+    false,
+  );
   f.handler(async (url) => {
-    if (url.includes("/status")) return json({
-      enabled: true, connected: true, normalConsentEnabled: true, normalWritesEnabled: false, writeConnected: true,
-      subject: "user-a", projectId: "p1", expiresAt: 2_000_000,
-    });
+    if (url.includes("/status"))
+      return json({
+        enabled: true,
+        connected: true,
+        normalConsentEnabled: true,
+        normalWritesEnabled: false,
+        writeConnected: true,
+        subject: "user-a",
+        projectId: "p1",
+        expiresAt: 2_000_000,
+      });
     if (url.includes("device_authorization")) return json(device);
     return json({ ...token, scope: NORMAL_WRITE_SCOPE });
   });
   await f.oauth.begin("p1", true);
-  const start = f.calls.find(c => c.url.includes("device_authorization"))!;
-  assert.equal(new URLSearchParams(String(start.init?.body)).get("scope"), NORMAL_WRITE_SCOPE);
+  const start = f.calls.find((c) => c.url.includes("device_authorization"))!;
+  assert.equal(
+    new URLSearchParams(String(start.init?.body)).get("scope"),
+    NORMAL_WRITE_SCOPE,
+  );
   f.time(5000);
   assert.equal((await f.oauth.poll(true))?.scope, NORMAL_WRITE_SCOPE);
   assert.equal((await f.oauth.refresh("p1")).scope, NORMAL_WRITE_SCOPE);
-  f.handler(async url => url.includes("/status") ? json({
-    enabled: true, connected: true, normalConsentEnabled: true, normalWritesEnabled: false, writeConnected: true,
-    subject: "user-a", projectId: "p1", expiresAt: 2_000_000,
-  }) : json(token));
+  f.handler(async (url) =>
+    url.includes("/status")
+      ? json({
+          enabled: true,
+          connected: true,
+          normalConsentEnabled: true,
+          normalWritesEnabled: false,
+          writeConnected: true,
+          subject: "user-a",
+          projectId: "p1",
+          expiresAt: 2_000_000,
+        })
+      : json(token),
+  );
   await assert.rejects(f.oauth.refresh("p1"), /INVALID_TOKEN_RESPONSE/);
   assert.equal(await f.oauth.grant("p1"), undefined);
 });
@@ -331,7 +354,11 @@ test("uncertain token delivery stops polling instead of replaying the device cod
   }
 });
 test("post-redemption status errors cannot restart device polling", async () => {
-  for (const error of ["temporarily_unavailable", "rate_limited", "authorization_pending"]) {
+  for (const error of [
+    "temporarily_unavailable",
+    "rate_limited",
+    "authorization_pending",
+  ]) {
     const f = fixture();
     await f.oauth.begin("p1");
     f.time(5000);

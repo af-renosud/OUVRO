@@ -23,3 +23,13 @@ those paths. Keep boundary behavior covered in separate permission tests.
 **How to apply:** For isolated hand-off tests, supply an explicit allowed fixture;
 for pause tests, explicitly deny permission. Do not change runtime gates to make
 tests pass.
+
+Source-level regression guards should inspect syntax-tree structure rather than
+matching the raw text of expressions or assuming request bodies are inline.
+
+**Why:** Prettier can split property access across lines, and extracting a payload
+variable does not change its fields. Raw-text guards can fail on safe refactors.
+
+**How to apply:** Resolve payload declarations and inspect object fields; match
+property-access identifiers structurally. Continue rejecting unexpected fields
+and synchronous native media loading rather than removing those assertions.

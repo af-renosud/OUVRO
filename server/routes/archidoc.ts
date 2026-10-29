@@ -1,5 +1,8 @@
 import { Router, type Request, type Response } from "express";
-import { authorizeNormalWrite, requiresNormalWrite } from "../oauth/normal-write-runtime";
+import {
+  authorizeNormalWrite,
+  requiresNormalWrite,
+} from "../oauth/normal-write-runtime";
 import { OAuthError } from "../oauth/protocol";
 import {
   requireArchidocUrl,
@@ -22,9 +25,13 @@ archidocRouter.post(
       const archidocApiUrl = res.locals.archidocApiUrl;
       if (requiresNormalWrite(req)) {
         const access = await authorizeNormalWrite(req);
-        return res.json(await access.forward("/api/field-observations/upload-url", {
-          fileName, contentType, projectId: access.projectId,
-        }));
+        return res.json(
+          await access.forward("/api/field-observations/upload-url", {
+            fileName,
+            contentType,
+            projectId: access.projectId,
+          }),
+        );
       }
 
       // NOTE: Do NOT forward `assetType` here. ARCHIDOC's upload-url endpoint
@@ -45,7 +52,9 @@ archidocRouter.post(
       res.json(result.data);
     } catch (error) {
       if (error instanceof OAuthError)
-        return res.status(error.status).json({ error: error.code, code: error.code });
+        return res
+          .status(error.status)
+          .json({ error: error.code, code: error.code });
       const { status, message } = formatServerError(
         error,
         "Upload URL request",

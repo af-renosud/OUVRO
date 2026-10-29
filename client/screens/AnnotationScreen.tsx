@@ -154,10 +154,13 @@ export default function AnnotationScreen() {
   const isDrawingRef = useRef(false);
   const activeElementRef = useRef<DrawingElement | null>(null);
   const drawingFrameRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (drawingFrameRef.current !== null)
-      cancelAnimationFrame(drawingFrameRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (drawingFrameRef.current !== null)
+        cancelAnimationFrame(drawingFrameRef.current);
+    },
+    [],
+  );
 
   const handleImageError = useCallback(() => {
     setImageError("Unable to load image. The URL may have expired.");
@@ -238,7 +241,10 @@ export default function AnnotationScreen() {
           drawingFrameRef.current = null;
           const active = activeElementRef.current;
           if (active)
-            setCurrentElement({ ...active, points: [...currentPointsRef.current] });
+            setCurrentElement({
+              ...active,
+              points: [...currentPointsRef.current],
+            });
         });
       }
     },
@@ -257,8 +263,7 @@ export default function AnnotationScreen() {
       const last = points[points.length - 1];
       if (active.type !== "freehand")
         currentPointsRef.current = [points[0], [x, y]];
-      else if (last && (last[0] !== x || last[1] !== y))
-        points.push([x, y]);
+      else if (last && (last[0] !== x || last[1] !== y)) points.push([x, y]);
       // Snapshot before clearing refs. Never mutate refs or commit another
       // state update inside a React updater, which may execute later/replay.
       const finalElement = { ...active, points: [...currentPointsRef.current] };
@@ -502,8 +507,15 @@ export default function AnnotationScreen() {
     const { id, type, color, strokeWidth: sw, points, text } = element;
 
     if (type === "freehand" && points.length === 1) {
-      return <Circle key={id} cx={points[0][0]} cy={points[0][1]}
-        r={sw / 2} fill={color} />;
+      return (
+        <Circle
+          key={id}
+          cx={points[0][0]}
+          cy={points[0][1]}
+          r={sw / 2}
+          fill={color}
+        />
+      );
     }
     if (type === "freehand" && points.length > 1) {
       const pathData = buildSmoothFreehandPath(points);

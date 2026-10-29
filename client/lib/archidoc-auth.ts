@@ -166,8 +166,10 @@ export async function authStatus(project: string): Promise<Status> {
       throw new OAuthError("STATUS_FAILED", res.status);
     }
     status = await res.json();
-    status.normalWritesEnabled = res.headers.get("X-Ouvro-Normal-Writes") === "true";
-    status.normalConsentEnabled = res.headers.get("X-Ouvro-Normal-Consent") === "true";
+    status.normalWritesEnabled =
+      res.headers.get("X-Ouvro-Normal-Writes") === "true";
+    status.normalConsentEnabled =
+      res.headers.get("X-Ouvro-Normal-Consent") === "true";
     if (webBarrier?.isBlocked())
       status = {
         ...status,
@@ -211,7 +213,12 @@ export async function connectWeb(project: string, writeConsent = false) {
     },
     start: async (csrf) => {
       const res = await safeFetch(
-        new URL(writeConsent ? "/api/auth/archidoc/normal/start" : "/api/auth/archidoc/start", getApiUrl()).toString(),
+        new URL(
+          writeConsent
+            ? "/api/auth/archidoc/normal/start"
+            : "/api/auth/archidoc/start",
+          getApiUrl(),
+        ).toString(),
         {
           method: "POST",
           credentials: "include",
@@ -232,16 +239,23 @@ export async function connectWeb(project: string, writeConsent = false) {
 }
 
 /** Recheck current access before every upload/save, never silently upgrade. */
-export async function normalWriteCredentials(project: string, subject?: string) {
+export async function normalWriteCredentials(
+  project: string,
+  subject?: string,
+) {
   const status = await authStatus(project);
-  if (!status.normalWritesEnabled) throw new OAuthError("NORMAL_WRITES_NOT_READY");
+  if (!status.normalWritesEnabled)
+    throw new OAuthError("NORMAL_WRITES_NOT_READY");
   if (!status.connected || !status.writeConnected || !status.subject)
     throw new OAuthError("WRITE_CONSENT_REQUIRED");
-  if (subject && subject !== status.subject) throw new OAuthError("IDENTITY_CHANGED");
-  const headers = Platform.OS === "web"
-    ? { "X-CSRF-Token": status.csrfToken! }
-    : await nativeRoomHeaders(project);
-  if (Platform.OS === "web" && !status.csrfToken) throw new OAuthError("CSRF_REQUIRED");
+  if (subject && subject !== status.subject)
+    throw new OAuthError("IDENTITY_CHANGED");
+  const headers =
+    Platform.OS === "web"
+      ? { "X-CSRF-Token": status.csrfToken! }
+      : await nativeRoomHeaders(project);
+  if (Platform.OS === "web" && !status.csrfToken)
+    throw new OAuthError("CSRF_REQUIRED");
   return { projectId: project, subject: status.subject, headers };
 }
 export async function logoutArchidoc(): Promise<boolean> {

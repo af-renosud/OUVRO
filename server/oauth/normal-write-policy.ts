@@ -5,7 +5,9 @@ export function normalWritesEnabled(env: NodeJS.ProcessEnv = process.env) {
 
 /** Consent can be obtained before delivery; this never authorizes a write. */
 export function normalConsentEnabled(env: NodeJS.ProcessEnv = process.env) {
-  return env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || normalWritesEnabled(env);
+  return (
+    env.ARCHIDOC_NORMAL_CONSENT_ENABLED === "true" || normalWritesEnabled(env)
+  );
 }
 
 /**

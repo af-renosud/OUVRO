@@ -184,7 +184,10 @@ export default function VoiceCommandScreen() {
         }
 
         setProcessingLabel("Transcription…");
-        const text = await transcribeVoiceCommand(audioUri, sourceCmd.projectId);
+        const text = await transcribeVoiceCommand(
+          audioUri,
+          sourceCmd.projectId,
+        );
         if (!text) {
           setPhase("idle");
           discardRecording();
@@ -203,7 +206,9 @@ export default function VoiceCommandScreen() {
 
         setProcessingLabel("Interprétation…");
         const parsed = await interpretVoiceCommand(
-          text, sourceCmd.projectName, sourceCmd.projectId,
+          text,
+          sourceCmd.projectName,
+          sourceCmd.projectId,
         );
         setIntent(parsed);
         setEditTitle(parsed.title);

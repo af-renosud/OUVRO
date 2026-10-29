@@ -20,21 +20,34 @@ mock.module("expo-file-system/legacy", {
 const webCalls: unknown[][] = [];
 mock.module(pathToFileURL(path.resolve(__dirname, "../archidoc-api.ts")).href, {
   namedExports: {
-    uploadFileToSignedUrl: async (...args: unknown[]) => { webCalls.push(args); },
+    uploadFileToSignedUrl: async (...args: unknown[]) => {
+      webCalls.push(args);
+    },
   },
 });
 
 test("native media uses foreground binary PUT; web retains Blob upload", async () => {
   const { uploadLocalMedia } = await import("../upload-local-media");
-  const fetchMock = mock.method(globalThis, "fetch", async () => new Response("photo"));
+  const fetchMock = mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("photo"),
+  );
   for (const os of ["ios", "android"]) {
     platform.OS = os;
     for (const mime of ["image/jpeg", "video/mp4", "audio/mpeg"]) {
-      await uploadLocalMedia("https://storage.invalid/signed", "file:///media", mime);
+      await uploadLocalMedia(
+        "https://storage.invalid/signed",
+        "file:///media",
+        mime,
+      );
       assert.deepEqual(calls.at(-1), [
-        "https://storage.invalid/signed", "file:///media",
+        "https://storage.invalid/signed",
+        "file:///media",
         {
-          httpMethod: "PUT", uploadType: 0, sessionType: 1,
+          httpMethod: "PUT",
+          uploadType: 0,
+          sessionType: 1,
           headers: { "Content-Type": mime },
         },
       ]);
@@ -43,11 +56,19 @@ test("native media uses foreground binary PUT; web retains Blob upload", async (
   assert.equal(fetchMock.mock.callCount(), 0);
   status = 403;
   await assert.rejects(
-    uploadLocalMedia("https://storage.invalid/signed", "file:///media", "image/jpeg"),
+    uploadLocalMedia(
+      "https://storage.invalid/signed",
+      "file:///media",
+      "image/jpeg",
+    ),
     { message: "Attachment upload failed (403)" },
   );
   platform.OS = "web";
-  await uploadLocalMedia("https://storage.invalid/signed", "blob:photo", "image/jpeg");
+  await uploadLocalMedia(
+    "https://storage.invalid/signed",
+    "blob:photo",
+    "image/jpeg",
+  );
   assert.equal(fetchMock.mock.callCount(), 1);
   assert.equal(webCalls.length, 1);
   assert.equal(await (webCalls[0][1] as Blob).text(), "photo");

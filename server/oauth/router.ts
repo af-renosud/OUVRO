@@ -122,8 +122,14 @@ export function createOAuthRouter(
         "Referrer-Policy": "no-referrer",
       });
       // Present on connected and disconnected responses; no implicit consent.
-      res.set("X-Ouvro-Normal-Writes", normalWritesEnabled() ? "true" : "false");
-      res.set("X-Ouvro-Normal-Consent", normalConsentEnabled() ? "true" : "false");
+      res.set(
+        "X-Ouvro-Normal-Writes",
+        normalWritesEnabled() ? "true" : "false",
+      );
+      res.set(
+        "X-Ouvro-Normal-Consent",
+        normalConsentEnabled() ? "true" : "false",
+      );
       let validatedCallback = false;
       let safeOrigin = new URL(oauthCallback("production")).origin;
       let safeReturnPath = "/";
@@ -148,8 +154,11 @@ export function createOAuthRouter(
         const pilotOnly =
           production && !normalConsentEnabled() && !roomSigninEnabled();
         const enabled = !pilotOnly || pilot?.enabled === true;
-        if (kind === "start" && req.path === "/auth/archidoc/normal/start" &&
-            !normalConsentEnabled())
+        if (
+          kind === "start" &&
+          req.path === "/auth/archidoc/normal/start" &&
+          !normalConsentEnabled()
+        )
           throw new OAuthError(503, "NORMAL_CONSENT_NOT_READY");
         if (kind === "pilot" && !production)
           throw new OAuthError(404, "PILOT_NOT_AVAILABLE");
@@ -302,9 +311,11 @@ export function createOAuthRouter(
                 connected: true,
                 normalWritesEnabled: normalWritesEnabled(),
                 normalConsentEnabled: normalConsentEnabled(),
-                writeConnected: hasNormalWriteScope(identity.scope) &&
-                  (!session || (session.grants[projectId]?.normalWriteConsent === true &&
-                    !session.grants[projectId]?.captureTestLocalId)),
+                writeConnected:
+                  hasNormalWriteScope(identity.scope) &&
+                  (!session ||
+                    (session.grants[projectId]?.normalWriteConsent === true &&
+                      !session.grants[projectId]?.captureTestLocalId)),
                 projectId,
                 ...(kind === "pilot" ? {} : identity),
                 ...(session ? { csrfToken: session.csrf } : {}),
@@ -682,9 +693,11 @@ export function createOAuthRouter(
             throw new OAuthError(400, "INVALID_STATE");
           }
           validatedCallback = true;
-          const returnPath = pending.normalWrite ? "/" : production
-            ? "/archidoc-pilot"
-            : oauthReturnPath(profile, pending.project, process.env);
+          const returnPath = pending.normalWrite
+            ? "/"
+            : production
+              ? "/archidoc-pilot"
+              : oauthReturnPath(profile, pending.project, process.env);
           safeReturnPath = returnPath;
           delete session.pending;
           diagnostic?.at("state_consumption");
@@ -795,13 +808,20 @@ export function createOAuthRouter(
           // Explicit allowlist: never log request queries, tokens, identities,
           // cookies, upstream bodies or untrusted upstream error strings.
           const known = new Set([
-            "PILOT_PROJECT_FORBIDDEN", "PILOT_WEB_ONLY", "PILOT_NOT_AVAILABLE",
-            "invalid_token", "insufficient_scope", "invalid_request",
-            "INVALID_INTEGRATION_CREDENTIAL", "AUTH_NOT_AVAILABLE",
-            "OAUTH_DISCOVERY_INVALID", "SESSION_REQUIRED",
+            "PILOT_PROJECT_FORBIDDEN",
+            "PILOT_WEB_ONLY",
+            "PILOT_NOT_AVAILABLE",
+            "invalid_token",
+            "insufficient_scope",
+            "invalid_request",
+            "INVALID_INTEGRATION_CREDENTIAL",
+            "AUTH_NOT_AVAILABLE",
+            "OAUTH_DISCOVERY_INVALID",
+            "SESSION_REQUIRED",
           ]);
           console.warn("oauth_read_failure", {
-            kind, status: safe.status,
+            kind,
+            status: safe.status,
             code: known.has(safe.code) ? safe.code : "OTHER_AUTH_FAILURE",
           });
         }

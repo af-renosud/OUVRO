@@ -1666,7 +1666,8 @@ export default function QueueScreen() {
   const renderSnagCapture = ({ item }: { item: PendingSnagCapture }) => {
     const stateInfo = getSnagStateInfo(item.syncState);
     const isComplete = item.syncState === "complete";
-    const needsReconciliation = !!item.normalWriteSubject && !!item.lastSyncAttempt && !isComplete;
+    const needsReconciliation =
+      !!item.normalWriteSubject && !!item.lastSyncAttempt && !isComplete;
     const isUploading =
       item.syncState === "uploading_media" ||
       item.syncState === "uploading_metadata";
@@ -1807,7 +1808,9 @@ export default function QueueScreen() {
           <ThemedText
             style={[styles.retryCountText, { color: theme.textTertiary }]}
           >
-            {needsReconciliation ? "Paused — ARCHIDOC verification required" : `Retry attempts: ${item.retryCount}/20`}
+            {needsReconciliation
+              ? "Paused — ARCHIDOC verification required"
+              : `Retry attempts: ${item.retryCount}/20`}
           </ThemedText>
         ) : null}
 
@@ -1852,10 +1855,10 @@ export default function QueueScreen() {
                     {needsReconciliation
                       ? "Paused"
                       : item.syncState === "failed"
-                      ? "Retry"
-                      : isNetworkAvailable
-                        ? "Sync"
-                        : "Queued"}
+                        ? "Retry"
+                        : isNetworkAvailable
+                          ? "Sync"
+                          : "Queued"}
                   </ThemedText>
                 </Pressable>
               ) : isUploading ? (

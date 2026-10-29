@@ -4,7 +4,12 @@ export type FFCompany = { id: number | string; name: string | null };
 export type FFFile = {
   id: string;
   name: string | null;
-  kind: "main_image" | "reference_image" | "colour_image" | "finish_image" | "attachment";
+  kind:
+    | "main_image"
+    | "reference_image"
+    | "colour_image"
+    | "finish_image"
+    | "attachment";
   size: number | null;
   available: boolean;
   accessUrl?: string | null;
@@ -27,13 +32,24 @@ export type FFOption = FFProduct & {
   optionStatus: string | null;
   sortOrder: number | null;
 };
-export type FFSpecificationValue = string | number | boolean | null | FFSpecificationValue[] | { [key: string]: FFSpecificationValue };
+export type FFSpecificationValue =
+  | string
+  | number
+  | boolean
+  | null
+  | FFSpecificationValue[]
+  | { [key: string]: FFSpecificationValue };
 export type FFItem = FFProduct & {
   id: number;
   projectId: string;
   itemCategory: FFCategory;
   itemCode: string | null;
-  itemType: { id: number | string; code: string | null; name: string | null; category: string | null } | null;
+  itemType: {
+    id: number | string;
+    code: string | null;
+    name: string | null;
+    category: string | null;
+  } | null;
   specification: Record<string, FFSpecificationValue> | null;
   decisionStatus: string | null;
   orderStatus: string | null;

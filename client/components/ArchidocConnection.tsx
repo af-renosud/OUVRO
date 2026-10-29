@@ -75,9 +75,13 @@ export function ArchidocConnection({
         })
         .catch((e) => {
           if (mounted) {
-            setError(e instanceof Error && e.message === "DEVICE_EXCHANGE_UNCERTAIN"
-              ? "Réponse d’autorisation incertaine. Aucun nouvel essai automatique. Une nouvelle autorisation sera nécessaire."
-              : e instanceof Error ? e.message : "Connexion échouée");
+            setError(
+              e instanceof Error && e.message === "DEVICE_EXCHANGE_UNCERTAIN"
+                ? "Réponse d’autorisation incertaine. Aucun nouvel essai automatique. Une nouvelle autorisation sera nécessaire."
+                : e instanceof Error
+                  ? e.message
+                  : "Connexion échouée",
+            );
             setDevice(undefined);
             setBusy(false);
           }
@@ -113,18 +117,18 @@ export function ArchidocConnection({
         {!status
           ? "Statut ARCHIDOC non vérifié."
           : writeConsent
-          ? !status?.normalConsentEnabled
-            ? "Autorisation normale non activée. Les captures restent en pause."
-            : status.writeConnected
-              ? status.normalWritesEnabled
-                ? "ARCHIDOC autorisé — pièces et envoi pour ce projet"
-                : "Consentement enregistré. Envoi désactivé : aucune capture ne sera envoyée."
-              : "Autorisez explicitement l’envoi des réserves et défauts de ce projet."
-          : status?.enabled
-          ? status.connected
-            ? "ARCHIDOC connecté pour ce projet"
-            : "Autorisez les pièces de ce projet dans ARCHIDOC"
-          : "En attente de l’activation ARCHIDOC"}
+            ? !status?.normalConsentEnabled
+              ? "Autorisation normale non activée. Les captures restent en pause."
+              : status.writeConnected
+                ? status.normalWritesEnabled
+                  ? "ARCHIDOC autorisé — pièces et envoi pour ce projet"
+                  : "Consentement enregistré. Envoi désactivé : aucune capture ne sera envoyée."
+                : "Autorisez explicitement l’envoi des réserves et défauts de ce projet."
+            : status?.enabled
+              ? status.connected
+                ? "ARCHIDOC connecté pour ce projet"
+                : "Autorisez les pièces de ce projet dans ARCHIDOC"
+              : "En attente de l’activation ARCHIDOC"}
       </ThemedText>
       {error ? <ThemedText>{error}</ThemedText> : null}
       {device ? (
@@ -155,11 +159,26 @@ export function ArchidocConnection({
         </>
       ) : (writeConsent ? status?.writeConnected : status?.connected) ? null : (
         <Pressable
-          disabled={!status?.enabled || busy || (writeConsent && !status?.normalConsentEnabled)}
+          disabled={
+            !status?.enabled ||
+            busy ||
+            (writeConsent && !status?.normalConsentEnabled)
+          }
           onPress={connect}
-          style={{ opacity: status?.enabled && !busy && (!writeConsent || status.normalConsentEnabled) ? 1 : 0.45 }}
+          style={{
+            opacity:
+              status?.enabled &&
+              !busy &&
+              (!writeConsent || status.normalConsentEnabled)
+                ? 1
+                : 0.45,
+          }}
         >
-          <ThemedText>{writeConsent ? "Autoriser l’envoi — ce projet" : "Connecter ARCHIDOC — ce projet"}</ThemedText>
+          <ThemedText>
+            {writeConsent
+              ? "Autoriser l’envoi — ce projet"
+              : "Connecter ARCHIDOC — ce projet"}
+          </ThemedText>
         </Pressable>
       )}
       {!device ? (

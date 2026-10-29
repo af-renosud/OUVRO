@@ -1,7 +1,10 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
-import { createRetiredCapturePages, rejectRetiredCapture } from "./oauth/retired-capture";
+import {
+  createRetiredCapturePages,
+  rejectRetiredCapture,
+} from "./oauth/retired-capture";
 import { pilotBoundaryEnabled } from "./oauth/pilot-boundary";
 import { callbackDiagnostics } from "./oauth/lifecycle";
 import {
@@ -320,16 +323,16 @@ function validateRequiredEnv() {
   if (process.env.NODE_ENV === "production" && !process.env.OUVRO_API_KEY) {
     // Names and presence only — never values — to tell a single missing
     // secret apart from a deployment that received no secrets at all.
-    const presence = [
-      "OUVRO_API_KEY",
-      "SESSION_SECRET",
-      "ARCHIDOC_OAUTH_CLIENT_SECRET",
-      "ARCHIDOC_OAUTH_ENCRYPTION_KEY",
-      "AI_INTEGRATIONS_GEMINI_API_KEY",
-      "ARCHIDOC_API_URL",
-    ]
-      .map((name) => {
-        const value = process.env[name];
+    const presence = Object.entries({
+      OUVRO_API_KEY: process.env.OUVRO_API_KEY,
+      SESSION_SECRET: process.env.SESSION_SECRET,
+      ARCHIDOC_OAUTH_CLIENT_SECRET: process.env.ARCHIDOC_OAUTH_CLIENT_SECRET,
+      ARCHIDOC_OAUTH_ENCRYPTION_KEY: process.env.ARCHIDOC_OAUTH_ENCRYPTION_KEY,
+      AI_INTEGRATIONS_GEMINI_API_KEY:
+        process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      ARCHIDOC_API_URL: process.env.ARCHIDOC_API_URL,
+    })
+      .map(([name, value]) => {
         const state =
           value === undefined ? "absent" : value.trim() ? "set" : "empty";
         return `${name}=${state}`;

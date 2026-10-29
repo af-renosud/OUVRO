@@ -22,6 +22,8 @@ export async function uploadLocalMedia(
   });
   if (!response || response.status < 200 || response.status >= 300) {
     // Do not expose signed URLs or storage response bodies in persisted errors.
-    throw new Error(`Attachment upload failed (${response?.status ?? "no response"})`);
+    throw new Error(
+      `Attachment upload failed (${response?.status ?? "no response"})`,
+    );
   }
 }

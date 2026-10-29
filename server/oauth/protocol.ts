@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { readPilotPolicy, type PilotPolicy } from "./pilot-policy";
-import {
-  CAPTURE_SCOPE,
-  sameScopes,
-} from "./scope-policy";
+import { CAPTURE_SCOPE, sameScopes } from "./scope-policy";
 import { discover, type DiscoveryLogger } from "./discovery";
 import type { CallbackLifecycle } from "./lifecycle";
 import {
@@ -138,7 +135,9 @@ export class Protocol {
               Authorization: `Bearer ${token}`,
               "X-OUVRO-API-Key": this.config.integrationKey,
               ...(json ? { "Content-Type": "application/json" } : {}),
-              ...(clientVersion ? { "X-OUVRO-Client-Version": clientVersion } : {}),
+              ...(clientVersion
+                ? { "X-OUVRO-Client-Version": clientVersion }
+                : {}),
             },
         body: form
           ? new URLSearchParams(form).toString()
@@ -288,8 +287,11 @@ export class Protocol {
       !(requiredScope === SCOPE && sameScopes(data.scope, CAPTURE_SCOPE))
     )
       throw new OAuthError(403, "insufficient_scope");
-    return { subject: data.sub as string, expiresAt: data.exp * 1000,
-      scope: data.scope as string };
+    return {
+      subject: data.sub as string,
+      expiresAt: data.exp * 1000,
+      scope: data.scope as string,
+    };
   }
   revoke(
     token: string,

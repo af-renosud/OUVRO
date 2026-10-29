@@ -53,13 +53,19 @@ describe("Contractors BFF — mock mode (explicit)", () => {
 
   it("ignores legacy mock setting and returns real data", async () => {
     const wire = [{ id: "real-1", name: "Real contractor" }];
-    await withServer({ validateArchidocUrl: okValidate, listLive: async () => ({ data: { contractors: wire } }) }, async (port) => {
-      const res = await fetch(`http://localhost:${port}/api/contractors`);
-      assert.equal(res.status, 200);
-      const data = (await res.json()) as { contractors: ContractorWire[] };
-      assert.deepEqual(data.contractors, wire);
-      assert.equal(res.headers.get("cache-control"), "no-store");
-    });
+    await withServer(
+      {
+        validateArchidocUrl: okValidate,
+        listLive: async () => ({ data: { contractors: wire } }),
+      },
+      async (port) => {
+        const res = await fetch(`http://localhost:${port}/api/contractors`);
+        assert.equal(res.status, 200);
+        const data = (await res.json()) as { contractors: ContractorWire[] };
+        assert.deepEqual(data.contractors, wire);
+        assert.equal(res.headers.get("cache-control"), "no-store");
+      },
+    );
   });
 });
 
@@ -98,7 +104,9 @@ describe("Contractors BFF — auto mode (default, env unset)", () => {
       async (port) => {
         const res = await fetch(`http://localhost:${port}/api/contractors`);
         assert.equal(res.status, 404);
-        assert.deepEqual(await res.json(), { error: "Failed to load contractors" });
+        assert.deepEqual(await res.json(), {
+          error: "Failed to load contractors",
+        });
       },
     );
   });

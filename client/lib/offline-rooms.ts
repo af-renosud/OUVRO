@@ -33,7 +33,9 @@ async function readKeyRoomsCopy(
   try {
     const raw = await AsyncStorage.getItem(KEY_ROOMS_PREFIX + projectId);
     const copy = raw ? JSON.parse(raw) : undefined;
-    return copy && Array.isArray(copy.rooms) && typeof copy.cachedAt === "string"
+    return copy &&
+      Array.isArray(copy.rooms) &&
+      typeof copy.cachedAt === "string"
       ? copy
       : undefined;
   } catch {
@@ -62,7 +64,12 @@ export class OfflineProjectRoomsService {
       // Network failure: use the last automatic copy if there is one.
       const copy = await readKeyRoomsCopy(projectId);
       if (copy)
-        return { rooms: copy.rooms, fromCache: true, cachedAt: copy.cachedAt, source: "key" };
+        return {
+          rooms: copy.rooms,
+          fromCache: true,
+          cachedAt: copy.cachedAt,
+          source: "key",
+        };
     }
     const initialEpoch = roomAccessEpoch(projectId);
     try {
@@ -111,7 +118,8 @@ export class OfflineProjectRoomsService {
     } catch (error) {
       // The operation was already invalidated. Invalidating again would cancel
       // concurrent status checks and recursively restart active room observers.
-      if (error instanceof OAuthError && error.code === "CANCELLED") throw error;
+      if (error instanceof OAuthError && error.code === "CANCELLED")
+        throw error;
       const denied =
         error instanceof ProjectRoomsApiError &&
         [401, 403, 404].includes(error.status);

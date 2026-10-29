@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import {
   ENGLISH_CAPTURE_PROMPT,
   ENGLISH_DQE_PROMPT,
@@ -26,11 +27,58 @@ test("all audio entry points use the server-enforced transcription route without
   ]) {
     const code = source(file);
     assert.match(code, /apiRequest\("POST", "\/api\/transcribe"/, file);
-    const payload = code.match(
-      /apiRequest\("POST", "\/api\/transcribe",\s*\{([^}]+)\}/,
-    )?.[1];
-    assert.ok(payload, file);
-    assert.doesNotMatch(payload, /\blanguage\b/, file);
+    const ast = ts.createSourceFile(
+      file,
+      code,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const declarations = new Map<string, ts.Expression>();
+    const payloads: ts.Expression[] = [];
+    function visit(node: ts.Node) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer
+      ) {
+        declarations.set(node.name.text, node.initializer);
+      }
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(ast) === "apiRequest" &&
+        node.arguments[1] &&
+        ts.isStringLiteral(node.arguments[1]) &&
+        node.arguments[1].text === "/api/transcribe"
+      ) {
+        assert.ok(node.arguments[2], file);
+        payloads.push(node.arguments[2]);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(ast);
+    assert.ok(payloads.length, file);
+    for (const argument of payloads) {
+      const payload = ts.isIdentifier(argument)
+        ? declarations.get(argument.text)
+        : argument;
+      assert.ok(payload && ts.isObjectLiteralExpression(payload), file);
+      for (const property of payload.properties) {
+        assert.ok(
+          !ts.isSpreadAssignment(property),
+          `${file}: inspect spread fields explicitly`,
+        );
+        const name =
+          property.name &&
+          (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
+            ? property.name.text
+            : undefined;
+        assert.ok(
+          name && ["audioBase64", "mimeType", "projectId"].includes(name),
+          `${file}: unexpected field ${name}`,
+        );
+      }
+    }
   }
   for (const file of [
     "client/screens/ObservationDetailsScreen.tsx",

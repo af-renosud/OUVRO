@@ -465,7 +465,8 @@ class OfflineVoiceCommandService {
 
     try {
       const transcript =
-        cmd.transcript || (await transcribeVoiceCommand(cmd.audioUri, cmd.projectId));
+        cmd.transcript ||
+        (await transcribeVoiceCommand(cmd.audioUri, cmd.projectId));
       if (!transcript) {
         cmd.status = "not_understood";
         cmd.lastError = "Aucun texte détecté dans l'enregistrement.";
@@ -477,7 +478,11 @@ class OfflineVoiceCommandService {
       // transcription, and so the queue can show what was heard.
       cmd.transcript = transcript;
 
-      const intent = await interpretVoiceCommand(transcript, cmd.projectName, cmd.projectId);
+      const intent = await interpretVoiceCommand(
+        transcript,
+        cmd.projectName,
+        cmd.projectId,
+      );
 
       // Durably mark that execution begins: if the app dies between record
       // creation and source removal, reconciliation must not re-execute.

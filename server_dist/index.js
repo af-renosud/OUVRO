@@ -1073,8 +1073,14 @@ function createOAuthRouter(options = {}) {
       Pragma: "no-cache",
       "Referrer-Policy": "no-referrer"
     });
-    res.set("X-Ouvro-Normal-Writes", normalWritesEnabled() ? "true" : "false");
-    res.set("X-Ouvro-Normal-Consent", normalConsentEnabled() ? "true" : "false");
+    res.set(
+      "X-Ouvro-Normal-Writes",
+      normalWritesEnabled() ? "true" : "false"
+    );
+    res.set(
+      "X-Ouvro-Normal-Consent",
+      normalConsentEnabled() ? "true" : "false"
+    );
     let validatedCallback = false;
     let safeOrigin = new URL(oauthCallback("production")).origin;
     let safeReturnPath = "/";
@@ -1666,7 +1672,12 @@ function createNormalWriteAuthorizer(options) {
         projectId,
         subject: identity.subject,
         forward: async (path2, payload) => {
-          if (!["/api/uploads/request-url", "/api/ouvro/snags", "/api/field-observations/upload-url"].includes(path2) || payload.projectId !== projectId) throw new OAuthError(403, "PROJECT_FORBIDDEN");
+          if (![
+            "/api/uploads/request-url",
+            "/api/ouvro/snags",
+            "/api/field-observations/upload-url"
+          ].includes(path2) || payload.projectId !== projectId)
+            throw new OAuthError(403, "PROJECT_FORBIDDEN");
           const body = path2 === "/api/ouvro/snags" ? { ...payload, capturedBy: identity.subject } : payload;
           return protocol.request(
             path2,
@@ -1693,17 +1704,21 @@ function createNormalWriteAuthorizer(options) {
     const [id, credential] = cookie.split(".");
     return store2.lock(id, async (locked) => {
       const session = await locked.load();
-      if (!session || session.profile !== profile || session.expires <= Date.now() || !equal(session.credential, credential)) throw new OAuthError(401, "SESSION_REQUIRED");
+      if (!session || session.profile !== profile || session.expires <= Date.now() || !equal(session.credential, credential))
+        throw new OAuthError(401, "SESSION_REQUIRED");
       csrf(req, session, new URL(oauthCallback(profile)).origin);
       const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
-      if (!grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, NORMAL_WRITE_SCOPE) || grant.captureTestLocalId) throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
+      if (!grant || grant.normalWriteConsent !== true || !sameScopes(grant.scope, NORMAL_WRITE_SCOPE) || grant.captureTestLocalId)
+        throw new OAuthError(403, "WRITE_CONSENT_REQUIRED");
       return authorize(grant.access, "ouvro-web", grant.subject);
     });
   };
 }
 
 // server/oauth/normal-write-runtime.ts
-var authorizeNormalWrite = createNormalWriteAuthorizer({ ready: normalWritesEnabled });
+var authorizeNormalWrite = createNormalWriteAuthorizer({
+  ready: normalWritesEnabled
+});
 function requiresNormalWrite(req) {
   return normalWritesEnabled() || req.headers.authorization !== void 0 || req.headers["x-csrf-token"] !== void 0;
 }
@@ -1719,11 +1734,13 @@ archidocRouter.post(
       const archidocApiUrl = res.locals.archidocApiUrl;
       if (requiresNormalWrite(req)) {
         const access = await authorizeNormalWrite(req);
-        return res.json(await access.forward("/api/field-observations/upload-url", {
-          fileName,
-          contentType,
-          projectId: access.projectId
-        }));
+        return res.json(
+          await access.forward("/api/field-observations/upload-url", {
+            fileName,
+            contentType,
+            projectId: access.projectId
+          })
+        );
       }
       const result = await archidocJsonPost(
         `${archidocApiUrl}/api/field-observations/upload-url`,
@@ -2609,11 +2626,7 @@ function createSnagsRouter(deps = {}) {
           ...composedLocation ? { location: composedLocation } : {}
         };
         const authorization = deps.authorizeWrite ? await deps.authorizeWrite(req) : void 0;
-        const result = authorization ? { data: await authorization.forward("/api/ouvro/snags", payload) } : await effectiveForward(
-          archidocApiUrl,
-          payload,
-          clientVersion
-        );
+        const result = authorization ? { data: await authorization.forward("/api/ouvro/snags", payload) } : await effectiveForward(archidocApiUrl, payload, clientVersion);
         if ("error" in result) {
           return res.status(result.status).json({
             success: false,
@@ -3078,12 +3091,14 @@ function createUploadsRouter(deps = {}) {
         const archidocApiUrl = res.locals.archidocApiUrl;
         const clientVersion = req.header(CLIENT_VERSION_HEADER2) || "unknown";
         const authorization = deps.authorizeWrite ? await deps.authorizeWrite(req) : void 0;
-        const result = authorization ? { data: await authorization.forward("/api/uploads/request-url", {
-          name: body.name,
-          contentType: body.contentType,
-          size: body.size,
-          projectId: authorization.projectId
-        }) } : await effectiveForward(
+        const result = authorization ? {
+          data: await authorization.forward("/api/uploads/request-url", {
+            name: body.name,
+            contentType: body.contentType,
+            size: body.size,
+            projectId: authorization.projectId
+          })
+        } : await effectiveForward(
           archidocApiUrl,
           {
             name: body.name,
@@ -3468,7 +3483,8 @@ function createFfRouter(transport = fetch) {
   const segment = (value) => typeof value === "string" && value.length > 0 && value.length <= 500 && value !== "." && value !== ".." && !/[\x00-\x20/\\?#]/.test(value);
   async function read(base, path2) {
     const headers = archidocAuthHeaders("F&F");
-    if (!headers) return { status: 503, body: { error: "FF_INTEGRATION_UNAVAILABLE" } };
+    if (!headers)
+      return { status: 503, body: { error: "FF_INTEGRATION_UNAVAILABLE" } };
     const response = await transport(`${base.replace(/\/$/, "")}${path2}`, {
       headers,
       redirect: "error",
@@ -3477,22 +3493,31 @@ function createFfRouter(transport = fetch) {
     const body = await response.json().catch(() => null);
     if (!response.ok) {
       const status2 = [401, 404, 422, 503].includes(response.status) ? response.status : 502;
-      return { status: status2, body: { error: body ? "FF_REQUEST_FAILED" : "FF_INTEGRATION_UNAVAILABLE" } };
+      return {
+        status: status2,
+        body: {
+          error: body ? "FF_REQUEST_FAILED" : "FF_INTEGRATION_UNAVAILABLE"
+        }
+      };
     }
     return { status: 200, body };
   }
   router.get("/ff/:projectId", requireArchidocUrl, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const { projectId } = req.params;
-    if (!segment(projectId)) return res.status(400).json({ error: "INVALID_PROJECT_ID" });
+    if (!segment(projectId))
+      return res.status(400).json({ error: "INVALID_PROJECT_ID" });
     try {
       const result = await read(
         res.locals.archidocApiUrl,
         `/api/ouvro/projects/${encodeURIComponent(projectId)}/ff`
       );
-      if (result.status !== 200) return res.status(result.status).json(result.body);
+      if (result.status !== 200)
+        return res.status(result.status).json(result.body);
       const b = result.body;
-      if (!b || b.version !== 1 || b.projectId !== projectId || !Array.isArray(b.items) || b.total !== b.items.length || b.pagination !== null || b.items.some((item) => !item || !Number.isSafeInteger(item.id) || item.projectId !== projectId || !["FIXTURE", "COLOUR", "FINISH"].includes(item.itemCategory) || !Array.isArray(item.files) || !Array.isArray(item.rooms) || !Array.isArray(item.options))) {
+      if (!b || b.version !== 1 || b.projectId !== projectId || !Array.isArray(b.items) || b.total !== b.items.length || b.pagination !== null || b.items.some(
+        (item) => !item || !Number.isSafeInteger(item.id) || item.projectId !== projectId || !["FIXTURE", "COLOUR", "FINISH"].includes(item.itemCategory) || !Array.isArray(item.files) || !Array.isArray(item.rooms) || !Array.isArray(item.options)
+      )) {
         return res.status(502).json({ error: "FF_INVALID_RESPONSE" });
       }
       return res.json(b);
@@ -3500,43 +3525,50 @@ function createFfRouter(transport = fetch) {
       return res.status(503).json({ error: "FF_INTEGRATION_UNAVAILABLE" });
     }
   });
-  router.get("/ff/:projectId/items/:itemId/files/:fileId", requireArchidocUrl, async (req, res) => {
-    res.set("Cache-Control", "no-store");
-    const { projectId, itemId, fileId } = req.params;
-    if (![projectId, itemId, fileId].every(segment) || !/^\d+$/.test(itemId))
-      return res.status(400).json({ error: "INVALID_FILE_ID" });
-    try {
-      const result = await read(
-        res.locals.archidocApiUrl,
-        `/api/ouvro/projects/${encodeURIComponent(projectId)}/ff/${itemId}/files/${encodeURIComponent(fileId)}`
-      );
-      if (result.status !== 200) return res.status(result.status).json(result.body);
-      const b = result.body;
-      let validUrl = false;
-      if (b && typeof b.url === "string") {
-        if (b.source === "inline") {
-          validUrl = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/.test(b.url);
-        } else if (["managed", "external"].includes(b.source)) {
-          try {
-            const url = new URL(b.url);
-            validUrl = ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
-          } catch {
+  router.get(
+    "/ff/:projectId/items/:itemId/files/:fileId",
+    requireArchidocUrl,
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const { projectId, itemId, fileId } = req.params;
+      if (![projectId, itemId, fileId].every(segment) || !/^\d+$/.test(itemId))
+        return res.status(400).json({ error: "INVALID_FILE_ID" });
+      try {
+        const result = await read(
+          res.locals.archidocApiUrl,
+          `/api/ouvro/projects/${encodeURIComponent(projectId)}/ff/${itemId}/files/${encodeURIComponent(fileId)}`
+        );
+        if (result.status !== 200)
+          return res.status(result.status).json(result.body);
+        const b = result.body;
+        let validUrl = false;
+        if (b && typeof b.url === "string") {
+          if (b.source === "inline") {
+            validUrl = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/.test(
+              b.url
+            );
+          } else if (["managed", "external"].includes(b.source)) {
+            try {
+              const url = new URL(b.url);
+              validUrl = ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
+            } catch {
+            }
           }
         }
+        if (!validUrl || b.id !== fileId || typeof b.name !== "string")
+          return res.status(502).json({ error: "FF_INVALID_FILE_RESPONSE" });
+        return res.json({
+          id: b.id,
+          name: b.name,
+          source: b.source,
+          url: b.url,
+          expiresInSeconds: b.expiresInSeconds
+        });
+      } catch {
+        return res.status(503).json({ error: "FF_FILE_UNAVAILABLE" });
       }
-      if (!validUrl || b.id !== fileId || typeof b.name !== "string")
-        return res.status(502).json({ error: "FF_INVALID_FILE_RESPONSE" });
-      return res.json({
-        id: b.id,
-        name: b.name,
-        source: b.source,
-        url: b.url,
-        expiresInSeconds: b.expiresInSeconds
-      });
-    } catch {
-      return res.status(503).json({ error: "FF_FILE_UNAVAILABLE" });
     }
-  });
+  );
   return router;
 }
 var ffRouter = createFfRouter();
@@ -3576,11 +3608,18 @@ function createProjectRoomsKeyRouter(upstream = (url, headers) => archidocFetch(
         return res.status(503).json({ error: "ROOM_KEY_ACCESS_NOT_ENABLED" });
       }
       if (!response.ok) {
-        console.error(`[ProjectRoomsKey] ARCHIDOC room list error (${response.status})`);
-        return res.status(response.status === 403 || response.status === 404 ? response.status : 502).json({ error: "ROOM_LIST_FAILED" });
+        console.error(
+          `[ProjectRoomsKey] ARCHIDOC room list error (${response.status})`
+        );
+        return res.status(
+          response.status === 403 || response.status === 404 ? response.status : 502
+        ).json({ error: "ROOM_LIST_FAILED" });
       }
       try {
-        return res.json({ projectId, rooms: parseProjectRooms(body, projectId) });
+        return res.json({
+          projectId,
+          rooms: parseProjectRooms(body, projectId)
+        });
       } catch {
         console.error("[ProjectRoomsKey] invalid ARCHIDOC room response");
         return res.status(502).json({ error: "INVALID_ROOM_REFERENCES" });
@@ -3959,8 +3998,12 @@ async function registerRoutes(app2) {
   });
   app2.use("/api", oauthRouter);
   app2.use("/api", retiredCaptureApi);
-  const normalSnags = createSnagsRouter({ authorizeWrite: authorizeNormalWrite });
-  const normalUploads = createUploadsRouter({ authorizeWrite: authorizeNormalWrite });
+  const normalSnags = createSnagsRouter({
+    authorizeWrite: authorizeNormalWrite
+  });
+  const normalUploads = createUploadsRouter({
+    authorizeWrite: authorizeNormalWrite
+  });
   const normalVoice = createNormalVoiceRouter({
     authorize: authorizeNormalWrite,
     transcribe: aiRouter,
@@ -3971,10 +4014,13 @@ async function registerRoutes(app2) {
     return normalVoice(req, res, next);
   });
   app2.use("/api", (req, res, next) => {
-    if (!requiresNormalWrite(req) || req.method !== "POST" || !NORMAL_WRITE_ROUTES.has(req.path)) return next();
+    if (!requiresNormalWrite(req) || req.method !== "POST" || !NORMAL_WRITE_ROUTES.has(req.path))
+      return next();
     if (req.path === "/snags/submit") return normalSnags(req, res, next);
-    if (req.path === "/uploads/request-url") return normalUploads(req, res, next);
-    if (req.path === "/archidoc/upload-url") return archidocRouter(req, res, next);
+    if (req.path === "/uploads/request-url")
+      return normalUploads(req, res, next);
+    if (req.path === "/archidoc/upload-url")
+      return archidocRouter(req, res, next);
     next();
   });
   app2.use("/api", pilotLegacyBoundary);
@@ -4241,15 +4287,14 @@ function setupErrorHandler(app2) {
 }
 function validateRequiredEnv() {
   if (process.env.NODE_ENV === "production" && !process.env.OUVRO_API_KEY) {
-    const presence = [
-      "OUVRO_API_KEY",
-      "SESSION_SECRET",
-      "ARCHIDOC_OAUTH_CLIENT_SECRET",
-      "ARCHIDOC_OAUTH_ENCRYPTION_KEY",
-      "AI_INTEGRATIONS_GEMINI_API_KEY",
-      "ARCHIDOC_API_URL"
-    ].map((name) => {
-      const value = process.env[name];
+    const presence = Object.entries({
+      OUVRO_API_KEY: process.env.OUVRO_API_KEY,
+      SESSION_SECRET: process.env.SESSION_SECRET,
+      ARCHIDOC_OAUTH_CLIENT_SECRET: process.env.ARCHIDOC_OAUTH_CLIENT_SECRET,
+      ARCHIDOC_OAUTH_ENCRYPTION_KEY: process.env.ARCHIDOC_OAUTH_ENCRYPTION_KEY,
+      AI_INTEGRATIONS_GEMINI_API_KEY: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      ARCHIDOC_API_URL: process.env.ARCHIDOC_API_URL
+    }).map(([name, value]) => {
       const state = value === void 0 ? "absent" : value.trim() ? "set" : "empty";
       return `${name}=${state}`;
     }).join(" ");

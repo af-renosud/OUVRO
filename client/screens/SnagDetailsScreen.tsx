@@ -80,16 +80,23 @@ export default function SnagDetailsScreen() {
   const { addCapture } = useSnagSync();
   const queryClient = useQueryClient();
 
-  useEffect(() => offlineContractorsService.subscribe(() => {
-    const cached = offlineContractorsService.getCached();
-    if (cached) {
-      queryClient.setQueryData<ContractorListResult>(["archidoc-contractors"], {
-        contractors: cached.contractors,
-        cachedAt: cached.cachedAt,
-        fromCache: false,
-      });
-    }
-  }), [queryClient]);
+  useEffect(
+    () =>
+      offlineContractorsService.subscribe(() => {
+        const cached = offlineContractorsService.getCached();
+        if (cached) {
+          queryClient.setQueryData<ContractorListResult>(
+            ["archidoc-contractors"],
+            {
+              contractors: cached.contractors,
+              cachedAt: cached.cachedAt,
+              fromCache: false,
+            },
+          );
+        }
+      }),
+    [queryClient],
+  );
 
   const {
     data: contractorsResult,
@@ -120,14 +127,27 @@ export default function SnagDetailsScreen() {
     retry: false,
   });
   const [roomsAccessLost, setRoomsAccessLost] = useState(false);
-  const [writeAccess, setWriteAccess] = useState<{ project: string; subject: string }>();
-  const connectedWrite = useCallback((status?: Status) => {
-    setWriteAccess(status?.normalWritesEnabled && status.writeConnected && status.subject
-      ? { project: projectId, subject: status.subject } : undefined);
-  }, [projectId]);
-  useEffect(() => onRoomAccessLoss((p) => {
-    if (!p || p === projectId) setWriteAccess(undefined);
-  }), [projectId]);
+  const [writeAccess, setWriteAccess] = useState<{
+    project: string;
+    subject: string;
+  }>();
+  const connectedWrite = useCallback(
+    (status?: Status) => {
+      setWriteAccess(
+        status?.normalWritesEnabled && status.writeConnected && status.subject
+          ? { project: projectId, subject: status.subject }
+          : undefined,
+      );
+    },
+    [projectId],
+  );
+  useEffect(
+    () =>
+      onRoomAccessLoss((p) => {
+        if (!p || p === projectId) setWriteAccess(undefined);
+      }),
+    [projectId],
+  );
   const [previousRoomsUpdate, setPreviousRoomsUpdate] =
     useState(roomsUpdatedAt);
   if (previousRoomsUpdate !== roomsUpdatedAt) {
@@ -304,7 +324,8 @@ export default function SnagDetailsScreen() {
       const finalContractorName = contractorName.trim() || undefined;
       const finalTitle = title.trim() || "Sans titre";
       await addCapture({
-        normalWriteSubject: writeAccess?.project === projectId ? writeAccess.subject : undefined,
+        normalWriteSubject:
+          writeAccess?.project === projectId ? writeAccess.subject : undefined,
         projectId,
         projectName: projectName || "Unknown Project",
         type: mode,

@@ -61,7 +61,10 @@ export type AddSnagParams = {
   sourceVoiceCommandId?: string;
 };
 
-function friendlySnagErrorMessage(err: SnagSubmitError, automaticRetry = true): string {
+function friendlySnagErrorMessage(
+  err: SnagSubmitError,
+  automaticRetry = true,
+): string {
   switch (err.code) {
     case "SUBMISSION_UNCONFIRMED":
       return "Réponse ARCHIDOC sans identifiant valide. Vérifiez le dossier avant toute nouvelle tentative.";
@@ -70,8 +73,10 @@ function friendlySnagErrorMessage(err: SnagSubmitError, automaticRetry = true): 
     case "PROJECT_NOT_FOUND":
       return "Projet introuvable dans ARCHIDOC.";
     case "FEATURE_DISABLED":
-      return "L'envoi de snags n'est pas activé sur ARCHIDOC." +
-        (automaticRetry ? " Réessai automatique plus tard." : "");
+      return (
+        "L'envoi de snags n'est pas activé sur ARCHIDOC." +
+        (automaticRetry ? " Réessai automatique plus tard." : "")
+      );
     case "ROOM_REFERENCE_UNAVAILABLE":
       return "La pièce enregistrée n'a pas de référence. La capture reste en attente de correction.";
     case "MISSING_API_KEY":
@@ -83,8 +88,10 @@ function friendlySnagErrorMessage(err: SnagSubmitError, automaticRetry = true): 
     return "Authentification ARCHIDOC refusée.";
   }
   if (err.httpStatus >= 500) {
-    return "Erreur serveur ARCHIDOC." +
-      (automaticRetry ? " Nouvelle tentative automatique." : "");
+    return (
+      "Erreur serveur ARCHIDOC." +
+      (automaticRetry ? " Nouvelle tentative automatique." : "")
+    );
   }
   return err.message || "Échec de l'envoi du snag";
 }
@@ -110,9 +117,14 @@ export class OfflineSnagService {
     try {
       const parsed = await this.store.load();
       parsed.forEach((capture) => {
-        if (capture.normalWriteSubject && capture.lastSyncAttempt && capture.syncState !== "complete") {
+        if (
+          capture.normalWriteSubject &&
+          capture.lastSyncAttempt &&
+          capture.syncState !== "complete"
+        ) {
           capture.syncState = "failed";
-          capture.lastSyncError = capture.lastSyncError ||
+          capture.lastSyncError =
+            capture.lastSyncError ||
             "Envoi en pause — vérification ARCHIDOC requise avant toute nouvelle tentative.";
         }
         if (
@@ -378,11 +390,16 @@ export class OfflineSnagService {
     }
     const size = info.size ?? media.fileSize ?? 0;
     const write = capture.normalWriteSubject
-      ? await (await import("./archidoc-auth")).normalWriteCredentials(
-          capture.projectId, capture.normalWriteSubject,
-        )
+      ? await (
+          await import("./archidoc-auth")
+        ).normalWriteCredentials(capture.projectId, capture.normalWriteSubject)
       : undefined;
-    const upload = await requestUploadUrl(media.fileName, media.mimeType, size, write);
+    const upload = await requestUploadUrl(
+      media.fileName,
+      media.mimeType,
+      size,
+      write,
+    );
     await uploadLocalMedia(upload.uploadURL, media.localUri, media.mimeType);
     media.objectPath = upload.objectPath;
     media.publicUrl = upload.publicUrl;
@@ -400,9 +417,9 @@ export class OfflineSnagService {
     if (capture.normalWriteSubject) {
       // Consent/activation loss is a pause, not a failed attempt or an upgrade.
       try {
-        await (await import("./archidoc-auth")).normalWriteCredentials(
-          capture.projectId, capture.normalWriteSubject,
-        );
+        await (
+          await import("./archidoc-auth")
+        ).normalWriteCredentials(capture.projectId, capture.normalWriteSubject);
       } catch {
         return;
       }
@@ -474,15 +491,17 @@ export class OfflineSnagService {
 
       const baseUrl = getApiUrl();
       const write = capture.normalWriteSubject
-        ? await (await import("./archidoc-auth")).normalWriteCredentials(
-            capture.projectId, capture.normalWriteSubject,
+        ? await (
+            await import("./archidoc-auth")
+          ).normalWriteCredentials(
+            capture.projectId,
+            capture.normalWriteSubject,
           )
         : undefined;
-      const result = await submitSnagCapture(
-        baseUrl,
-        params,
-        { ...clientVersionHeaders(), ...write?.headers },
-      );
+      const result = await submitSnagCapture(baseUrl, params, {
+        ...clientVersionHeaders(),
+        ...write?.headers,
+      });
 
       capture.syncState = "complete";
       capture.remoteId = result.archidocSnagId;
@@ -504,7 +523,8 @@ export class OfflineSnagService {
           : err instanceof Error
             ? err.message
             : "Échec de l'envoi du snag";
-      capture.syncState = capture.normalWriteSubject || isPermanent ? "failed" : "pending";
+      capture.syncState =
+        capture.normalWriteSubject || isPermanent ? "failed" : "pending";
       if (
         !(
           err instanceof SnagSubmitError &&
