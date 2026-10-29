@@ -26,3 +26,4 @@
 - [iOS video loading](ios-video-loading.md) — use asynchronous preview loading; server timings cannot establish a phone-local freeze.
 - [DQE browsing scope](dqe-browsing-scope.md) — onsite discovery starts with filters; all-article browsing is an explicit secondary action.
 - [Offline DQE access boundary](dqe-offline-boundary.md) — native offline availability must not bypass the production web pilot authorization gate.
+- [Plan category contract](plan-category-contract.md) — ARCHIDOC owns classification; retirement is not a visibility restriction, and rollout requires separate native verification.

@@ -239,6 +239,18 @@ export type ProjectFile = {
   projectId: string;
   category: FileCategory;
   createdAt: string;
+  planCategoryId?: string | null;
+  planCategoryLabel?: string;
+  planCategoryOrder?: number | null;
+  planCategoryActive?: boolean;
+};
+
+export type PlanCategory = {
+  project_id: string;
+  id: string;
+  label: string;
+  order: number;
+  active: boolean;
 };
 
 export type FileDownloadResponse = {
@@ -301,6 +313,10 @@ export type ArchidocFileResponse = {
   project_id: string;
   category: string;
   uploaded_at: string;
+  plan_category_id?: string | null;
+  plan_category_label?: string;
+  plan_category_order?: number | null;
+  plan_category_active?: boolean;
 };
 
 export const FILE_CATEGORIES: {

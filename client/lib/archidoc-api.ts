@@ -3,6 +3,12 @@ import { Platform } from "react-native";
 import { withRequestTimeout } from "./request-timeout";
 import { parseProjectRooms } from "../../shared/project-rooms";
 import { projectDQECache } from "./project-dqe-cache";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  mapArchiveFile,
+  parsePlanSnapshot,
+  PlanSnapshotCache,
+} from "./plan-categories";
 
 import {
   FILE_CATEGORIES as FILE_CATEGORIES_DATA,
@@ -513,9 +519,14 @@ export async function refreshProjectDQE(projectId: string) {
  * authenticates upstream with the server-side OUVRO_API_KEY. Calling ARCHIDOC
  * directly from the phone returns 401 (no session cookie on the device).
  */
-async function bffFilesFetch(path: string): Promise<Response> {
+async function bffFilesFetch(
+  path: string,
+  signal?: AbortSignal,
+): Promise<Response> {
   const { getApiUrl } = await import("./query-client");
-  const response = await fetch(new URL(path, getApiUrl()).toString());
+  const response = await fetch(new URL(path, getApiUrl()).toString(), {
+    signal,
+  });
   if (!response.ok) {
     let message = "";
     try {
@@ -524,8 +535,11 @@ async function bffFilesFetch(path: string): Promise<Response> {
     } catch {
       message = await response.text().catch(() => "");
     }
-    throw new Error(
-      message || `Impossible de charger les fichiers (${response.status})`,
+    throw Object.assign(
+      new Error(
+        message || `Impossible de charger les fichiers (${response.status})`,
+      ),
+      { status: response.status },
     );
   }
   return response;
@@ -544,16 +558,25 @@ export async function fetchProjectFiles(
   const data = await response.json();
   const files: ArchidocFileResponse[] = data.files || data || [];
 
-  return files.map((f) => ({
-    objectId: f.object_id,
-    objectName: f.object_name,
-    originalName: f.original_name,
-    contentType: f.content_type,
-    size: f.size,
-    projectId: f.project_id,
-    category: f.category as FileCategory,
-    createdAt: f.uploaded_at,
-  }));
+  return files.map(mapArchiveFile);
+}
+
+const planSnapshotCache = new PlanSnapshotCache(AsyncStorage);
+
+export async function fetchProjectPlans(projectId: string) {
+  const fetcher = () =>
+    withRequestTimeout(async (signal) => {
+      const response = await bffFilesFetch(
+        `/api/project-files?projectId=${encodeURIComponent(projectId)}&category=plans`,
+        signal,
+      );
+      return parsePlanSnapshot(await response.json(), projectId);
+    });
+  // Persistent offline project data is native-only, matching the DQE boundary.
+  if (Platform.OS === "web") {
+    return { ...(await fetcher()), fromCache: false, persisted: true };
+  }
+  return planSnapshotCache.load(projectId, fetcher);
 }
 
 /**

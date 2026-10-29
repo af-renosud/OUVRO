@@ -1,15 +1,16 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   StyleSheet,
   Pressable,
   FlatList,
+  SectionList,
   ActivityIndicator,
   Alert,
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
@@ -23,6 +24,7 @@ import {
 } from "@/constants/theme";
 import {
   fetchProjectFiles,
+  fetchProjectPlans,
   getFileDownloadUrl,
   getFileIcon,
   formatFileSize,
@@ -31,6 +33,7 @@ import {
   type FileCategory,
 } from "@/lib/archidoc-api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
+import { groupPlans } from "@/lib/plan-categories";
 
 export type ProjectFileBrowserProps = {
   projectId: string;
@@ -61,16 +64,27 @@ export function ProjectFileBrowser({
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [loadingFileId, setLoadingFileId] = useState<string | null>(null);
 
-  const {
-    data: files = [],
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ["/api/archive/files", projectId, category ?? null],
-    queryFn: () => fetchProjectFiles(projectId, category ?? undefined),
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ["/api/archive/files/browser", projectId, category ?? null],
+    queryFn: async () =>
+      category === "plans"
+        ? fetchProjectPlans(projectId)
+        : {
+            files: await fetchProjectFiles(projectId, category ?? undefined),
+            categories: [],
+            fromCache: false,
+            persisted: true,
+          },
     staleTime: 1000 * 60 * 5,
+    networkMode: "always",
   });
+  const files = data?.files ?? [];
+
+  useFocusEffect(
+    useCallback(() => {
+      if (category === "plans") void refetch();
+    }, [category, refetch]),
+  );
 
   const handleFilePress = async (file: ProjectFile) => {
     try {
@@ -226,6 +240,52 @@ export function ProjectFileBrowser({
     );
   }
 
+  if (category === "plans") {
+    return (
+      <SectionList
+        style={style}
+        sections={groupPlans(data ?? { files: [], categories: [] }, projectId)}
+        keyExtractor={(item) => item.objectId}
+        renderItem={
+          variant === "detailed" ? renderDetailedItem : renderSimpleItem
+        }
+        renderSectionHeader={({ section }) => (
+          <ThemedText
+            accessibilityRole="header"
+            style={[
+              styles.sectionTitle,
+              { color: theme.text, backgroundColor: theme.backgroundRoot },
+            ]}
+          >
+            {section.title} ({section.data.length})
+          </ThemedText>
+        )}
+        stickySectionHeadersEnabled={false}
+        refreshing={isFetching}
+        onRefresh={() => {
+          void refetch();
+        }}
+        ListHeaderComponent={
+          data?.fromCache || data?.persisted === false ? (
+            <ThemedText
+              style={[styles.cacheNotice, { color: theme.textSecondary }]}
+            >
+              {data.fromCache
+                ? "Liste enregistrée — actualisation indisponible. L’ouverture des plans nécessite une connexion."
+                : "Liste à jour, mais impossible de l’enregistrer pour une consultation hors connexion."}
+            </ThemedText>
+          ) : null
+        }
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: insets.bottom + Spacing.xl, flexGrow: 1 },
+        ]}
+        ListEmptyComponent={renderEmptyState}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+      />
+    );
+  }
+
   return (
     <FlatList
       style={style}
@@ -245,6 +305,14 @@ export function ProjectFileBrowser({
 }
 
 const styles = StyleSheet.create({
+  sectionTitle: {
+    ...Typography.bodyBold,
+    paddingVertical: Spacing.md,
+  },
+  cacheNotice: {
+    ...Typography.bodySmall,
+    paddingVertical: Spacing.sm,
+  },
   fileItem: {
     flexDirection: "row",
     alignItems: "center",
