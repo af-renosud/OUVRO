@@ -241,7 +241,11 @@ export default function ProjectsScreen() {
           <Feather name="search" size={20} color={theme.textTertiary} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
-            placeholder="Search projects..."
+            placeholder={
+              savedOnly
+                ? "Rechercher un DQE enregistré..."
+                : "Search projects..."
+            }
             placeholderTextColor={theme.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -252,76 +256,95 @@ export default function ProjectsScreen() {
             </Pressable>
           ) : null}
         </View>
-        <View style={styles.filterRow}>
-          <Pressable
-            style={[
-              styles.filterPill,
-              { backgroundColor: theme.backgroundSecondary },
-              statusFilter === "active" && styles.filterPillActive,
-            ]}
-            onPress={() => setStatusFilter("active")}
-          >
-            <ThemedText
+        {!savedOnly ? (
+          <View style={styles.filterRow}>
+            <Pressable
               style={[
-                styles.filterPillText,
-                { color: statusFilter === "active" ? "#FFFFFF" : theme.text },
+                styles.filterPill,
+                { backgroundColor: theme.backgroundSecondary },
+                statusFilter === "active" && styles.filterPillActive,
               ]}
+              onPress={() => setStatusFilter("active")}
             >
-              Active
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            style={[
-              styles.filterPill,
-              { backgroundColor: theme.backgroundSecondary },
-              statusFilter === "all" && styles.filterPillActive,
-            ]}
-            onPress={() => setStatusFilter("all")}
-          >
-            <ThemedText
+              <ThemedText
+                style={[
+                  styles.filterPillText,
+                  { color: statusFilter === "active" ? "#FFFFFF" : theme.text },
+                ]}
+              >
+                Active
+              </ThemedText>
+            </Pressable>
+            <Pressable
               style={[
-                styles.filterPillText,
-                { color: statusFilter === "all" ? "#FFFFFF" : theme.text },
+                styles.filterPill,
+                { backgroundColor: theme.backgroundSecondary },
+                statusFilter === "all" && styles.filterPillActive,
               ]}
+              onPress={() => setStatusFilter("all")}
             >
-              All
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            style={[
-              styles.filterPill,
-              { backgroundColor: theme.backgroundSecondary },
-              statusFilter === "archived" && styles.filterPillActive,
-            ]}
-            onPress={() => setStatusFilter("archived")}
-          >
-            <ThemedText
+              <ThemedText
+                style={[
+                  styles.filterPillText,
+                  { color: statusFilter === "all" ? "#FFFFFF" : theme.text },
+                ]}
+              >
+                All
+              </ThemedText>
+            </Pressable>
+            <Pressable
               style={[
-                styles.filterPillText,
-                { color: statusFilter === "archived" ? "#FFFFFF" : theme.text },
+                styles.filterPill,
+                { backgroundColor: theme.backgroundSecondary },
+                statusFilter === "archived" && styles.filterPillActive,
               ]}
+              onPress={() => setStatusFilter("archived")}
             >
-              Archived
-            </ThemedText>
-          </Pressable>
-        </View>
+              <ThemedText
+                style={[
+                  styles.filterPillText,
+                  {
+                    color: statusFilter === "archived" ? "#FFFFFF" : theme.text,
+                  },
+                ]}
+              >
+                Archived
+              </ThemedText>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
-      {Platform.OS !== "web" && savedDQE.length > 0 ? (
+      {Platform.OS !== "web" && (savedOnly || savedDQE.length > 0) ? (
         <Pressable
           accessibilityRole="button"
-          style={styles.syncButton}
-          onPress={() => setSavedOnly(!savedOnly)}
+          style={[
+            styles.savedViewButton,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+          onPress={() => {
+            setSearchQuery("");
+            if (savedOnly) {
+              setSavedOnly(false);
+              void refetch();
+            } else {
+              setSavedOnly(true);
+            }
+          }}
         >
+          <Feather
+            name={savedOnly ? "arrow-left" : "download-cloud"}
+            size={20}
+            color={theme.text}
+          />
           <ThemedText type="link">
             {savedOnly
               ? "Revenir aux projets en ligne"
-              : `DQE enregistrés sur cet appareil (${savedDQE.length})`}
+              : `Ouvrir les DQE enregistrés (${savedDQE.length})`}
           </ThemedText>
         </Pressable>
       ) : null}
-      {Platform.OS !== "web" &&
-      (savedOnly || ((isLoading || isError) && savedDQE.length > 0)) ? (
+      {Platform.OS !== "web" && savedOnly ? (
         <FlatList
           data={savedDQE.filter((entry) =>
             entry.project?.name
@@ -334,9 +357,19 @@ export default function ProjectsScreen() {
             { paddingBottom: tabBarHeight + Spacing.xl },
           ]}
           ListHeaderComponent={
+            <View style={{ gap: Spacing.sm, marginBottom: Spacing.md }}>
+              <ThemedText type="h3" accessibilityRole="header">
+                DQE enregistrés
+              </ThemedText>
+              <ThemedText>
+                Copies sur cet appareil — lecture seule. Données potentiellement
+                anciennes.
+              </ThemedText>
+            </View>
+          }
+          ListEmptyComponent={
             <ThemedText>
-              DQE enregistrés — lecture seule. Données potentiellement
-              anciennes.
+              Aucun DQE enregistré ne correspond à votre recherche.
             </ThemedText>
           }
           renderItem={({ item }) => (
@@ -438,6 +471,15 @@ export default function ProjectsScreen() {
 }
 
 const styles = StyleSheet.create({
+  savedViewButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+    marginVertical: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.md,
+  },
   container: {
     flex: 1,
   },
