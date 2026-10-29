@@ -312,7 +312,11 @@ function ProjectFiches({
             }}
             ListHeaderComponent={resultHeader}
             renderItem={({ item }) => (
-              <FFResultCard item={item} onPress={() => setSelected(item)} />
+              <FFResultCard
+                projectId={projectId}
+                item={item}
+                onPress={() => setSelected(item)}
+              />
             )}
             ListEmptyComponent={
               <View style={styles.state}>

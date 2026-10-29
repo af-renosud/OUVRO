@@ -6,6 +6,7 @@ import { BackgroundView } from "@/components/BackgroundView";
 import { ThemedText } from "@/components/ThemedText";
 import { FFThumbnail } from "@/components/FFThumbnail";
 import { useTheme } from "@/hooks/useTheme";
+import { ffPrimaryImage } from "@/lib/ff-primary-image";
 import {
   ffCategories,
   ffLocation,
@@ -114,10 +115,7 @@ export function FFDetail({
     ...optionDocs.flatMap((entry) => entry.documents),
   ];
   const available = documents.filter((file) => file.available).length;
-  const image =
-    grouped.images.find(
-      (file) => file.available && file.kind === "main_image",
-    ) || grouped.images.find((file) => file.available);
+  const image = ffPrimaryImage(item);
   return (
     <Modal
       visible
@@ -172,6 +170,17 @@ export function FFDetail({
               {ffLocation(item)}
             </ThemedText>
           </View>
+          <FFThumbnail
+            projectId={projectId}
+            itemId={item.id}
+            file={image}
+            label={ffTitle(item)}
+            variant="detail"
+            opening={!!access.opening}
+            onOpen={() => {
+              if (image) void access.openFile(image);
+            }}
+          />
           <View
             style={[
               styles.panel,
@@ -344,18 +353,6 @@ export function FFDetail({
             title="Photos et images"
             summary={`${grouped.images.length} image${grouped.images.length !== 1 ? "s" : ""} de l’article`}
           >
-            {image ? (
-              <View style={styles.row}>
-                <FFThumbnail
-                  projectId={projectId}
-                  itemId={item.id}
-                  file={image}
-                />
-                <ThemedText type="small" style={styles.flex}>
-                  Aperçu indicatif. Ouvrez le fichier pour consulter l’image.
-                </ThemedText>
-              </View>
-            ) : null}
             <FFFiles
               files={grouped.images}
               access={access}
