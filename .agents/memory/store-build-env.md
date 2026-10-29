@@ -32,3 +32,15 @@ The App Store launch writes a .env on the builder that sets EXPO_PUBLIC_DOMAIN t
 *.replit.dev workspace domain; phones can't reach it (shows NETWORK_OFFLINE). Release (!__DEV__)
 builds must ignore EXPO_PUBLIC_DOMAIN and use the published host. Verify by downloading the IPA
 (build artifacts.buildUrl via GraphQL) and grepping main.jsbundle for replit.dev.
+
+For read-only launch status, the managed Expo session authenticates as a
+`PartnerActor`, not a `User`. Query `meActor { ... on PartnerActor { accounts {
+apps(offset: 0, limit: 20) { builds(offset: 0, limit: 3) { status appVersion
+appBuildVersion createdAt } submissions(offset: 0, limit: 3, filter: {}) {
+status createdAt } } } } }` using the session header without logging it.
+
+**Why:** The regular Expo token can show a different account with no apps, while
+`me` returns null for the managed session. Neither proves no launch exists.
+
+**How to apply:** Check managed builds and submissions separately; a finished
+submission confirms upload, not Apple processing, review approval or public release.
