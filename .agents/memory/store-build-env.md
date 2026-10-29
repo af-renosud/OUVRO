@@ -44,3 +44,14 @@ status createdAt } } } } }` using the session header without logging it.
 
 **How to apply:** Check managed builds and submissions separately; a finished
 submission confirms upload, not Apple processing, review approval or public release.
+
+OUVRO is intended for private use within the owner's organization, not general
+sale or a publicly discoverable App Store listing. A final distribution method
+has not yet been selected.
+
+**Why:** The owner explicitly stated this release audience when asking about
+leaving TestFlight.
+
+**How to apply:** Confirm private Custom App versus unlisted distribution before
+production App Review/release. Do not treat successful TestFlight upload as
+authorization to release a public listing; unlisted links are not access control.
