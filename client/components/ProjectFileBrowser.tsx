@@ -5,6 +5,7 @@ import {
   Pressable,
   FlatList,
   SectionList,
+  ScrollView,
   ActivityIndicator,
   Alert,
   type ViewStyle,
@@ -63,6 +64,9 @@ export function ProjectFileBrowser({
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [loadingFileId, setLoadingFileId] = useState<string | null>(null);
+  const [selectedPlanGroup, setSelectedPlanGroup] = useState<string | null>(
+    null,
+  );
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["/api/archive/files/browser", projectId, category ?? null],
@@ -241,10 +245,24 @@ export function ProjectFileBrowser({
   }
 
   if (category === "plans") {
+    const sections = groupPlans(
+      data ?? { files: [], categories: [] },
+      projectId,
+    );
+    // Category keys include project identity. Deleted/reassigned groups fall back to All.
+    const activeGroup = sections.some(
+      (section) => section.key === selectedPlanGroup,
+    )
+      ? selectedPlanGroup
+      : null;
     return (
       <SectionList
         style={style}
-        sections={groupPlans(data ?? { files: [], categories: [] }, projectId)}
+        sections={
+          activeGroup
+            ? sections.filter((section) => section.key === activeGroup)
+            : sections
+        }
         keyExtractor={(item) => item.objectId}
         renderItem={
           variant === "detailed" ? renderDetailedItem : renderSimpleItem
@@ -266,15 +284,56 @@ export function ProjectFileBrowser({
           void refetch();
         }}
         ListHeaderComponent={
-          data?.fromCache || data?.persisted === false ? (
-            <ThemedText
-              style={[styles.cacheNotice, { color: theme.textSecondary }]}
+          <View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.planFilters}
             >
-              {data.fromCache
-                ? "Liste enregistrée — actualisation indisponible. L’ouverture des plans nécessite une connexion."
-                : "Liste à jour, mais impossible de l’enregistrer pour une consultation hors connexion."}
-            </ThemedText>
-          ) : null
+              {[
+                { key: null, title: "All", count: files.length },
+                ...sections.map((section) => ({
+                  key: section.key,
+                  title: section.title,
+                  count: section.data.length,
+                })),
+              ].map((filter) => (
+                <Pressable
+                  key={filter.key ?? "all"}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activeGroup === filter.key }}
+                  onPress={() => setSelectedPlanGroup(filter.key)}
+                  style={[
+                    styles.planFilter,
+                    {
+                      backgroundColor:
+                        activeGroup === filter.key
+                          ? BrandColors.primary
+                          : theme.backgroundSecondary,
+                    },
+                  ]}
+                >
+                  <ThemedText
+                    style={{
+                      color:
+                        activeGroup === filter.key ? "#FFFFFF" : theme.text,
+                    }}
+                  >
+                    {filter.title} ({filter.count})
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </ScrollView>
+            {data?.fromCache || data?.persisted === false ? (
+              <ThemedText
+                style={[styles.cacheNotice, { color: theme.textSecondary }]}
+              >
+                {data.fromCache
+                  ? "Liste enregistrée — actualisation indisponible. L’ouverture des plans nécessite une connexion."
+                  : "Liste à jour, mais impossible de l’enregistrer pour une consultation hors connexion."}
+              </ThemedText>
+            ) : null}
+          </View>
         }
         contentContainerStyle={[
           styles.listContent,
@@ -305,6 +364,17 @@ export function ProjectFileBrowser({
 }
 
 const styles = StyleSheet.create({
+  planFilters: {
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  planFilter: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    minHeight: 44,
+    justifyContent: "center",
+  },
   sectionTitle: {
     ...Typography.bodyBold,
     paddingVertical: Spacing.md,
