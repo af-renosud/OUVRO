@@ -22,7 +22,7 @@ export default function DocsScreen() {
       <View style={[styles.content, { paddingTop: headerHeight + Spacing.lg }]}>
         <View style={styles.titleContainer}>
           <ThemedText style={[styles.title, { color: theme.text }]}>
-            Documents Généraux
+            Documents
           </ThemedText>
           <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
             {projectName}
@@ -33,7 +33,7 @@ export default function DocsScreen() {
           category="general"
           emptyIcon="file-text"
           emptyTitle="Aucun document"
-          emptyText="Les documents généraux de ce projet n'ont pas encore été ajoutés."
+          emptyText="Les documents de ce projet n'ont pas encore été ajoutés."
           loadingText="Chargement des documents..."
           style={styles.browser}
         />

@@ -27,3 +27,4 @@
 - [DQE browsing scope](dqe-browsing-scope.md) — onsite discovery starts with filters; all-article browsing is an explicit secondary action.
 - [Offline DQE access boundary](dqe-offline-boundary.md) — native offline availability must not bypass the production web pilot authorization gate.
 - [Plan category contract](plan-category-contract.md) — ARCHIDOC owns classification; retirement is not a visibility restriction, and rollout requires separate native verification.
+- [Documents integration scope](documents-integration-scope.md) — extend existing Documents for Loi MOP; ARCHIDOC publication and native acceptance remain separate.

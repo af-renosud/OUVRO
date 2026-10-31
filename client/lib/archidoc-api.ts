@@ -5,6 +5,10 @@ import { parseProjectRooms } from "../../shared/project-rooms";
 import { projectDQECache } from "./project-dqe-cache";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  DocumentSnapshotCache,
+  parseDocumentSnapshot,
+} from "./document-sections";
+import {
   mapArchiveFile,
   parsePlanSnapshot,
   PlanSnapshotCache,
@@ -562,6 +566,22 @@ export async function fetchProjectFiles(
 }
 
 const planSnapshotCache = new PlanSnapshotCache(AsyncStorage);
+const documentSnapshotCache = new DocumentSnapshotCache(AsyncStorage);
+
+export async function fetchProjectDocuments(projectId: string) {
+  const fetcher = () =>
+    withRequestTimeout(async (signal) => {
+      const response = await bffFilesFetch(
+        `/api/project-files?projectId=${encodeURIComponent(projectId)}&category=general`,
+        signal,
+      );
+      return parseDocumentSnapshot(await response.json(), projectId);
+    });
+  if (Platform.OS === "web") {
+    return { ...(await fetcher()), fromCache: false, persisted: true };
+  }
+  return documentSnapshotCache.load(projectId, fetcher);
+}
 
 export async function fetchProjectPlans(projectId: string) {
   const fetcher = () =>

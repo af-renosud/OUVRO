@@ -25,6 +25,7 @@ import {
 } from "@/constants/theme";
 import {
   fetchProjectFiles,
+  fetchProjectDocuments,
   fetchProjectPlans,
   getFileDownloadUrl,
   getFileIcon,
@@ -33,8 +34,14 @@ import {
   type ProjectFile,
   type FileCategory,
 } from "@/lib/archidoc-api";
+import type { PlanCategory } from "@/lib/archidoc-types";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { groupPlans } from "@/lib/plan-categories";
+import {
+  groupDocuments,
+  documentViewerMetadata,
+  type DocumentSection,
+} from "@/lib/document-sections";
 
 export type ProjectFileBrowserProps = {
   projectId: string;
@@ -68,17 +75,25 @@ export function ProjectFileBrowser({
     null,
   );
 
-  const { data, isLoading, isFetching, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery<{
+    files: ProjectFile[];
+    categories: PlanCategory[];
+    documentSections?: DocumentSection[];
+    fromCache: boolean;
+    persisted: boolean;
+  }>({
     queryKey: ["/api/archive/files/browser", projectId, category ?? null],
     queryFn: async () =>
       category === "plans"
         ? fetchProjectPlans(projectId)
-        : {
-            files: await fetchProjectFiles(projectId, category ?? undefined),
-            categories: [],
-            fromCache: false,
-            persisted: true,
-          },
+        : category === "general"
+          ? fetchProjectDocuments(projectId)
+          : {
+              files: await fetchProjectFiles(projectId, category ?? undefined),
+              categories: [],
+              fromCache: false,
+              persisted: true,
+            },
     staleTime: 1000 * 60 * 5,
     networkMode: "always",
   });
@@ -86,7 +101,7 @@ export function ProjectFileBrowser({
 
   useFocusEffect(
     useCallback(() => {
-      if (category === "plans") void refetch();
+      if (category === "plans" || category === "general") void refetch();
     }, [category, refetch]),
   );
 
@@ -94,17 +109,21 @@ export function ProjectFileBrowser({
     try {
       if (variant === "detailed") setLoadingFileId(file.objectId);
       const response = await getFileDownloadUrl(file.objectId);
-      const fileForViewer = file.projectId ? file : { ...file, projectId };
+      const projectFile = file.projectId ? file : { ...file, projectId };
+      const fileForViewer =
+        category === "general"
+          ? documentViewerMetadata(projectFile, response.file)
+          : projectFile;
       navigation.navigate("FileViewer", {
         file: fileForViewer,
         signedUrl: response.file.freshUrl,
       });
     } catch (err) {
-      if (variant === "simple") {
-        Alert.alert("Erreur", "Impossible d'ouvrir ce fichier.");
-      } else {
-        console.error("Failed to get file URL:", err);
-      }
+      console.error("Failed to get file URL:", err);
+      Alert.alert(
+        "Erreur",
+        "Impossible d'ouvrir ce fichier. Vérifiez votre connexion et réessayez.",
+      );
     } finally {
       if (variant === "detailed") setLoadingFileId(null);
     }
@@ -345,6 +364,62 @@ export function ProjectFileBrowser({
     );
   }
 
+  const documentCacheNotice =
+    category === "general" && (data?.fromCache || data?.persisted === false) ? (
+      <ThemedText style={[styles.cacheNotice, { color: theme.textSecondary }]}>
+        {data.fromCache
+          ? "Liste enregistrée — actualisation indisponible. L’ouverture des documents nécessite une connexion."
+          : "Liste à jour, mais impossible de l’enregistrer pour une consultation hors connexion."}
+      </ThemedText>
+    ) : null;
+
+  if (
+    category === "general" &&
+    data &&
+    "documentSections" in data &&
+    data.documentSections !== undefined
+  ) {
+    const sections = groupDocuments(data, projectId);
+    return (
+      <SectionList
+        style={style}
+        sections={sections}
+        keyExtractor={(item) => item.objectId}
+        renderItem={
+          variant === "detailed" ? renderDetailedItem : renderSimpleItem
+        }
+        renderSectionHeader={({ section }) => (
+          <View style={{ backgroundColor: theme.backgroundRoot }}>
+            <ThemedText
+              accessibilityRole="header"
+              style={[styles.sectionTitle, { color: theme.text }]}
+            >
+              {section.sectionTitle}
+            </ThemedText>
+            <ThemedText
+              accessibilityRole="header"
+              style={[styles.subsectionTitle, { color: theme.textSecondary }]}
+            >
+              {section.title} ({section.data.length})
+            </ThemedText>
+          </View>
+        )}
+        stickySectionHeadersEnabled={false}
+        refreshing={isFetching}
+        onRefresh={() => {
+          void refetch();
+        }}
+        ListHeaderComponent={documentCacheNotice}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: insets.bottom + Spacing.xl, flexGrow: 1 },
+        ]}
+        ListEmptyComponent={renderEmptyState}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+      />
+    );
+  }
+
   return (
     <FlatList
       style={style}
@@ -353,6 +428,15 @@ export function ProjectFileBrowser({
       renderItem={
         variant === "detailed" ? renderDetailedItem : renderSimpleItem
       }
+      refreshing={category === "general" && isFetching}
+      onRefresh={
+        category === "general"
+          ? () => {
+              void refetch();
+            }
+          : undefined
+      }
+      ListHeaderComponent={documentCacheNotice}
       contentContainerStyle={[
         styles.listContent,
         { paddingBottom: insets.bottom + Spacing.xl },
@@ -378,6 +462,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...Typography.bodyBold,
     paddingVertical: Spacing.md,
+  },
+  subsectionTitle: {
+    ...Typography.bodySmall,
+    paddingBottom: Spacing.sm,
   },
   cacheNotice: {
     ...Typography.bodySmall,
