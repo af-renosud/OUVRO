@@ -26,3 +26,9 @@ access. Clearly identify missing photos rather than using unrelated imagery.
 Verify upstream publication separately from OUVRO publication and the installed phone build. An upstream development restart is not evidence of production readiness.
 
 **Why:** ARCHIDOC's live F&F endpoint and managed files became available while OUVRO's live proxy routes still returned 404. Check each layer rather than treating a working upstream as a completed mobile release.
+
+Audit follow-up is intended to apply to individual F&F elements, not to the entire F&F modal or collection.
+
+**Why:** The owner explicitly stated that collection-wide tracking is not how the audit is supposed to function.
+
+**How to apply:** When investigating audit controls, distinguish the ARCHIDOC management UI from OUVRO's read-only viewer. Establish the checkbox's actual saved entity before proposing a change.
