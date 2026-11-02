@@ -6,6 +6,7 @@ import {
   Alert,
   Linking,
   Modal,
+  ScrollView,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -461,56 +462,66 @@ export default function ProjectAssetHubScreen() {
           </ThemedText>
         </Pressable>
 
-        <View style={styles.buttonsGrid}>
-          {assetButtons.map((button) => {
-            const enabled = isButtonEnabled(button.id);
-            const isDrive = button.id === "drive";
-            return (
-              <View key={button.id} style={styles.buttonWrapper}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.roundButton,
-                    {
-                      width: buttonSize,
-                      height: buttonSize,
-                      backgroundColor: isDrive ? "#FFFFFF" : BUTTON_BG_COLOR,
-                      borderWidth: isDrive ? 3 : 0,
-                      borderColor: isDrive ? DRIVE_BORDER_COLOR : "transparent",
-                    },
-                    pressed && enabled && styles.buttonPressed,
-                  ]}
-                  onPress={() => handleButtonPress(button.id)}
-                  disabled={!enabled}
-                >
-                  {isDrive ? (
-                    <Image
-                      source={googleDriveLogo}
-                      style={{
-                        width: buttonSize * 0.6,
-                        height: buttonSize * 0.6,
-                      }}
-                      contentFit="contain"
-                    />
-                  ) : (
-                    <Feather
-                      name={button.icon}
-                      size={iconSize}
-                      color={enabled ? BUTTON_ICON_COLOR : "#888888"}
-                    />
-                  )}
-                </Pressable>
-                <ThemedText
-                  style={[
-                    styles.buttonLabel,
-                    { color: enabled ? BUTTON_TEXT_COLOR : theme.textTertiary },
-                  ]}
-                >
-                  {button.label}
-                </ThemedText>
-              </View>
-            );
-          })}
-        </View>
+        <ScrollView
+          style={styles.buttonsArea}
+          contentContainerStyle={styles.buttonsAreaContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.buttonsGrid}>
+            {assetButtons.map((button) => {
+              const enabled = isButtonEnabled(button.id);
+              const isDrive = button.id === "drive";
+              return (
+                <View key={button.id} style={styles.buttonWrapper}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.roundButton,
+                      {
+                        width: buttonSize,
+                        height: buttonSize,
+                        backgroundColor: isDrive ? "#FFFFFF" : BUTTON_BG_COLOR,
+                        borderWidth: isDrive ? 3 : 0,
+                        borderColor: isDrive
+                          ? DRIVE_BORDER_COLOR
+                          : "transparent",
+                      },
+                      pressed && enabled && styles.buttonPressed,
+                    ]}
+                    onPress={() => handleButtonPress(button.id)}
+                    disabled={!enabled}
+                  >
+                    {isDrive ? (
+                      <Image
+                        source={googleDriveLogo}
+                        style={{
+                          width: buttonSize * 0.6,
+                          height: buttonSize * 0.6,
+                        }}
+                        contentFit="contain"
+                      />
+                    ) : (
+                      <Feather
+                        name={button.icon}
+                        size={iconSize}
+                        color={enabled ? BUTTON_ICON_COLOR : "#888888"}
+                      />
+                    )}
+                  </Pressable>
+                  <ThemedText
+                    style={[
+                      styles.buttonLabel,
+                      {
+                        color: enabled ? BUTTON_TEXT_COLOR : theme.textTertiary,
+                      },
+                    ]}
+                  >
+                    {button.label}
+                  </ThemedText>
+                </View>
+              );
+            })}
+          </View>
+        </ScrollView>
       </View>
 
       {renderLinksModal()}
@@ -560,7 +571,14 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-around",
     alignContent: "flex-start",
-    paddingTop: Spacing.sm,
+  },
+  buttonsArea: {
+    flex: 1,
+  },
+  buttonsAreaContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingVertical: Spacing.sm,
   },
   buttonWrapper: {
     width: "50%",
