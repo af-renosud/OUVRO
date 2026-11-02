@@ -97,6 +97,7 @@ function setupRequestLogging(app: express.Application) {
       path.startsWith("/api/auth/archidoc") ||
       path.startsWith("/api/capture-pilot") ||
       path.startsWith("/api/ff/") ||
+      path.startsWith("/api/signoffs/") ||
       path === "/api/project-rooms";
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 

@@ -8,6 +8,7 @@ import {
   Modal,
   FlatList,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -69,12 +70,18 @@ export default function CaptureModalScreen() {
   };
 
   const handleButtonPress = (
-    type: "photo" | "video" | "audio" | "action" | "dqe",
+    type: "photo" | "video" | "audio" | "action" | "dqe" | "signoff",
   ) => {
     const project = getProject();
     if (!project) return;
 
     switch (type) {
+      case "signoff":
+        navigation.navigate("Signoff", {
+          projectId: project.id,
+          projectName: project.name,
+        });
+        break;
       case "photo":
         navigation.navigate("PhotoCapture", {
           projectId: project.id,
@@ -108,7 +115,7 @@ export default function CaptureModalScreen() {
     }
   };
 
-  const buttonSize = Math.min((height - 200) / 5, 100);
+  const buttonSize = Math.max(64, Math.min((height - 200) / 5, 100));
 
   const handleModePill = async (next: SnagType) => {
     if (captureMode === next) {
@@ -154,8 +161,12 @@ export default function CaptureModalScreen() {
           <View style={styles.backButton} />
         </View>
       </View>
-      <View
-        style={[styles.content, { paddingBottom: insets.bottom + Spacing.md }]}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + Spacing.lg },
+        ]}
       >
         <View style={styles.modePillsRow}>
           {(["defaut", "reserve"] as const).map((m) => {
@@ -356,9 +367,25 @@ export default function CaptureModalScreen() {
                 <ThemedText style={styles.captureLabel}>Action</ThemedText>
               </Pressable>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Site sign-off"
+              style={({ pressed }) => [
+                styles.signoffButton,
+                pressed ? styles.pressed : null,
+              ]}
+              onPress={() => handleButtonPress("signoff")}
+            >
+              <Feather
+                name="check-square"
+                size={22}
+                color={BrandColors.accent}
+              />
+              <ThemedText style={styles.captureLabel}>Site sign-off</ThemedText>
+            </Pressable>
           </View>
         </View>
-      </View>
+      </ScrollView>
 
       <Modal
         visible={showProjectPicker}
@@ -449,21 +476,32 @@ const styles = StyleSheet.create({
     height: 28,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: Spacing.lg,
     paddingTop: Spacing.xl,
   },
   captureArea: {
-    flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    marginTop: -Spacing.xl * 2,
+    paddingVertical: Spacing.md,
   },
   captureGrid: {
     flexDirection: "column",
     alignItems: "center",
     gap: Spacing.lg,
     paddingHorizontal: Spacing.md,
+  },
+  signoffButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: BrandColors.accent,
+    borderRadius: BorderRadius.md,
+    minHeight: 52,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
   },
   captureRow: {
     flexDirection: "row",

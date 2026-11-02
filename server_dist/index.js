@@ -1,5 +1,5 @@
 // server/index.ts
-import express from "express";
+import express2 from "express";
 
 // server/routes.ts
 import { createServer } from "node:http";
@@ -3981,6 +3981,325 @@ function createNormalVoiceRouter(options) {
   return router;
 }
 
+// server/routes/signoffs.ts
+import express, { Router as Router20 } from "express";
+import { z as z5 } from "zod";
+
+// shared/signoffs.ts
+import { z as z4 } from "zod";
+var signoffProjectId = z4.string().regex(/^[A-Za-z0-9_-]{1,255}$/);
+var requestKey = z4.string().regex(/^[A-Za-z0-9_-]{8,100}$/);
+var MAX_SIGNOFF_FILE = 15 * 1024 * 1024;
+var signoffMime = z4.enum([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+]);
+var attachmentSchema = z4.object({
+  type: z4.string().min(1).max(100),
+  name: z4.string().min(1).max(500),
+  url: z4.string().min(1).max(4e3),
+  objectPath: z4.string().min(1).max(2e3),
+  mimeType: signoffMime,
+  size: z4.number().int().positive().max(MAX_SIGNOFF_FILE)
+}).strict();
+var signoffPayloadSchema = z4.object({
+  request_key: requestKey,
+  contractor_id: signoffProjectId,
+  contractor_contact_id: z4.number().int().positive().nullable(),
+  recipient_email: z4.string().email().max(320),
+  direction: z4.enum(["architect_to_contractor", "contractor_to_architect"]),
+  title: z4.string().min(1).max(500).refine((v) => !!v.trim()),
+  description: z4.string().min(1).max(3e4).refine((v) => !!v.trim()),
+  ff_item_id: z4.number().int().positive().nullable(),
+  is_authorized: z4.boolean(),
+  attachments: z4.array(attachmentSchema).max(5),
+  send_now: z4.boolean()
+}).strict();
+var authorSchema = z4.object({
+  id: z4.string().min(1).max(255),
+  name: z4.string().min(1).max(255).refine((v) => !!v.trim())
+}).strict();
+var signoffRecordSchema = z4.object({
+  id: z4.number().int().positive(),
+  project_id: signoffProjectId,
+  request_key: requestKey,
+  tracking_code: z4.string(),
+  title: z4.string(),
+  description_html: z4.string(),
+  direction: z4.enum(["architect_to_contractor", "contractor_to_architect"]),
+  contractor_id: z4.string(),
+  contractor_name: z4.string().nullable(),
+  recipient_email: z4.string(),
+  ff_item_id: z4.number().nullable(),
+  is_authorized: z4.boolean(),
+  attachment_count: z4.number().int().nonnegative(),
+  status: z4.enum(["open", "in_discussion", "resolved", "closed"]),
+  delivery_status: z4.enum(["pending", "sending", "sent", "uncertain"]),
+  sent_at: z4.string().nullable(),
+  created_at: z4.string().nullable(),
+  updated_at: z4.string().nullable(),
+  acknowledgement_status: z4.enum(["awaiting_acknowledgement", "acknowledged"]),
+  acknowledged_at: z4.string().nullable(),
+  acknowledged_by: z4.string().nullable(),
+  acknowledgement_comment: z4.string().nullable(),
+  acknowledgement_identity: z4.literal("recipient_link_holder").nullable(),
+  needs_review: z4.boolean(),
+  messages: z4.array(
+    z4.object({
+      id: z4.union([z4.string(), z4.number()]),
+      author_role: z4.string(),
+      author_name: z4.string(),
+      action: z4.string(),
+      text: z4.string(),
+      created_at: z4.string()
+    })
+  )
+});
+
+// server/routes/signoffs.ts
+var SignoffError = class extends Error {
+  constructor(status2, code) {
+    super(code);
+    this.status = status2;
+    this.code = code;
+  }
+};
+var authorizeSignoff = async () => {
+  throw new SignoffError(503, "SIGNOFF_IDENTITY_UNAVAILABLE");
+};
+var positiveId = z5.coerce.number().int().positive().safe();
+var directorySchema = z5.object({
+  contractors: z5.array(
+    z5.object({
+      id: signoffProjectId,
+      name: z5.string(),
+      email: z5.string().nullable(),
+      contacts: z5.array(
+        z5.object({
+          id: z5.number().int().positive(),
+          name: z5.string(),
+          email: z5.string().nullable(),
+          is_primary: z5.boolean()
+        })
+      )
+    })
+  )
+});
+function fileSignatureMatches(bytes, mime) {
+  const b = Buffer.from(bytes);
+  switch (mime) {
+    case "application/pdf":
+      return b.subarray(0, 5).toString() === "%PDF-";
+    case "image/jpeg":
+      return b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255;
+    case "image/png":
+      return b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    case "image/webp":
+      return b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP";
+    default:
+      return false;
+  }
+}
+function createSignoffsRouter(deps = {}) {
+  const router = Router20();
+  const authorize = deps.authorize ?? authorizeSignoff;
+  const transport = deps.transport ?? fetch;
+  router.use("/signoffs/:projectId", async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      if (!(deps.enabled?.() ?? process.env.OUVRO_SIGNOFFS_ENABLED !== "false"))
+        throw new SignoffError(503, "SIGNOFFS_DISABLED");
+      const projectId = signoffProjectId.parse(req.params.projectId);
+      const identity = await authorize(req, projectId);
+      if (identity.projectId !== projectId)
+        throw new SignoffError(403, "PROJECT_FORBIDDEN");
+      res.locals.signoffIdentity = {
+        projectId,
+        author: authorSchema.parse(identity.author)
+      };
+      next();
+    } catch (error) {
+      respondError(res, error);
+    }
+  });
+  router.use("/signoffs/:projectId", deps.validateOrigin ?? requireArchidocUrl);
+  async function upstream(res, suffix, method = "GET", body) {
+    const headers = deps.headers ? deps.headers() : archidocAuthHeaders("Sign-offs");
+    if (!headers) throw new SignoffError(503, "SIGNOFFS_DISABLED");
+    const origin = new URL(res.locals.archidocApiUrl);
+    if (!["https:", "http:"].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
+      throw new SignoffError(503, "INVALID_CONFIGURED_ORIGIN");
+    const multipart = body instanceof FormData;
+    const cleanHeaders = {
+      Authorization: headers.Authorization
+    };
+    if (!multipart) cleanHeaders["Content-Type"] = "application/json";
+    const response = await transport(
+      `${origin.origin}/api/ouvro/projects/${encodeURIComponent(res.locals.signoffIdentity.projectId)}/signoffs${suffix}`,
+      {
+        method,
+        headers: cleanHeaders,
+        redirect: "error",
+        signal: AbortSignal.timeout(25e3),
+        body: body === void 0 ? void 0 : multipart ? body : JSON.stringify(body)
+      }
+    );
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const code = typeof data?.error === "string" && /^[A-Z_]{1,80}$/.test(data.error) ? data.error : "SIGNOFF_REQUEST_FAILED";
+      throw new SignoffError(response.status, code);
+    }
+    return { status: response.status, data };
+  }
+  const handler = (fn) => (req, res) => {
+    void fn(req, res).catch((e) => respondError(res, e));
+  };
+  function sendRecord(res, response, id, key) {
+    const data = response.data;
+    const signoff = signoffRecordSchema.parse(data?.signoff);
+    if (signoff.project_id !== res.locals.signoffIdentity.projectId || id !== void 0 && signoff.id !== id || key !== void 0 && signoff.request_key !== key)
+      throw new SignoffError(502, "INVALID_RESPONSE");
+    res.status(response.status).json({
+      ...typeof data.replayed === "boolean" ? { replayed: data.replayed } : {},
+      signoff
+    });
+  }
+  router.get(
+    "/signoffs/:projectId/recipients",
+    handler(async (_req, res) => {
+      const result = await upstream(res, "/recipients");
+      res.status(result.status).json(directorySchema.parse(result.data));
+    })
+  );
+  router.get(
+    "/signoffs/:projectId/submissions/:key",
+    handler(async (req, res) => {
+      const key = requestKey.parse(req.params.key);
+      sendRecord(
+        res,
+        await upstream(res, `/submissions/${encodeURIComponent(key)}`),
+        void 0,
+        key
+      );
+    })
+  );
+  router.get(
+    "/signoffs/:projectId",
+    handler(async (req, res) => {
+      const before = req.query.before_id === void 0 ? void 0 : positiveId.parse(req.query.before_id);
+      const result = await upstream(
+        res,
+        before ? `/?before_id=${before}` : "/"
+      );
+      const data = z5.object({
+        signoffs: z5.array(
+          z5.object({
+            id: z5.number().int().positive(),
+            request_key: requestKey
+          })
+        ).max(50),
+        next_before_id: z5.number().int().positive().nullable()
+      }).parse(result.data);
+      res.status(result.status).json(data);
+    })
+  );
+  router.get(
+    "/signoffs/:projectId/:id",
+    handler(async (req, res) => {
+      const id = positiveId.parse(req.params.id);
+      sendRecord(res, await upstream(res, `/${id}`), id);
+    })
+  );
+  router.post(
+    "/signoffs/:projectId",
+    handler(async (req, res) => {
+      const payload = signoffPayloadSchema.parse(req.body);
+      for (const attachment of payload.attachments) {
+        const configured = new URL(res.locals.archidocApiUrl);
+        const ref = new URL(attachment.url, configured);
+        if (ref.origin !== configured.origin || !ref.pathname.startsWith("/objects/") || ref.username || ref.password || ref.search || ref.hash)
+          throw new SignoffError(400, "INVALID_ATTACHMENT_REFERENCE");
+      }
+      const directory2 = directorySchema.parse(
+        (await upstream(res, "/recipients")).data
+      );
+      const company = directory2.contractors.find(
+        (c) => c.id === payload.contractor_id
+      );
+      const email = payload.contractor_contact_id === null ? company?.email : company?.contacts.find(
+        (c) => c.id === payload.contractor_contact_id
+      )?.email;
+      if (!email || email !== payload.recipient_email)
+        throw new SignoffError(409, "RECIPIENT_CHANGED");
+      sendRecord(
+        res,
+        await upstream(res, "/", "POST", {
+          ...payload,
+          author: res.locals.signoffIdentity.author
+        }),
+        void 0,
+        payload.request_key
+      );
+    })
+  );
+  router.post(
+    "/signoffs/:projectId/:id/send",
+    handler(async (req, res) => {
+      z5.object({}).strict().parse(req.body ?? {});
+      const id = positiveId.parse(req.params.id);
+      sendRecord(res, await upstream(res, `/${id}/send`, "POST", {}), id);
+    })
+  );
+  router.post(
+    "/signoffs/:projectId/attachments",
+    express.raw({
+      type: "multipart/form-data",
+      limit: MAX_SIGNOFF_FILE + 64 * 1024
+    }),
+    handler(async (req, res) => {
+      const contentType = req.header("content-type") ?? "";
+      if (!Buffer.isBuffer(req.body))
+        throw new SignoffError(400, "INVALID_ATTACHMENT");
+      let form;
+      try {
+        form = await new Response(new Uint8Array(req.body), {
+          headers: { "Content-Type": contentType }
+        }).formData();
+      } catch {
+        throw new SignoffError(400, "INVALID_ATTACHMENT");
+      }
+      const entries = [...form.entries()];
+      if (entries.length !== 1 || entries[0][0] !== "file" || typeof entries[0][1] === "string")
+        throw new SignoffError(400, "INVALID_ATTACHMENT");
+      const file = entries[0][1];
+      if (!file.size || file.size > MAX_SIGNOFF_FILE || !file.name || file.name.length > 500 || !fileSignatureMatches(
+        new Uint8Array(await file.arrayBuffer()),
+        file.type
+      ))
+        throw new SignoffError(400, "INVALID_ATTACHMENT");
+      const result = await upstream(res, "/attachments", "POST", form);
+      res.status(result.status).json({ attachment: attachmentSchema.parse(result.data?.attachment) });
+    })
+  );
+  router.use(
+    (error, _req, res, _next) => {
+      respondError(res, error);
+    }
+  );
+  return router;
+}
+function respondError(res, error) {
+  if (error instanceof SignoffError)
+    res.status(error.status).json({ error: error.code });
+  else if (error instanceof z5.ZodError)
+    res.status(400).json({ error: "INVALID_SIGNOFF_PAYLOAD" });
+  else if (error?.type === "entity.too.large")
+    res.status(413).json({ error: "ATTACHMENT_TOO_LARGE" });
+  else res.status(502).json({ error: "SIGNOFF_REQUEST_UNCONFIRMED" });
+}
+
 // server/routes.ts
 async function registerRoutes(app2) {
   app2.use(createDevRoomPageRouter());
@@ -3998,6 +4317,7 @@ async function registerRoutes(app2) {
   });
   app2.use("/api", oauthRouter);
   app2.use("/api", retiredCaptureApi);
+  app2.use("/api", createSignoffsRouter());
   const normalSnags = createSnagsRouter({
     authorizeWrite: authorizeNormalWrite
   });
@@ -4076,7 +4396,7 @@ function applyExpoStaticCacheHeaders(res, filePath) {
 // server/index.ts
 import * as fs2 from "fs";
 import * as path from "path";
-var app = express();
+var app = express2();
 var log = console.log;
 function setupCors(app2) {
   app2.use((req, res, next) => {
@@ -4113,7 +4433,7 @@ function setupBodyParsing(app2) {
   app2.all("/api/auth/archidoc/capture/start", rejectRetiredCapture);
   app2.use(
     "/api/auth/archidoc",
-    express.json({
+    express2.json({
       limit: "4kb",
       verify: (req, _res, buf) => {
         req.rawBody = buf;
@@ -4121,20 +4441,20 @@ function setupBodyParsing(app2) {
     })
   );
   app2.use(
-    express.json({
+    express2.json({
       limit: "100mb",
       verify: (req, _res, buf) => {
         req.rawBody = buf;
       }
     })
   );
-  app2.use(express.urlencoded({ extended: false, limit: "100mb" }));
+  app2.use(express2.urlencoded({ extended: false, limit: "100mb" }));
 }
 function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
     const path2 = req.path;
-    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2.startsWith("/api/ff/") || path2 === "/api/project-rooms";
+    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2.startsWith("/api/ff/") || path2.startsWith("/api/signoffs/") || path2 === "/api/project-rooms";
     let capturedJsonResponse = void 0;
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {
@@ -4250,13 +4570,13 @@ function configureExpoAndLanding(app2) {
   });
   app2.use(
     "/assets",
-    express.static(path.resolve(process.cwd(), "assets"), {
+    express2.static(path.resolve(process.cwd(), "assets"), {
       maxAge: "365d",
       immutable: true
     })
   );
   app2.use(
-    express.static(path.resolve(process.cwd(), "static-build"), {
+    express2.static(path.resolve(process.cwd(), "static-build"), {
       // Cache contract enforced and unit-tested in
       // server/__tests__/cache-headers.test.ts. Content-addressed Expo bundle
       // paths (/<timestamp>/_expo/static/js/<platform>/bundle.js plus the

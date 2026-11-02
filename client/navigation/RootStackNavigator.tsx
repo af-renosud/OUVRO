@@ -23,14 +23,13 @@ import DQECaptureReviewScreen from "@/screens/DQECaptureReviewScreen";
 import SnagDetailsScreen from "@/screens/SnagDetailsScreen";
 import SiteRemindersScreen from "@/screens/SiteRemindersScreen";
 import VoiceCommandScreen from "@/screens/VoiceCommandScreen";
+import SignoffScreen from "@/screens/SignoffScreen";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import type {
-  FileCategory,
   ProjectFile,
   ProjectLink,
-  DQEItem,
   DQEQualityTier,
 } from "@/lib/archidoc-api";
 
@@ -54,6 +53,7 @@ export type RootStackParamList = {
   VideoCapture: { projectId: string; projectName?: string };
   AudioCapture: { projectId: string; projectName?: string };
   TaskCapture: { projectId: string; projectName: string };
+  Signoff: { projectId: string; projectName: string };
   VoiceCommand: {
     projectId: string;
     projectName: string;
@@ -169,6 +169,11 @@ export default function RootStackNavigator() {
       <Stack.Screen
         name="TaskCapture"
         component={TaskCaptureScreen}
+        options={{ presentation: "fullScreenModal", headerShown: false }}
+      />
+      <Stack.Screen
+        name="Signoff"
+        component={SignoffScreen}
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen

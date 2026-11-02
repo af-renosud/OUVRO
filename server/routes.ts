@@ -31,6 +31,7 @@ import { createDevRoomPageRouter } from "./oauth/dev-room-page";
 import { createPilotPageRouter } from "./oauth/pilot-page";
 import { retiredCaptureApi } from "./oauth/retired-capture";
 import { createNormalVoiceRouter } from "./oauth/normal-voice";
+import { createSignoffsRouter } from "./routes/signoffs";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.use(createDevRoomPageRouter());
@@ -53,6 +54,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Must precede legacy integration middleware; disabled auth never needs its config.
   app.use("/api", oauthRouter);
   app.use("/api", retiredCaptureApi);
+  // This feature has its own fail-closed architect/project authorizer.
+  app.use("/api", createSignoffsRouter());
   const normalSnags = createSnagsRouter({
     authorizeWrite: authorizeNormalWrite,
   });
