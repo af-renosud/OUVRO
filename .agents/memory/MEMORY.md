@@ -16,6 +16,7 @@
 - [Release lint performance](release-lint-performance.md) — minified-bundle formatting diffs can stall lint; partial source results are not a completed full-target check.
 - [Isolated Expo builds](isolated-expo-builds.md) — copy dependencies into temporary builds; symlink-resolved asset URLs can produce false build failures.
 - [Dependency security compatibility](dependency-security-compatibility.md) — preserve consumer module formats; tested source patches do not clear version-based audits.
+- [npm firewall URL rewriting](npm-firewall-url-rewriting.md) — double `/npm/npm/` download URLs can come from npm registry-host rewriting, not missing packages.
 - [Node test module mocking](node-test-module-mocks.md) — module mocks require the experimental flag on the Node CLI, not NODE_OPTIONS.
 - [Expo root negotiation](expo-root-negotiation.md) — browser activation redirects must not intercept native manifest requests at the root URL.
 - [ARCHIDOC public origin](archidoc-public-origin.md) — verify legacy mobile reads separately from OAuth; an obsolete hostname can time out despite healthy consent.

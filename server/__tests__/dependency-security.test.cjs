@@ -30,6 +30,7 @@ const floors = {
   flatted: { 3: "3.4.2" },
   "js-yaml": { 4: "4.3.2" },
   minimatch: { 3: "3.1.4", 8: "8.0.6", 9: "9.0.7", 10: "10.2.4" },
+  "node-forge": { 1: "1.4.2" },
   "path-to-regexp": { 0: "0.1.13" },
   picomatch: { 2: "2.3.2", 4: "4.0.4" },
   qs: { 6: "6.16.0" },
@@ -78,7 +79,7 @@ describe("dependency security versions and installation", () => {
     const pkg = require("../../package.json");
     assert.equal(pkg.scripts.postinstall, "patch-package --error-on-fail");
     assert.ok(pkg.dependencies["patch-package"]);
-    for (const name of ["braces", "node-forge"]) {
+    for (const name of ["braces"]) {
       const copies = Object.keys(lock.packages).filter(
         (location) =>
           location === `node_modules/${name}` ||
@@ -90,6 +91,18 @@ describe("dependency security versions and installation", () => {
         fs.existsSync(path.join(root, "patches", `${name}+${version}.patch`)),
       );
     }
+  });
+
+  it("uses the upstream node-forge fixes without an obsolete local patch", () => {
+    const version = require("node-forge/package.json").version;
+    assert.equal(version, lock.packages["node_modules/node-forge"].version);
+    assert.ok(atLeast(version, floors["node-forge"][1]));
+    assert.equal(
+      fs.readdirSync(path.join(root, "patches")).some(
+        (name) => name.startsWith("node-forge+"),
+      ),
+      false,
+    );
   });
 });
 
