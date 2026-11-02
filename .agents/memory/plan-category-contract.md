@@ -14,3 +14,9 @@ Keep an explicit All view alongside category filtering and Non classé.
 **Why:** The user explicitly requested All as part of the plan-category browsing contract, beyond the optional filters in the ARCHIDOC handoff.
 
 **How to apply:** Category selection must not remove the ability to browse all plans, including unclassified and retired-category files.
+
+Category hierarchy must be recognizable at a glance on a phone, independently of the file titles.
+
+**Why:** The user reported that similar-looking section headings and filenames made onsite navigation difficult; they explicitly identified this as a presentation issue, not a problem with ARCHIDOC's endpoint data.
+
+**How to apply:** Maintain distinct category, subsection, and item treatments across ARCHIDOC lists without changing supplied classification or grouping behavior. Prioritize readable labels and clear group boundaries over decorative changes.

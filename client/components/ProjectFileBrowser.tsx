@@ -149,7 +149,7 @@ export function ProjectFileBrowser({
       <View style={styles.fileInfo}>
         <ThemedText
           style={[styles.fileName, { color: theme.text }]}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {item.originalName}
         </ThemedText>
@@ -194,7 +194,7 @@ export function ProjectFileBrowser({
         <View style={styles.fileInfo}>
           <ThemedText
             style={[styles.fileNameBold, { color: theme.text }]}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {item.originalName}
           </ThemedText>
@@ -287,15 +287,30 @@ export function ProjectFileBrowser({
           variant === "detailed" ? renderDetailedItem : renderSimpleItem
         }
         renderSectionHeader={({ section }) => (
-          <ThemedText
-            accessibilityRole="header"
-            style={[
-              styles.sectionTitle,
-              { color: theme.text, backgroundColor: theme.backgroundRoot },
-            ]}
-          >
-            {section.title} ({section.data.length})
-          </ThemedText>
+          <View style={styles.sectionHeader}>
+            <View
+              style={[
+                styles.sectionBand,
+                {
+                  backgroundColor: theme.backgroundTertiary,
+                  borderColor: theme.border,
+                  borderLeftColor: theme.primary,
+                },
+              ]}
+            >
+              <ThemedText
+                accessibilityRole="header"
+                style={[styles.sectionTitle, { color: theme.text }]}
+              >
+                {section.title}
+                <ThemedText
+                  style={[styles.sectionCount, { color: theme.textSecondary }]}
+                >
+                  {` (${section.data.length})`}
+                </ThemedText>
+              </ThemedText>
+            </View>
+          </View>
         )}
         stickySectionHeadersEnabled={false}
         refreshing={isFetching}
@@ -389,18 +404,34 @@ export function ProjectFileBrowser({
           variant === "detailed" ? renderDetailedItem : renderSimpleItem
         }
         renderSectionHeader={({ section }) => (
-          <View style={{ backgroundColor: theme.backgroundRoot }}>
+          <View style={styles.sectionHeader}>
+            <View
+              style={[
+                styles.sectionBand,
+                {
+                  backgroundColor: theme.backgroundTertiary,
+                  borderColor: theme.border,
+                  borderLeftColor: theme.primary,
+                },
+              ]}
+            >
+              <ThemedText
+                accessibilityRole="header"
+                style={[styles.sectionTitle, { color: theme.text }]}
+              >
+                {section.sectionTitle}
+              </ThemedText>
+            </View>
             <ThemedText
               accessibilityRole="header"
-              style={[styles.sectionTitle, { color: theme.text }]}
+              style={[styles.subsectionTitle, { color: theme.text }]}
             >
-              {section.sectionTitle}
-            </ThemedText>
-            <ThemedText
-              accessibilityRole="header"
-              style={[styles.subsectionTitle, { color: theme.textSecondary }]}
-            >
-              {section.title} ({section.data.length})
+              {section.title}
+              <ThemedText
+                style={[styles.sectionCount, { color: theme.textSecondary }]}
+              >
+                {` (${section.data.length})`}
+              </ThemedText>
             </ThemedText>
           </View>
         )}
@@ -459,13 +490,31 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
+  sectionHeader: {
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
+  sectionBand: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   sectionTitle: {
     ...Typography.bodyBold,
-    paddingVertical: Spacing.md,
+    fontWeight: "700",
+    flexShrink: 1,
+  },
+  sectionCount: {
+    ...Typography.caption,
   },
   subsectionTitle: {
     ...Typography.bodySmall,
-    paddingBottom: Spacing.sm,
+    fontWeight: "600",
+    marginTop: Spacing.sm,
+    marginLeft: 12,
+    flexShrink: 1,
   },
   cacheNotice: {
     ...Typography.bodySmall,
@@ -494,6 +543,7 @@ const styles = StyleSheet.create({
   },
   fileInfo: {
     flex: 1,
+    minWidth: 0,
   },
   fileName: {
     ...Typography.body,
