@@ -11,6 +11,15 @@ import {
   signoffFixture,
   payloadFixture,
 } from "../../../shared/signoffs-fixtures";
+import { createAuthorityCodec } from "../../oauth/signoff-authority";
+const authority = createAuthorityCodec(() => Buffer.alloc(32, 7));
+const frozenAuthority = authority.freeze(
+  {
+    projectId: "p",
+    author: { id: "trusted-architect", name: "Trusted Architect" },
+  },
+  "request_123",
+);
 
 async function appTest(
   run: (
@@ -30,6 +39,7 @@ async function appTest(
   app.use(
     "/api",
     createSignoffsRouter({
+      authority,
       ...(options.authorize === "default"
         ? {}
         : {
@@ -109,17 +119,17 @@ const post = (url: string, payload: unknown) =>
   fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...(payload as object),
+      authority: frozenAuthority,
+    }),
   });
 test("production authorizer fails closed before any upstream call", async () =>
   appTest(
     async (url, calls) => {
       const response = await post(url, payloadFixture());
-      assert.equal(response.status, 503);
-      assert.equal(
-        (await response.json()).error,
-        "SIGNOFF_IDENTITY_UNAVAILABLE",
-      );
+      assert.equal(response.status, 401);
+      assert.equal((await response.json()).error, "SESSION_REQUIRED");
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.equal(calls.length, 0);
     },

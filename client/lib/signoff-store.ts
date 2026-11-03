@@ -26,11 +26,17 @@ export type SignoffDraft = {
   files: LocalSignoffFile[];
   frozen: boolean;
   attempted: boolean;
+  authority?: string;
   remote?: SignoffRecord;
 };
 export type SignoffTransport = {
+  freezeAuthority(projectId: string, key: string): Promise<string>;
   lookup(projectId: string, key: string): Promise<SignoffRecord>;
-  create(projectId: string, payload: SignoffPayload): Promise<SignoffRecord>;
+  create(
+    projectId: string,
+    payload: SignoffPayload,
+    authority: string,
+  ): Promise<SignoffRecord>;
   upload(projectId: string, file: LocalSignoffFile): Promise<SignoffAttachment>;
   detail(projectId: string, id: number): Promise<SignoffRecord>;
   send(projectId: string, id: number): Promise<SignoffRecord>;
@@ -160,6 +166,18 @@ export class SignoffStore {
           if ((error as { status?: number }).status !== 404) throw error;
         }
       }
+      if (!draft.authority) {
+        // Old attempted drafts cannot be silently attributed to today's account.
+        if (draft.attempted)
+          throw new Error(
+            "This older submission has no frozen author. Check its outcome in ARCHIDOC before continuing.",
+          );
+        draft.authority = await this.api.freezeAuthority(
+          draft.projectId,
+          draft.payload.request_key,
+        );
+        await this.persist(draft);
+      }
       for (const file of draft.files) {
         if (!file.uploaded) {
           file.uploaded = await this.api.upload(draft.projectId, file);
@@ -175,6 +193,7 @@ export class SignoffStore {
         draft.remote = await this.api.create(
           draft.projectId,
           clone(draft.payload),
+          draft.authority,
         );
       } catch (error) {
         const status = (error as { status?: number }).status;

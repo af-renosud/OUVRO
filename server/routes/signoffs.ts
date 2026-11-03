@@ -10,6 +10,17 @@ import {
   signoffRecordSchema,
 } from "../../shared/signoffs";
 import { archidocAuthHeaders, requireArchidocUrl } from "./archidoc-helpers";
+import { OAuthError } from "../oauth/protocol";
+import {
+  createSignoffAuthorizer,
+  createAuthorityCodec,
+  type AuthorityCodec,
+  type SignoffAuthorizer,
+} from "../oauth/signoff-authority";
+export type {
+  SignoffIdentity,
+  SignoffAuthorizer,
+} from "../oauth/signoff-authority";
 
 export class SignoffError extends Error {
   constructor(
@@ -19,25 +30,7 @@ export class SignoffError extends Error {
     super(code);
   }
 }
-export type SignoffIdentity = {
-  projectId: string;
-  author: { id: string; name: string };
-};
-export type SignoffAuthorizer = (
-  req: Request,
-  projectId: string,
-) => Promise<SignoffIdentity>;
-
-/**
- * No trusted architect name is currently available in OUVRO's server identity
- * contract (normal-write-auth exposes only subject/project). Never substitute
- * mobile fields, a generic label, or the integration key for an architect.
- * A future audited adapter must authorize both user and project, including CSRF
- * for cookie sessions, before returning SignoffIdentity.
- */
-export const authorizeSignoff: SignoffAuthorizer = async () => {
-  throw new SignoffError(503, "SIGNOFF_IDENTITY_UNAVAILABLE");
-};
+export const authorizeSignoff = createSignoffAuthorizer();
 const positiveId = z.coerce.number().int().positive().safe();
 const directorySchema = z.object({
   contractors: z.array(
@@ -83,11 +76,13 @@ export function createSignoffsRouter(
     validateOrigin?: RequestHandler;
     headers?: () => Record<string, string> | null;
     enabled?: () => boolean;
+    authority?: AuthorityCodec;
   } = {},
 ) {
   const router = Router();
   const authorize = deps.authorize ?? authorizeSignoff;
   const transport = deps.transport ?? fetch;
+  const authority = deps.authority ?? createAuthorityCodec();
   router.use("/signoffs/:projectId", async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -185,6 +180,18 @@ export function createSignoffsRouter(
       signoff,
     });
   }
+  router.post(
+    "/signoffs/:projectId/authority",
+    handler(async (req, res) => {
+      const { request_key } = z
+        .object({ request_key: requestKey })
+        .strict()
+        .parse(req.body);
+      res.json({
+        authority: authority.freeze(res.locals.signoffIdentity, request_key),
+      });
+    }),
+  );
   router.get(
     "/signoffs/:projectId/recipients",
     handler(async (_req, res) => {
@@ -241,7 +248,18 @@ export function createSignoffsRouter(
   router.post(
     "/signoffs/:projectId",
     handler(async (req, res) => {
-      const payload = signoffPayloadSchema.parse(req.body);
+      const { authority: frozen, ...input } = z
+        .object({
+          authority: z.string().min(1).max(4096),
+        })
+        .passthrough()
+        .parse(req.body);
+      const payload = signoffPayloadSchema.parse(input);
+      const author = authority.read(
+        frozen,
+        res.locals.signoffIdentity,
+        payload.request_key,
+      );
       // Upload references are private durable paths, never user-provided web links.
       for (const attachment of payload.attachments) {
         const configured = new URL(res.locals.archidocApiUrl);
@@ -275,7 +293,7 @@ export function createSignoffsRouter(
         res,
         await upstream(res, "/", "POST", {
           ...payload,
-          author: res.locals.signoffIdentity.author,
+          author,
         }),
         undefined,
         payload.request_key,
@@ -348,7 +366,7 @@ export function createSignoffsRouter(
   return router;
 }
 function respondError(res: express.Response, error: unknown) {
-  if (error instanceof SignoffError)
+  if (error instanceof SignoffError || error instanceof OAuthError)
     res.status(error.status).json({ error: error.code });
   else if (error instanceof z.ZodError)
     res.status(400).json({ error: "INVALID_SIGNOFF_PAYLOAD" });

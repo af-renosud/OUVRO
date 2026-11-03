@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as DocumentPicker from "expo-document-picker";
 import { getApiUrl } from "./query-client";
+import { authStatus, nativeRoomHeaders } from "./archidoc-auth";
 import {
   SignoffStore,
   type LocalSignoffFile,
@@ -26,8 +27,8 @@ export class SignoffApiError extends Error {
   ) {
     super(
       {
-        SIGNOFF_IDENTITY_UNAVAILABLE:
-          "Site sign-off sending is not enabled: a trusted architect name and project authorization must be connected on the server. Your local draft is safe.",
+        SIGNOFF_IDENTITY_CHANGED:
+          "This instruction belongs to a different connected user. Return to the original connection to recover it. Nothing was resent.",
         SIGNOFFS_DISABLED:
           "Site sign-offs are currently disabled. Your local draft is safe.",
       }[code] ??
@@ -45,6 +46,17 @@ export class SignoffApiError extends Error {
 }
 const path = (projectId: string) =>
   `/api/signoffs/${encodeURIComponent(projectId)}`;
+async function connectedHeaders(
+  projectId: string,
+): Promise<Record<string, string>> {
+  // Reuse the existing connection; never initiate login or consent from a send.
+  const status = await authStatus(projectId);
+  if (!status.connected || !status.subject)
+    throw new SignoffApiError(401, "SESSION_REQUIRED");
+  if (Platform.OS !== "web") return nativeRoomHeaders(projectId);
+  if (!status.csrfToken) throw new SignoffApiError(403, "CSRF_REQUIRED");
+  return { "X-CSRF-Token": status.csrfToken };
+}
 async function request(
   projectId: string,
   suffix = "",
@@ -56,7 +68,10 @@ async function request(
     {
       method,
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await connectedHeaders(projectId)),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(25000),
     },
@@ -88,6 +103,14 @@ function record(
   return parsed;
 }
 export const signoffApi = {
+  async freezeAuthority(projectId: string, key: string): Promise<string> {
+    const result = await request(projectId, "/authority", "POST", {
+      request_key: key,
+    });
+    if (typeof result.authority !== "string")
+      throw new Error("Invalid authority response");
+    return result.authority;
+  },
   async recipients(projectId: string): Promise<SignoffRecipient[]> {
     const body = await request(projectId, "/recipients");
     if (!Array.isArray(body.contractors))
@@ -121,9 +144,9 @@ export const signoffApi = {
       key,
     );
   },
-  async create(projectId: string, payload: SignoffPayload) {
+  async create(projectId: string, payload: SignoffPayload, authority: string) {
     return record(
-      await request(projectId, "", "POST", payload),
+      await request(projectId, "", "POST", { ...payload, authority }),
       projectId,
       undefined,
       payload.request_key,
@@ -154,6 +177,7 @@ export const signoffApi = {
       {
         method: "POST",
         credentials: "include",
+        headers: await connectedHeaders(projectId),
         body: form,
         signal: AbortSignal.timeout(60000),
       },

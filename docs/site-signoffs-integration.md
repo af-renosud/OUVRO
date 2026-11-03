@@ -6,33 +6,41 @@ OUVRO has the capture entry, local drafts, review, submission/recovery adapter,
 history and acknowledgement UI. Local tests use fabricated identities, storage,
 recipients and provider responses. They do not send email.
 
-**Live operations are intentionally blocked.** The default sign-off authorizer
-returns `503 SIGNOFF_IDENTITY_UNAVAILABLE` before any upstream request, including
-directory reads and uploads. Drafts can still be saved locally.
+The former name-dependent block is removed. Every operation now verifies the
+existing project-scoped ARCHIDOC connection. Missing/invalid sessions still fail
+closed; drafts can always be saved locally. No new login or consent is initiated.
 
-## Trusted identity contract gap
+Publication preparation: read-only checks of the configured ARCHIDOC origin and
+canonical `archiouvro.com` returned HTML 404 for recipients and history. Project
+discovery succeeded, but sign-off publication/migration is not confirmed.
+Production `OUVRO_SIGNOFFS_ENABLED=false` is therefore retained for publication.
+After ARCHIDOC publishes its routes, repeat read-only checks before enabling this
+flag; no live email is authorized by the readiness check.
 
-The existing normal-write authorization result exposes a verified subject and
-project ID, but not an architect display name. Its existing token scope is for
-other capture operations, not a documented sign-off authority. The new handoff
-requires a trusted author ID/name and architect/project authorization.
+## Agreed operational authority
 
-No second login or new OAuth connection was added, no existing gates were
-relaxed, and no mobile author value is accepted. There is no environment switch
-that fabricates an author or bypasses this boundary.
+ARCHIDOC's authority contract accepts the connected user as acting with architect
+authority. The server reuses the same token introspection, project binding,
+browser session storage and CSRF checks as the existing Rooms connection. Existing
+pilot account/project restrictions are retained where that connection requires
+them. This separate explicit operational-authority policy does not upgrade any
+capture scope or activate unrelated normal writes.
 
-Before enabling live operations, agree the server-owned identity contract and
-replace the fail-closed `authorizeSignoff` adapter. It must:
+The stable introspected subject becomes author.id. No trusted personal name is
+available, so author.name is exactly:
+`Utilisateur OUVRO — agissant avec l’autorité de l’architecte`.
+This is declared attribution, not a verified ARCHIDOC account or legal signature.
 
-- Authenticate the existing architect session, verify the architect role and
-  access to the exact requested project, and derive both ID and display name from
-  trusted server data.
-- Protect cookie-authenticated mutations against CSRF; reject ambiguous credentials.
-- Supply the native app with the existing session credential path if required,
-  without embedding the integration key or initiating an additional OAuth flow.
-- Bind retry attribution to the original submitting identity; account changes
-  must not silently substitute another author for an existing request key.
-- Apply to every new read and write route, not only creation.
+Before the first upload/create, the reviewed draft obtains and persists a
+server-signed attribution snapshot from `/authority`. It binds project, request
+key, subject and exact author label. Creation verifies the signature and current
+subject before contacting ARCHIDOC. Profile changes cannot reattribute a retry,
+and account/project/key substitution is rejected. The signature uses a
+purpose-separated HMAC with the existing server encryption key; it is not an
+access credential and never bypasses session authorization. Key rotation can
+invalidate unresolved snapshots; reconcile these rather than regenerating them.
+Older attempted drafts without a snapshot may be looked up but never silently
+reattributed and reposted. Mobile author fields remain rejected.
 
 The router takes an explicit authorizer dependency for isolated tests. No
 test-identity route or fake backend is registered in the app.
@@ -40,7 +48,8 @@ test-identity route or fake backend is registered in the app.
 ## Wire and failure semantics
 
 OUVRO routes are `/api/signoffs/:projectId`, with `/recipients`, `/attachments`,
-`/submissions/:requestKey`, `/:id`, and `/:id/send`. They adapt the corresponding
+`/submissions/:requestKey`, `/authority`, `/:id`, and `/:id/send`. Except for the
+local attribution snapshot route, they adapt the corresponding
 ARCHIDOC paths in the attached 3 November 2026 contract. Only the configured
 ARCHIDOC origin receives the server Bearer; redirects and cookie forwarding are
 disabled. Responses are no-store and sign-off bodies/paths are excluded from
@@ -76,8 +85,7 @@ provide previews. The paginated history includes only mobile-origin records.
 
 ## Release verification still required
 
-1. Resolve the identity contract above and verify authorization/CSRF/account
-   continuity using fakes before enabling live operations.
+1. Verify existing connected-user/project access in the target environment.
 2. Coordinate ARCHIDOC publication and its additive migration separately. Do not
    infer publication from its development tests or this OUVRO implementation.
 3. Obtain explicit approval for one designated test-recipient send and

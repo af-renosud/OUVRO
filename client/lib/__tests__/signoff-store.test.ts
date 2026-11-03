@@ -33,6 +33,9 @@ function setup() {
     uploads = 0,
     sends = 0;
   const api: SignoffTransport = {
+    async freezeAuthority() {
+      return "signed-fixture-authority";
+    },
     async lookup() {
       throw failure(404);
     },
@@ -228,6 +231,27 @@ test("attachment limits are enforced before uploads or dispatch", async () => {
     await assert.rejects(f.store.submit("request_123", true));
     assert.deepEqual(f.counts(), { creates: 0, uploads: 0, sends: 0 });
   }
+});
+
+test("frozen server authority survives uncertain dispatch and restart without re-attribution", async () => {
+  const f = setup();
+  let freezes = 0;
+  f.api.freezeAuthority = async () => {
+    freezes++;
+    return "original-server-signed-author";
+  };
+  f.api.create = async (_project, _payload, authority) => {
+    assert.equal(authority, "original-server-signed-author");
+    throw failure(503);
+  };
+  await f.store.saveDraft(f.draft);
+  await assert.rejects(f.store.submit("request_123", true));
+  await assert.rejects(f.store.submit("request_123", true));
+  assert.equal(
+    (await f.store.get("request_123"))?.authority,
+    "original-server-signed-author",
+  );
+  assert.equal(freezes, 1);
 });
 
 test("saved-only records require explicit send and are never resent after sent status", async () => {

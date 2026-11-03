@@ -3983,7 +3983,7 @@ function createNormalVoiceRouter(options) {
 
 // server/routes/signoffs.ts
 import express, { Router as Router20 } from "express";
-import { z as z5 } from "zod";
+import { z as z6 } from "zod";
 
 // shared/signoffs.ts
 import { z as z4 } from "zod";
@@ -4058,6 +4058,91 @@ var signoffRecordSchema = z4.object({
   )
 });
 
+// server/oauth/signoff-authority.ts
+import { createHmac, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { z as z5 } from "zod";
+var AUTHORITY_LABEL = "Utilisateur OUVRO \u2014 agissant avec l\u2019autorit\xE9 de l\u2019architecte";
+function createSignoffAuthorizer(options = {}) {
+  const stores = /* @__PURE__ */ new Map();
+  return async (req, projectId) => {
+    const token = bearer(req);
+    const cookie = browserId(req);
+    if (token && cookie) throw new OAuthError(400, "AMBIGUOUS_CREDENTIALS");
+    if (!token && !cookie) throw new OAuthError(401, "SESSION_REQUIRED");
+    const config = (options.config ?? configuration)();
+    if (!config) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
+    const pilotOnly = (config.profile ?? "production") === "production" && !normalConsentEnabled() && !roomSigninEnabled();
+    if (pilotOnly) requirePilotProject(config.pilot, projectId);
+    const protocol = new Protocol(config, options.transport);
+    const identify = async (access, client, subject2) => {
+      const identity = await protocol.identity(
+        access,
+        projectId,
+        client,
+        pilotOnly && config.pilot?.enabled ? config.pilot.subject : subject2
+      );
+      if (subject2 && identity.subject !== subject2)
+        throw new OAuthError(401, "invalid_token");
+      return {
+        projectId,
+        author: { id: identity.subject, name: AUTHORITY_LABEL }
+      };
+    };
+    if (token) return identify(token, "ouvro-expo-go");
+    const profile = config.profile ?? "production";
+    const store2 = options.store ?? stores.get(profile) ?? new PostgresSessionStore(config.databaseUrl, config.key, profile);
+    stores.set(profile, store2);
+    const [id, credential] = cookie.split(".");
+    return store2.lock(id, async (locked) => {
+      const session = await locked.load();
+      if (!session || session.profile !== profile || session.expires <= Date.now() || !equal(session.credential, credential))
+        throw new OAuthError(401, "SESSION_REQUIRED");
+      csrf(req, session, new URL(oauthCallback(profile)).origin);
+      const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
+      if (!grant || grant.captureTestLocalId)
+        throw new OAuthError(403, "PROJECT_FORBIDDEN");
+      return identify(grant.access, "ouvro-web", grant.subject);
+    });
+  };
+}
+var frozenSchema = z5.object({
+  projectId: signoffProjectId,
+  requestKey,
+  author: authorSchema
+}).strict();
+function createAuthorityCodec(key = () => configuration()?.key) {
+  const sign = (body) => {
+    const secret = key();
+    if (!secret) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
+    return createHmac("sha256", secret).update("ouvro-signoff-authority-v1\0").update(body).digest();
+  };
+  return {
+    freeze(identity, requestKey2) {
+      const body = Buffer.from(
+        JSON.stringify(frozenSchema.parse({ ...identity, requestKey: requestKey2 }))
+      ).toString("base64url");
+      return `${body}.${sign(body).toString("base64url")}`;
+    },
+    read(token, identity, key2) {
+      if (typeof token !== "string" || token.length > 4096)
+        throw new OAuthError(400, "INVALID_SIGNOFF_AUTHORITY");
+      const [body, encoded, extra] = token.split(".");
+      if (!body || !encoded || extra !== void 0)
+        throw new OAuthError(400, "INVALID_SIGNOFF_AUTHORITY");
+      const signature = Buffer.from(encoded, "base64url");
+      const expected = sign(body);
+      if (signature.length !== expected.length || !timingSafeEqual2(signature, expected))
+        throw new OAuthError(403, "INVALID_SIGNOFF_AUTHORITY");
+      const frozen = frozenSchema.parse(
+        JSON.parse(Buffer.from(body, "base64url").toString())
+      );
+      if (frozen.projectId !== identity.projectId || frozen.requestKey !== key2 || frozen.author.id !== identity.author.id)
+        throw new OAuthError(403, "SIGNOFF_IDENTITY_CHANGED");
+      return frozen.author;
+    }
+  };
+}
+
 // server/routes/signoffs.ts
 var SignoffError = class extends Error {
   constructor(status2, code) {
@@ -4066,22 +4151,20 @@ var SignoffError = class extends Error {
     this.code = code;
   }
 };
-var authorizeSignoff = async () => {
-  throw new SignoffError(503, "SIGNOFF_IDENTITY_UNAVAILABLE");
-};
-var positiveId = z5.coerce.number().int().positive().safe();
-var directorySchema = z5.object({
-  contractors: z5.array(
-    z5.object({
+var authorizeSignoff = createSignoffAuthorizer();
+var positiveId = z6.coerce.number().int().positive().safe();
+var directorySchema = z6.object({
+  contractors: z6.array(
+    z6.object({
       id: signoffProjectId,
-      name: z5.string(),
-      email: z5.string().nullable(),
-      contacts: z5.array(
-        z5.object({
-          id: z5.number().int().positive(),
-          name: z5.string(),
-          email: z5.string().nullable(),
-          is_primary: z5.boolean()
+      name: z6.string(),
+      email: z6.string().nullable(),
+      contacts: z6.array(
+        z6.object({
+          id: z6.number().int().positive(),
+          name: z6.string(),
+          email: z6.string().nullable(),
+          is_primary: z6.boolean()
         })
       )
     })
@@ -4106,6 +4189,7 @@ function createSignoffsRouter(deps = {}) {
   const router = Router20();
   const authorize = deps.authorize ?? authorizeSignoff;
   const transport = deps.transport ?? fetch;
+  const authority = deps.authority ?? createAuthorityCodec();
   router.use("/signoffs/:projectId", async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -4166,6 +4250,15 @@ function createSignoffsRouter(deps = {}) {
       signoff
     });
   }
+  router.post(
+    "/signoffs/:projectId/authority",
+    handler(async (req, res) => {
+      const { request_key } = z6.object({ request_key: requestKey }).strict().parse(req.body);
+      res.json({
+        authority: authority.freeze(res.locals.signoffIdentity, request_key)
+      });
+    })
+  );
   router.get(
     "/signoffs/:projectId/recipients",
     handler(async (_req, res) => {
@@ -4193,14 +4286,14 @@ function createSignoffsRouter(deps = {}) {
         res,
         before ? `/?before_id=${before}` : "/"
       );
-      const data = z5.object({
-        signoffs: z5.array(
-          z5.object({
-            id: z5.number().int().positive(),
+      const data = z6.object({
+        signoffs: z6.array(
+          z6.object({
+            id: z6.number().int().positive(),
             request_key: requestKey
           })
         ).max(50),
-        next_before_id: z5.number().int().positive().nullable()
+        next_before_id: z6.number().int().positive().nullable()
       }).parse(result.data);
       res.status(result.status).json(data);
     })
@@ -4215,7 +4308,15 @@ function createSignoffsRouter(deps = {}) {
   router.post(
     "/signoffs/:projectId",
     handler(async (req, res) => {
-      const payload = signoffPayloadSchema.parse(req.body);
+      const { authority: frozen, ...input } = z6.object({
+        authority: z6.string().min(1).max(4096)
+      }).passthrough().parse(req.body);
+      const payload = signoffPayloadSchema.parse(input);
+      const author = authority.read(
+        frozen,
+        res.locals.signoffIdentity,
+        payload.request_key
+      );
       for (const attachment of payload.attachments) {
         const configured = new URL(res.locals.archidocApiUrl);
         const ref = new URL(attachment.url, configured);
@@ -4237,7 +4338,7 @@ function createSignoffsRouter(deps = {}) {
         res,
         await upstream(res, "/", "POST", {
           ...payload,
-          author: res.locals.signoffIdentity.author
+          author
         }),
         void 0,
         payload.request_key
@@ -4247,7 +4348,7 @@ function createSignoffsRouter(deps = {}) {
   router.post(
     "/signoffs/:projectId/:id/send",
     handler(async (req, res) => {
-      z5.object({}).strict().parse(req.body ?? {});
+      z6.object({}).strict().parse(req.body ?? {});
       const id = positiveId.parse(req.params.id);
       sendRecord(res, await upstream(res, `/${id}/send`, "POST", {}), id);
     })
@@ -4291,9 +4392,9 @@ function createSignoffsRouter(deps = {}) {
   return router;
 }
 function respondError(res, error) {
-  if (error instanceof SignoffError)
+  if (error instanceof SignoffError || error instanceof OAuthError)
     res.status(error.status).json({ error: error.code });
-  else if (error instanceof z5.ZodError)
+  else if (error instanceof z6.ZodError)
     res.status(400).json({ error: "INVALID_SIGNOFF_PAYLOAD" });
   else if (error?.type === "entity.too.large")
     res.status(413).json({ error: "ATTACHMENT_TOO_LARGE" });

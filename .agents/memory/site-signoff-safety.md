@@ -15,6 +15,12 @@ Use the existing authorized user's stable identifier and project binding for sig
 
 **How to apply:** Construct attribution on the server, freeze it before first submission and retain it through retries/account changes. Never invent an ARCHIDOC user mapping or infer an architect from project labels. Existing user/project authorization still applies to every proxy call. Confirm upstream publication separately before enabling live operations; the contract does not authorize real test emails.
 
+Sign-off authority is a separate owner-approved operational policy using the existing project-scoped connection, not an implicit upgrade of capture-write permissions.
+
+**Why:** The normal-capture switch is not enabled in the target environment, while the Rooms connection is enabled. Requiring capture consent would unnecessarily reintroduce the extra authentication the owner expressly rejected.
+
+**How to apply:** Reuse existing connection verification and its applicable project/account restrictions, without enabling other capture routes or changing their scope checks.
+
 Sign-offs must not add a separate architect login, PIN or identity-check interaction.
 
 **Why:** The owner explicitly wants uncomplicated authentication and regards the installed iPhone app as being used by its legitimate phone owner.
