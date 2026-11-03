@@ -3,7 +3,6 @@ import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as DocumentPicker from "expo-document-picker";
 import { getApiUrl } from "./query-client";
-import { authStatus, nativeRoomHeaders } from "./archidoc-auth";
 import {
   SignoffStore,
   type LocalSignoffFile,
@@ -27,8 +26,10 @@ export class SignoffApiError extends Error {
   ) {
     super(
       {
-        SIGNOFF_IDENTITY_CHANGED:
-          "This instruction belongs to a different connected user. Return to the original connection to recover it. Nothing was resent.",
+        SIGNOFF_SUBMISSION_MISMATCH:
+          "This saved instruction does not match its project or submission key. Nothing was resent.",
+        SIGNOFF_SIGNING_UNAVAILABLE:
+          "The server cannot prepare this instruction right now. Your local draft is safe.",
         SIGNOFFS_DISABLED:
           "Site sign-offs are currently disabled. Your local draft is safe.",
       }[code] ??
@@ -39,24 +40,13 @@ export class SignoffApiError extends Error {
             : status === 404
               ? "Sign-off or project unavailable. The ARCHIDOC integration may not yet be published."
               : status === 401 || status === 403
-                ? "An authorized architect session is required. No instruction was sent by this request."
+                ? "ARCHIDOC refused the company connection or access to this project. Your local draft is safe; no individual sign-in is required."
                 : "Unable to confirm the request. Check status before retrying; your saved draft remains available."),
     );
   }
 }
 const path = (projectId: string) =>
   `/api/signoffs/${encodeURIComponent(projectId)}`;
-async function connectedHeaders(
-  projectId: string,
-): Promise<Record<string, string>> {
-  // Reuse the existing connection; never initiate login or consent from a send.
-  const status = await authStatus(projectId);
-  if (!status.connected || !status.subject)
-    throw new SignoffApiError(401, "SESSION_REQUIRED");
-  if (Platform.OS !== "web") return nativeRoomHeaders(projectId);
-  if (!status.csrfToken) throw new SignoffApiError(403, "CSRF_REQUIRED");
-  return { "X-CSRF-Token": status.csrfToken };
-}
 async function request(
   projectId: string,
   suffix = "",
@@ -67,10 +57,9 @@ async function request(
     new URL(path(projectId) + suffix, getApiUrl()).toString(),
     {
       method,
-      credentials: "include",
+      credentials: "omit",
       headers: {
         "Content-Type": "application/json",
-        ...(await connectedHeaders(projectId)),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(25000),
@@ -176,8 +165,7 @@ export const signoffApi = {
       new URL(path(projectId) + "/attachments", getApiUrl()).toString(),
       {
         method: "POST",
-        credentials: "include",
-        headers: await connectedHeaders(projectId),
+        credentials: "omit",
         body: form,
         signal: AbortSignal.timeout(60000),
       },

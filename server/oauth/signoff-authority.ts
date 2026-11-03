@@ -1,18 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
 import { z } from "zod";
-import { bearer, browserId, csrf, equal } from "./router";
-import {
-  configuration,
-  OAuthError,
-  Protocol,
-  type Config,
-  type Transport,
-} from "./protocol";
-import { PostgresSessionStore, type SessionStore } from "./store";
-import { normalConsentEnabled, roomSigninEnabled } from "./normal-write-policy";
-import { requirePilotProject } from "./pilot-policy";
-import { oauthCallback } from "../../shared/archidoc-oauth-profile";
+import { OAuthError } from "./protocol";
 import {
   authorSchema,
   requestKey,
@@ -21,6 +10,8 @@ import {
 
 export const AUTHORITY_LABEL =
   "Utilisateur OUVRO — agissant avec l’autorité de l’architecte";
+// Application attribution, deliberately NOT an ARCHIDOC user or device identity.
+export const COMPANY_AUTHORITY_ID = "ouvro-company-authority";
 export type SignoffIdentity = {
   projectId: string;
   author: { id: string; name: string };
@@ -30,74 +21,25 @@ export type SignoffAuthorizer = (
   projectId: string,
 ) => Promise<SignoffIdentity>;
 
-/** Owner-approved operational authority from the existing connection, not a
- * new capture-scope consent or a claim of verified personal signature. */
+/** Private-company app policy explicitly requested by the owner:
+ * no individual login, architect identity, per-user grant or consent.
+ * ARCHIDOC validates the server-held integration Bearer and live project.
+ * This matches the existing integration-key-backed company app routes.
+ */
 export function createSignoffAuthorizer(
   options: {
-    config?: () => Config | undefined;
-    store?: SessionStore;
-    transport?: Transport;
+    integrationAvailable?: () => boolean;
   } = {},
 ): SignoffAuthorizer {
-  const stores = new Map<string, SessionStore>();
-  return async (req, projectId) => {
-    const token = bearer(req);
-    const cookie = browserId(req);
-    if (token && cookie) throw new OAuthError(400, "AMBIGUOUS_CREDENTIALS");
-    if (!token && !cookie) throw new OAuthError(401, "SESSION_REQUIRED");
-    const config = (options.config ?? configuration)();
-    if (!config) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
-    const pilotOnly =
-      (config.profile ?? "production") === "production" &&
-      !normalConsentEnabled() &&
-      !roomSigninEnabled();
-    if (pilotOnly) requirePilotProject(config.pilot, projectId);
-    const protocol = new Protocol(config, options.transport);
-    const identify = async (
-      access: string,
-      client: "ouvro-web" | "ouvro-expo-go",
-      subject?: string,
-    ) => {
-      // Uses the same project-scoped introspection as the existing Rooms connection.
-      const identity = await protocol.identity(
-        access,
-        projectId,
-        client,
-        pilotOnly && config.pilot?.enabled ? config.pilot.subject : subject,
-      );
-      if (subject && identity.subject !== subject)
-        throw new OAuthError(401, "invalid_token");
-      return {
-        projectId,
-        author: { id: identity.subject, name: AUTHORITY_LABEL },
-      };
+  return async (_req, projectId) => {
+    if (
+      !(options.integrationAvailable ?? (() => !!process.env.OUVRO_API_KEY))()
+    )
+      throw new OAuthError(503, "INTEGRATION_KEY_MISSING");
+    return {
+      projectId: signoffProjectId.parse(projectId),
+      author: { id: COMPANY_AUTHORITY_ID, name: AUTHORITY_LABEL },
     };
-    if (token) return identify(token, "ouvro-expo-go");
-    const profile = config.profile ?? "production";
-    const store =
-      options.store ??
-      stores.get(profile) ??
-      new PostgresSessionStore(config.databaseUrl, config.key, profile);
-    stores.set(profile, store);
-    const [id, credential] = cookie!.split(".");
-    return store.lock(id, async (locked) => {
-      const session = await locked.load();
-      if (
-        !session ||
-        session.profile !== profile ||
-        session.expires <= Date.now() ||
-        !equal(session.credential, credential)
-      )
-        throw new OAuthError(401, "SESSION_REQUIRED");
-      // Also protect read requests: the native caller uses Bearer, web uses CSRF.
-      csrf(req, session, new URL(oauthCallback(profile)).origin);
-      const grant = Object.hasOwn(session.grants, projectId)
-        ? session.grants[projectId]
-        : undefined;
-      if (!grant || grant.captureTestLocalId)
-        throw new OAuthError(403, "PROJECT_FORBIDDEN");
-      return identify(grant.access, "ouvro-web", grant.subject);
-    });
   };
 }
 
@@ -110,14 +52,24 @@ const frozenSchema = z
   .strict();
 export type AuthorityCodec = ReturnType<typeof createAuthorityCodec>;
 
-/** Server-signed attribution survives restarts/profile changes. This is not an
- * access credential: every use still requires the current authorized subject. */
+/** Reuse the existing signing material, without requiring OAuth configuration,
+ * a session, client secret, database, or token introspection.
+ * Keeping the key and signature format preserves previously frozen drafts.
+ */
+function signingKey(): Buffer | undefined {
+  const encoded = process.env.ARCHIDOC_OAUTH_ENCRYPTION_KEY;
+  if (!encoded || !/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
+  const key = Buffer.from(encoded, "base64");
+  return key.length === 32 ? key : undefined;
+}
+
+/** Signed attribution is immutable audit data, not an individual access gate. */
 export function createAuthorityCodec(
-  key: () => Buffer | undefined = () => configuration()?.key,
+  key: () => Buffer | undefined = signingKey,
 ) {
   const sign = (body: string) => {
     const secret = key();
-    if (!secret) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
+    if (!secret) throw new OAuthError(503, "SIGNOFF_SIGNING_UNAVAILABLE");
     return createHmac("sha256", secret)
       .update("ouvro-signoff-authority-v1\0")
       .update(body)
@@ -146,12 +98,10 @@ export function createAuthorityCodec(
       const frozen = frozenSchema.parse(
         JSON.parse(Buffer.from(body, "base64url").toString()),
       );
-      if (
-        frozen.projectId !== identity.projectId ||
-        frozen.requestKey !== key ||
-        frozen.author.id !== identity.author.id
-      )
-        throw new OAuthError(403, "SIGNOFF_IDENTITY_CHANGED");
+      if (frozen.projectId !== identity.projectId || frozen.requestKey !== key)
+        throw new OAuthError(403, "SIGNOFF_SUBMISSION_MISMATCH");
+      // Preserve original server-signed authors on older drafts. Do not replace
+      // their attribution or require that individual to log back in.
       return frozen.author;
     },
   };

@@ -1,28 +1,22 @@
 ---
-name: Site sign-off safety boundaries
-description: Trusted attribution gap and explicit-send/recovery requirements for contractor site instructions.
+name: Company-authorized site sign-offs
+description: Owner's explicit no-individual-authentication policy and safe sign-off retries.
 ---
 
-Site sign-offs require explicit reviewed sending, with no automatic sends on reconnect. Acknowledgement means receipt only, never agreement, F&F client approval, completion or a verified electronic signature.
+Sign-offs use the company application's server-held ARCHIDOC integration Bearer. Do not require an individual architect identity, OAuth session, token introspection, grant, PIN, biometric check or login.
 
-**Why:** The ARCHIDOC handoff describes an email-producing action whose timeout can conceal a successful dispatch. Automatic resend could duplicate a consequential instruction.
+**Why:** On 2026-11-03 the owner explicitly rejected the connected-user gate after it blocked recipient loading in TestFlight. The same small company owns ARCHIDOC and OUVRO, authorizes its app users to use all functions, and treats onsite instructions as ratified by its office. This supersedes the earlier handoff's per-user identity requirement.
 
-**How to apply:** Preserve one request key and frozen content through ambiguous results; reconcile first. Never reset an uncertain dispatch or silently create a replacement instruction.
+**How to apply:** Match the existing company integration-key proxy model. Keep the integration secret on the server, not in the mobile binary. Attribute new instructions to the OUVRO application with the declared-authority label, never to an invented personal or ARCHIDOC user identity. Validate live project/record associations upstream. Do not use this sign-off fix to alter unrelated OAuth flows.
 
-Use the existing authorized user's stable identifier and project binding for sign-off authority. The shared integration key authenticates OUVRO, not an individual.
+Preserve signed original attribution for older drafts without requiring the original individual to reconnect.
 
-**Why:** ARCHIDOC's authority contract accepts the owner's operational-authority assumption. It explicitly permits the non-personal label `Utilisateur OUVRO — agissant avec l’autorité de l’architecte` when a trusted display name is unavailable; lack of a name alone is not grounds to block access.
+**Why:** Reattributing retries would change a frozen submission and risk duplicate or conflicting instructions.
 
-**How to apply:** Construct attribution on the server, freeze it before first submission and retain it through retries/account changes. Never invent an ARCHIDOC user mapping or infer an architect from project labels. Existing user/project authorization still applies to every proxy call. Confirm upstream publication separately before enabling live operations; the contract does not authorize real test emails.
+**How to apply:** Keep the same key, content and signed author through recovery. Preserve signature verification and project/key binding, but do not compare authors against a current personal session.
 
-Sign-off authority is a separate owner-approved operational policy using the existing project-scoped connection, not an implicit upgrade of capture-write permissions.
+Sending remains explicit after review; reconnecting never sends automatically. Receipt means receipt only, not a verified signature, work completion or automatic F&F approval.
 
-**Why:** The normal-capture switch is not enabled in the target environment, while the Rooms connection is enabled. Requiring capture consent would unnecessarily reintroduce the extra authentication the owner expressly rejected.
+**Why:** A timeout may conceal an accepted send; automatic retries can duplicate consequential instructions. Company ratification does not change the technical meaning of a recipient acknowledgement.
 
-**How to apply:** Reuse existing connection verification and its applicable project/account restrictions, without enabling other capture routes or changing their scope checks.
-
-Sign-offs must not add a separate architect login, PIN or identity-check interaction.
-
-**Why:** The owner explicitly wants uncomplicated authentication and regards the installed iPhone app as being used by its legitimate phone owner.
-
-**How to apply:** Reuse the existing ARCHIDOC connection/session for background author attribution where supported. Do not treat iPhone ownership alone as a verified architect identity or silently remove project authorization.
+**How to apply:** Reconcile uncertain outcomes first. No auto resend, live test email or release beyond the user's approval.

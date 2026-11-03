@@ -11,7 +11,12 @@ import {
   signoffFixture,
   payloadFixture,
 } from "../../../shared/signoffs-fixtures";
-import { createAuthorityCodec } from "../../oauth/signoff-authority";
+import {
+  createAuthorityCodec,
+  createSignoffAuthorizer,
+  COMPANY_AUTHORITY_ID,
+  AUTHORITY_LABEL,
+} from "../../oauth/signoff-authority";
 const authority = createAuthorityCodec(() => Buffer.alloc(32, 7));
 const frozenAuthority = authority.freeze(
   {
@@ -41,7 +46,11 @@ async function appTest(
     createSignoffsRouter({
       authority,
       ...(options.authorize === "default"
-        ? {}
+        ? {
+            authorize: createSignoffAuthorizer({
+              integrationAvailable: () => true,
+            }),
+          }
         : {
             authorize: async (_req, projectId) => {
               if (options.authorize === "deny")
@@ -124,14 +133,36 @@ const post = (url: string, payload: unknown) =>
       authority: frozenAuthority,
     }),
   });
-test("production authorizer fails closed before any upstream call", async () =>
+test("native company authority loads recipients and submits without a personal session", async () =>
   appTest(
     async (url, calls) => {
-      const response = await post(url, payloadFixture());
-      assert.equal(response.status, 401);
-      assert.equal((await response.json()).error, "SESSION_REQUIRED");
-      assert.equal(response.headers.get("cache-control"), "no-store");
+      const frozen = await fetch(`${url}/authority`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_key: "request_123" }),
+      });
+      assert.equal(frozen.status, 200);
+      assert.equal(frozen.headers.get("cache-control"), "no-store");
       assert.equal(calls.length, 0);
+      const snapshot = await frozen.json();
+      assert.equal((await fetch(`${url}/recipients`)).status, 200);
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payloadFixture(),
+          authority: snapshot.authority,
+        }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)).author, {
+        id: COMPANY_AUTHORITY_ID,
+        name: AUTHORITY_LABEL,
+      });
+      assert.deepEqual(calls.at(-1)!.init?.headers, {
+        Authorization: "Bearer fake-integration",
+        "Content-Type": "application/json",
+      });
     },
     { authorize: "default" },
   ));

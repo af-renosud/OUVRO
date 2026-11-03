@@ -29,4 +29,4 @@
 - [Offline DQE access boundary](dqe-offline-boundary.md) — native offline availability must not bypass the production web pilot authorization gate.
 - [Plan category contract](plan-category-contract.md) — ARCHIDOC owns classification; retirement is not a visibility restriction, and rollout requires separate native verification.
 - [Documents integration scope](documents-integration-scope.md) — extend existing Documents for Loi MOP; ARCHIDOC publication and native acceptance remain separate.
-- [Site sign-off safety](site-signoff-safety.md) — existing connected-user authority; exact declared label, frozen attribution and explicit reviewed sends.
+- [Site sign-off safety](site-signoff-safety.md) — company Bearer authority, no individual session gate; preserve frozen attribution and explicit reviewed sends.

@@ -4062,47 +4062,15 @@ var signoffRecordSchema = z4.object({
 import { createHmac, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { z as z5 } from "zod";
 var AUTHORITY_LABEL = "Utilisateur OUVRO \u2014 agissant avec l\u2019autorit\xE9 de l\u2019architecte";
+var COMPANY_AUTHORITY_ID = "ouvro-company-authority";
 function createSignoffAuthorizer(options = {}) {
-  const stores = /* @__PURE__ */ new Map();
-  return async (req, projectId) => {
-    const token = bearer(req);
-    const cookie = browserId(req);
-    if (token && cookie) throw new OAuthError(400, "AMBIGUOUS_CREDENTIALS");
-    if (!token && !cookie) throw new OAuthError(401, "SESSION_REQUIRED");
-    const config = (options.config ?? configuration)();
-    if (!config) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
-    const pilotOnly = (config.profile ?? "production") === "production" && !normalConsentEnabled() && !roomSigninEnabled();
-    if (pilotOnly) requirePilotProject(config.pilot, projectId);
-    const protocol = new Protocol(config, options.transport);
-    const identify = async (access, client, subject2) => {
-      const identity = await protocol.identity(
-        access,
-        projectId,
-        client,
-        pilotOnly && config.pilot?.enabled ? config.pilot.subject : subject2
-      );
-      if (subject2 && identity.subject !== subject2)
-        throw new OAuthError(401, "invalid_token");
-      return {
-        projectId,
-        author: { id: identity.subject, name: AUTHORITY_LABEL }
-      };
+  return async (_req, projectId) => {
+    if (!(options.integrationAvailable ?? (() => !!process.env.OUVRO_API_KEY))())
+      throw new OAuthError(503, "INTEGRATION_KEY_MISSING");
+    return {
+      projectId: signoffProjectId.parse(projectId),
+      author: { id: COMPANY_AUTHORITY_ID, name: AUTHORITY_LABEL }
     };
-    if (token) return identify(token, "ouvro-expo-go");
-    const profile = config.profile ?? "production";
-    const store2 = options.store ?? stores.get(profile) ?? new PostgresSessionStore(config.databaseUrl, config.key, profile);
-    stores.set(profile, store2);
-    const [id, credential] = cookie.split(".");
-    return store2.lock(id, async (locked) => {
-      const session = await locked.load();
-      if (!session || session.profile !== profile || session.expires <= Date.now() || !equal(session.credential, credential))
-        throw new OAuthError(401, "SESSION_REQUIRED");
-      csrf(req, session, new URL(oauthCallback(profile)).origin);
-      const grant = Object.hasOwn(session.grants, projectId) ? session.grants[projectId] : void 0;
-      if (!grant || grant.captureTestLocalId)
-        throw new OAuthError(403, "PROJECT_FORBIDDEN");
-      return identify(grant.access, "ouvro-web", grant.subject);
-    });
   };
 }
 var frozenSchema = z5.object({
@@ -4110,10 +4078,16 @@ var frozenSchema = z5.object({
   requestKey,
   author: authorSchema
 }).strict();
-function createAuthorityCodec(key = () => configuration()?.key) {
+function signingKey() {
+  const encoded = process.env.ARCHIDOC_OAUTH_ENCRYPTION_KEY;
+  if (!encoded || !/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return;
+  const key = Buffer.from(encoded, "base64");
+  return key.length === 32 ? key : void 0;
+}
+function createAuthorityCodec(key = signingKey) {
   const sign = (body) => {
     const secret = key();
-    if (!secret) throw new OAuthError(503, "AUTH_NOT_AVAILABLE");
+    if (!secret) throw new OAuthError(503, "SIGNOFF_SIGNING_UNAVAILABLE");
     return createHmac("sha256", secret).update("ouvro-signoff-authority-v1\0").update(body).digest();
   };
   return {
@@ -4136,8 +4110,8 @@ function createAuthorityCodec(key = () => configuration()?.key) {
       const frozen = frozenSchema.parse(
         JSON.parse(Buffer.from(body, "base64url").toString())
       );
-      if (frozen.projectId !== identity.projectId || frozen.requestKey !== key2 || frozen.author.id !== identity.author.id)
-        throw new OAuthError(403, "SIGNOFF_IDENTITY_CHANGED");
+      if (frozen.projectId !== identity.projectId || frozen.requestKey !== key2)
+        throw new OAuthError(403, "SIGNOFF_SUBMISSION_MISMATCH");
       return frozen.author;
     }
   };

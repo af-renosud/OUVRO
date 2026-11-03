@@ -6,44 +6,44 @@ OUVRO has the capture entry, local drafts, review, submission/recovery adapter,
 history and acknowledgement UI. Local tests use fabricated identities, storage,
 recipients and provider responses. They do not send email.
 
-The former name-dependent block is removed. Every operation now verifies the
-existing project-scoped ARCHIDOC connection. Missing/invalid sessions still fail
-closed; drafts can always be saved locally. No new login or consent is initiated.
+The individual-session requirement is removed from both mobile requests and the
+server. Sign-offs use the same company integration-key proxy model as other
+OUVRO functions. ARCHIDOC checks the server-held Bearer, live project, record
+association and recipient rules. The mobile app does not contain the shared key.
 
-Publication preparation: read-only checks of the configured ARCHIDOC origin and
-canonical `archiouvro.com` returned HTML 404 for recipients and history. Project
-discovery succeeded, but sign-off publication/migration is not confirmed.
-Production `OUVRO_SIGNOFFS_ENABLED=false` is therefore retained for publication.
-After ARCHIDOC publishes its routes, repeat read-only checks before enabling this
-flag; no live email is authorized by the readiness check.
+Read-only checks subsequently confirmed the published recipients/history routes
+return expected JSON. The owner authorized production activation. No live-email
+acceptance test is implied by either publication or read-only verification.
 
 ## Agreed operational authority
 
-ARCHIDOC's authority contract accepts the connected user as acting with architect
-authority. The server reuses the same token introspection, project binding,
-browser session storage and CSRF checks as the existing Rooms connection. Existing
-pilot account/project restrictions are retained where that connection requires
-them. This separate explicit operational-authority policy does not upgrade any
-capture scope or activate unrelated normal writes.
+The owner's 3 November 2026 instruction supersedes the earlier connected-user
+contract: this is a small-company app, the same company owns both systems, and
+company-authorized app use conveys operational authority. Office ratification is
+assumed. Do not require architect identification, personal login, per-user token
+introspection or project grants for sign-offs.
 
-The stable introspected subject becomes author.id. No trusted personal name is
-available, so author.name is exactly:
+ARCHIDOC's input schema still requires an author. New records use the stable
+application identifier `ouvro-company-authority`, not an invented person or a
+claimed ARCHIDOC user. The declared-authority name remains:
 `Utilisateur OUVRO — agissant avec l’autorité de l’architecte`.
 This is declared attribution, not a verified ARCHIDOC account or legal signature.
 
 Before the first upload/create, the reviewed draft obtains and persists a
 server-signed attribution snapshot from `/authority`. It binds project, request
-key, subject and exact author label. Creation verifies the signature and current
-subject before contacting ARCHIDOC. Profile changes cannot reattribute a retry,
-and account/project/key substitution is rejected. The signature uses a
+key and original author label. Creation verifies the signature and project/key
+binding before contacting ARCHIDOC. Older signed author snapshots are retained
+unchanged, without requiring that individual to sign back in. The signature uses a
 purpose-separated HMAC with the existing server encryption key; it is not an
-access credential and never bypasses session authorization. Key rotation can
+personal identity check or access credential. Key rotation can
 invalidate unresolved snapshots; reconcile these rather than regenerating them.
 Older attempted drafts without a snapshot may be looked up but never silently
 reattributed and reposted. Mobile author fields remain rejected.
 
-The router takes an explicit authorizer dependency for isolated tests. No
-test-identity route or fake backend is registered in the app.
+There is deliberately no individual caller-authentication layer on these proxy
+routes, matching the owner's chosen company-app trust model. Do not claim the
+shared Bearer proves which physical person used the app. Other OAuth flows are
+unchanged. No test-identity route or fake backend is registered in the app.
 
 ## Wire and failure semantics
 
@@ -56,7 +56,7 @@ disabled. Responses are no-store and sign-off bodies/paths are excluded from
 request logging.
 
 `OUVRO_SIGNOFFS_ENABLED=false` disables all new routes. Its default does not
-override the independent trusted-identity requirement.
+override ARCHIDOC's integration Bearer and live-project checks.
 
 Recipients are selected from the directory. Client author fields and unknown
 creation fields are rejected. Server upload checks enforce one multipart file,
@@ -85,7 +85,8 @@ provide previews. The paginated history includes only mobile-origin records.
 
 ## Release verification still required
 
-1. Verify existing connected-user/project access in the target environment.
+1. Verify the native recipient picker and read-only history without any personal
+   session, and verify the server-held company integration is configured.
 2. Coordinate ARCHIDOC publication and its additive migration separately. Do not
    infer publication from its development tests or this OUVRO implementation.
 3. Obtain explicit approval for one designated test-recipient send and
