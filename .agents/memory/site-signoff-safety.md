@@ -9,11 +9,11 @@ Site sign-offs require explicit reviewed sending, with no automatic sends on rec
 
 **How to apply:** Preserve one request key and frozen content through ambiguous results; reconcile first. Never reset an uncertain dispatch or silently create a replacement instruction.
 
-Do not enable live sign-off access by reusing the shared integration key as architect identity, inventing an author name, or adding an unrequested login.
+Use the existing authorized user's stable identifier and project binding for sign-off authority. The shared integration key authenticates OUVRO, not an individual.
 
-**Why:** The handoff requires trusted server author ID/name and architect/project authorization, whereas the existing authorization contract exposed only a verified subject and project binding during implementation.
+**Why:** ARCHIDOC's authority contract accepts the owner's operational-authority assumption. It explicitly permits the non-personal label `Utilisateur OUVRO — agissant avec l’autorité de l’architecte` when a trusted display name is unavailable; lack of a name alone is not grounds to block access.
 
-**How to apply:** Resolve the server-owned identity and sign-off authorization contract before enabling the fail-closed adapter. Keep original-author continuity across retries/account changes. Local fake-identity tests do not establish live authorization, upstream publication or native delivery.
+**How to apply:** Construct attribution on the server, freeze it before first submission and retain it through retries/account changes. Never invent an ARCHIDOC user mapping or infer an architect from project labels. Existing user/project authorization still applies to every proxy call. Confirm upstream publication separately before enabling live operations; the contract does not authorize real test emails.
 
 Sign-offs must not add a separate architect login, PIN or identity-check interaction.
 
