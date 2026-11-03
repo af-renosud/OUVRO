@@ -98,9 +98,9 @@ describe("dependency security versions and installation", () => {
     assert.equal(version, lock.packages["node_modules/node-forge"].version);
     assert.ok(atLeast(version, floors["node-forge"][1]));
     assert.equal(
-      fs.readdirSync(path.join(root, "patches")).some(
-        (name) => name.startsWith("node-forge+"),
-      ),
+      fs
+        .readdirSync(path.join(root, "patches"))
+        .some((name) => name.startsWith("node-forge+")),
       false,
     );
   });
