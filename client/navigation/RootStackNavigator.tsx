@@ -224,7 +224,11 @@ export default function RootStackNavigator() {
         component={DQEBrowserScreen}
         options={{ headerBackTitle: "Projet" }}
       />
-      <Stack.Screen name="SiteReminders" component={SiteRemindersScreen} />
+      <Stack.Screen
+        name="SiteReminders"
+        component={SiteRemindersScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen name="ProjectLinks" component={ProjectLinksScreen} />
       <Stack.Screen name="PlansScreen" component={PlansScreen} />
       <Stack.Screen name="DocsScreen" component={DocsScreen} />

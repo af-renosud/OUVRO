@@ -30,3 +30,4 @@
 - [Plan category contract](plan-category-contract.md) — ARCHIDOC owns classification; retirement is not a visibility restriction, and rollout requires separate native verification.
 - [Documents integration scope](documents-integration-scope.md) — extend existing Documents for Loi MOP; ARCHIDOC publication and native acceptance remain separate.
 - [Site sign-off safety](site-signoff-safety.md) — company Bearer authority, no individual session gate; preserve frozen attribution and explicit reviewed sends.
+- [Native navigation exits](native-navigation-exits.md) — an empty iOS back-button capsule trapped the owner; keep essential screen exits explicit and independent of data.

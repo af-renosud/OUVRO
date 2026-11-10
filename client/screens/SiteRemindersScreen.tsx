@@ -8,14 +8,15 @@ import {
   RefreshControl,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useHeaderHeight } from "@react-navigation/elements";
-import { useRoute, RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import NetInfo from "@react-native-community/netinfo";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { ThemedText } from "@/components/ThemedText";
 import { BackgroundView } from "@/components/BackgroundView";
+import { LogoVoiceTrigger } from "@/components/LogoVoiceTrigger";
 import { useTheme } from "@/hooks/useTheme";
 import {
   Spacing,
@@ -48,9 +49,14 @@ type RemindersRoute = RouteProp<RootStackParamList, "SiteReminders">;
 export default function SiteRemindersScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RemindersRoute>();
-  const { projectId } = route.params;
+  const { projectId, projectName } = route.params;
+  const leaveNotes = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.replace("ProjectAssetHub", { projectId });
+  };
 
   const {
     getReminders,
@@ -346,12 +352,46 @@ export default function SiteRemindersScreen() {
 
   return (
     <BackgroundView style={styles.container}>
+      {/* A real in-screen control: never rely on iOS's glass back button.
+          Kept outside the list so loading, errors and scrolling cannot hide it. */}
+      <View
+        style={[
+          styles.navigationBar,
+          {
+            paddingTop: insets.top + Spacing.sm,
+            paddingLeft: insets.left + Spacing.lg,
+            paddingRight: insets.right + Spacing.lg,
+            backgroundColor: theme.backgroundDefault,
+            borderBottomColor: theme.border,
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to project"
+          testID="site-notes-back"
+          onPress={leaveNotes}
+          style={({ pressed }) => [
+            styles.backButton,
+            {
+              backgroundColor: theme.backgroundSecondary,
+              borderColor: theme.border,
+            },
+            pressed && { opacity: 0.65 },
+          ]}
+        >
+          <Feather name="chevron-left" size={24} color={theme.text} />
+          <ThemedText style={styles.backLabel}>Back to project</ThemedText>
+        </Pressable>
+        <LogoVoiceTrigger projectId={projectId} projectName={projectName} />
+      </View>
       <FlatList
+        style={styles.list}
         data={reminders}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={{
-          paddingTop: headerHeight + Spacing.md,
+          paddingTop: Spacing.md,
           paddingBottom: insets.bottom + Spacing.xl,
           paddingHorizontal: Spacing.lg,
         }}
@@ -444,6 +484,32 @@ export default function SiteRemindersScreen() {
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  navigationBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.sm,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
+    minHeight: 48,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+  },
+  backLabel: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  list: {
     flex: 1,
   },
   listHeader: {
