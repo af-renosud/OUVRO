@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, Switch, TextInput, View } from "react-native";
+import { Platform, Pressable, Switch, TextInput, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
@@ -24,11 +24,13 @@ export function SignoffForm({
   change,
   busy,
   addFile,
+  takePhoto,
 }: {
   draft: SignoffDraft;
   change: (draft: SignoffDraft) => void;
   busy: boolean;
   addFile: () => void;
+  takePhoto: () => void;
 }) {
   const { theme } = useTheme();
   const [picker, setPicker] = useState<"recipients" | "ff" | null>(null);
@@ -204,6 +206,14 @@ export function SignoffForm({
           label="Add a file"
           onPress={addFile}
         />
+        {Platform.OS !== "web" ? (
+          <Action
+            secondary
+            disabled={busy || draft.files.length >= 5}
+            label="Take photo"
+            onPress={takePhoto}
+          />
+        ) : null}
       </Section>
       <Sheet
         visible={picker === "recipients"}

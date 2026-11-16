@@ -16,6 +16,57 @@ import {
 } from "../../../shared/signoffs";
 const failure = (status: number) =>
   Object.assign(new Error("test failure"), { status });
+
+test("failed attachment resumes frozen original after restart, without a replacement", async () => {
+  const f = setup();
+  f.draft.files = [
+    {
+      id: "photo_123",
+      uri: "file:///retained.jpg",
+      name: "photo.jpg",
+      mimeType: "image/jpeg",
+      size: 10,
+    },
+  ];
+  const upload = f.api.upload;
+  f.api.upload = async () => {
+    throw new Error("Upload interrupted");
+  };
+  await f.store.saveDraft(f.draft);
+  await assert.rejects(
+    f.store.submit(f.draft.localId, true),
+    /Upload interrupted/,
+  );
+  const saved = (await f.store.get(f.draft.localId))!;
+  assert.equal(saved.frozen, true);
+  assert.equal(saved.attempted, false);
+  assert.equal(f.counts().creates, 0);
+  await assert.rejects(
+    f.store.saveDraft({ ...saved, files: [] }),
+    /cannot be edited/,
+  );
+  const authority = saved.authority;
+  f.api.freezeAuthority = async () => {
+    throw new Error("Must retain original authority");
+  };
+  f.api.upload = upload;
+  let sentKey = "";
+  const create = f.api.create;
+  f.api.create = async (project, payload, signed) => {
+    assert.equal(project, saved.projectId);
+    assert.equal(signed, authority);
+    assert.equal(payload.send_now, true);
+    sentKey = payload.request_key;
+    return create(project, payload, signed);
+  };
+  const resumed = await new SignoffStore(f.storage, f.api).submit(
+    saved.localId,
+    true,
+  );
+  assert.equal(sentKey, saved.payload.request_key);
+  assert.ok(resumed.remote);
+  assert.equal(f.counts().creates, 1);
+});
 function setup() {
   const data = new Map<string, string>();
   const storage = {

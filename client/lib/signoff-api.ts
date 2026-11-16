@@ -1,7 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
+import { File } from "expo-file-system";
+import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
+import { nativeSignoffPart, validateSignoffFile } from "./signoff-attachment";
 import { getApiUrl } from "./query-client";
 import {
   SignoffStore,
@@ -150,16 +153,18 @@ export const signoffApi = {
     );
   },
   async upload(projectId: string, file: LocalSignoffFile) {
+    validateSignoffFile(file.mimeType, file.size);
     const form = new FormData();
     if (Platform.OS === "web") {
       const blob = await (await fetch(file.uri)).blob();
       form.append("file", blob, file.name);
     } else {
-      form.append("file", {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType,
-      } as unknown as Blob);
+      const localFile = new File(file.uri);
+      // Expo's multipart encoder accepts the File bytes interface.
+      form.append(
+        "file",
+        nativeSignoffPart(file, () => localFile.bytes()) as unknown as Blob,
+      );
     }
     const response = await fetch(
       new URL(path(projectId) + "/attachments", getApiUrl()).toString(),
@@ -242,4 +247,50 @@ export async function pickSignoffFile(): Promise<LocalSignoffFile | null> {
     });
   }
   return { id, uri, name: asset.name, mimeType, size: asset.size };
+}
+
+/** Capture is local-only; do not dispatch an instruction from the camera. */
+export async function takeSignoffPhoto(): Promise<LocalSignoffFile | null> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted)
+    throw new Error(
+      "Camera access is disabled. Allow camera access for OUVRO in Settings, or use Add a file.",
+    );
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ["images"],
+    allowsEditing: false,
+    quality: 0.85,
+    exif: false,
+  });
+  if (result.canceled) return null;
+  const asset = result.assets[0];
+  const mimeType = asset.mimeType ?? "image/jpeg";
+  const info = await FileSystem.getInfoAsync(asset.uri);
+  if (!info.exists) throw new Error("The camera photo could not be read.");
+  validateSignoffFile(mimeType, info.size);
+  const id = `file_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const extension = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  }[mimeType];
+  if (!extension) throw new Error("The camera must produce JPEG, PNG or WebP.");
+  if (!FileSystem.documentDirectory)
+    throw new Error(
+      "Device storage is unavailable. The photo was not attached.",
+    );
+  const dir = `${FileSystem.documentDirectory}ouvro_signoff_files/`;
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  const uri = `${dir}${id}.${extension}`;
+  await FileSystem.copyAsync({ from: asset.uri, to: uri });
+  const retained = await FileSystem.getInfoAsync(uri);
+  if (!retained.exists || retained.size !== info.size)
+    throw new Error("The photo could not be saved locally.");
+  return {
+    id,
+    uri,
+    name: `Site-photo-${Date.now()}.${extension}`,
+    mimeType,
+    size: info.size,
+  };
 }

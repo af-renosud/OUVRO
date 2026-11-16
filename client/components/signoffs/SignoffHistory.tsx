@@ -89,7 +89,9 @@ export function SignoffHistory({
               {draft.remote
                 ? signoffStatus(draft.remote)
                 : draft.frozen
-                  ? "Frozen submission · check outcome before retrying"
+                  ? draft.attempted
+                    ? "Frozen submission · check outcome before retrying"
+                    : "Not submitted · preparation incomplete"
                   : "Local draft · not sent"}
               {"\n"}
               {dateLabel(draft.updatedAt)}

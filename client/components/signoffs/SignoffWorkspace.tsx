@@ -9,6 +9,7 @@ import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import {
   newSignoffDraft,
   pickSignoffFile,
+  takeSignoffPhoto,
   signoffApi,
   signoffStore,
 } from "@/lib/signoff-api";
@@ -360,6 +361,35 @@ export function SignoffWorkspace({
               draft={draft}
               change={change}
               busy={busy}
+              takePhoto={() =>
+                run(async () => {
+                  if (draft.frozen || draft.files.length >= 5)
+                    throw new Error(
+                      "Only editable drafts with fewer than five files can add photos.",
+                    );
+                  const file = await takeSignoffPhoto();
+                  if (!file) return;
+                  const next = { ...draft, files: [...draft.files, file] };
+                  // Keep the photo visible and protected by the unsaved-exit
+                  // guard even if durable draft storage fails.
+                  setDraft(next);
+                  setDirty(true);
+                  setSaved(false);
+                  try {
+                    const retained = await signoffStore.saveDraft(next);
+                    setDraft(retained);
+                    setDirty(false);
+                    setStorageIssue(false);
+                    setSaved(true);
+                    setRevision((v) => v + 1);
+                  } catch (e) {
+                    setStorageIssue(true);
+                    throw new Error(
+                      `Photo retained on this screen. Save on device before leaving. ${errorMessage(e)}`,
+                    );
+                  }
+                })
+              }
               addFile={() =>
                 run(async () => {
                   if (draft.files.length >= 5)
@@ -405,8 +435,16 @@ export function SignoffWorkspace({
         {mode === "form" && draft.frozen ? (
           <>
             <Notice
-              title="Frozen submission · outcome needs checking"
-              text="Content and request identity are retained. There are no background sends. Check the original outcome or explicitly resume the original submission; never create a replacement for a timeout or conflict."
+              title={
+                draft.attempted
+                  ? "Frozen submission · outcome needs checking"
+                  : "Not submitted · preparation incomplete"
+              }
+              text={
+                draft.attempted
+                  ? "Content and request identity are retained. There are no background sends. Check the original outcome or explicitly resume the original submission; never create a replacement for a timeout or conflict."
+                  : "The instruction has not been submitted. Preparation or attachment upload stopped first. Your reviewed content and files are retained. Resume the original submission explicitly; do not create a replacement."
+              }
             />
             <Section title={draft.payload.title}>
               <ThemedText selectable>{draft.payload.description}</ThemedText>
