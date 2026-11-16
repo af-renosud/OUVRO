@@ -14,6 +14,8 @@ import {
   signoffStore,
 } from "@/lib/signoff-api";
 import type { SignoffDraft } from "@/lib/signoff-store";
+import { translateSignoffDescription } from "@/lib/signoff-translation";
+import { getApiUrl } from "@/lib/query-client";
 import {
   canSendSignoff,
   signoffPayloadSchema,
@@ -50,6 +52,11 @@ export function SignoffWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [translation, setTranslation] = useState<{
+    localId: string;
+    original: string;
+    text: string;
+  } | null>(null);
   const [revision, setRevision] = useState(0);
   const [exitConfirmation, setExitConfirmation] = useState(false);
   const [originalRecoveryConfirmed, setOriginalRecoveryConfirmed] =
@@ -361,6 +368,17 @@ export function SignoffWorkspace({
               draft={draft}
               change={change}
               busy={busy}
+              translateDescription={() =>
+                run(async () => {
+                  if (draft.frozen) return;
+                  const original = draft.payload.description;
+                  const text = await translateSignoffDescription(
+                    getApiUrl(),
+                    original,
+                  );
+                  setTranslation({ localId: draft.localId, original, text });
+                })
+              }
               takePhoto={() =>
                 run(async () => {
                   if (draft.frozen || draft.files.length >= 5)
@@ -508,6 +526,45 @@ export function SignoffWorkspace({
           </>
         ) : null}
       </ScrollView>
+      <Sheet
+        visible={!!translation}
+        title="Review French translation"
+        onClose={() => setTranslation(null)}
+      >
+        <ThemedText style={s.small}>
+          Check names, measurements and conditions. Applying replaces the
+          description in this draft only; it does not save or send the
+          instruction.
+        </ThemedText>
+        <ThemedText selectable>{translation?.text}</ThemedText>
+        <Action
+          label="Use French description"
+          disabled={busy || draft.frozen}
+          onPress={() => {
+            if (!translation || busy || draft.frozen) return;
+            if (
+              translation.localId !== draft.localId ||
+              translation.original !== draft.payload.description
+            ) {
+              setTranslation(null);
+              setError(
+                "The draft changed. Translate the current description again.",
+              );
+              return;
+            }
+            change({
+              ...draft,
+              payload: { ...draft.payload, description: translation.text },
+            });
+            setTranslation(null);
+          }}
+        />
+        <Action
+          secondary
+          label="Keep original description"
+          onPress={() => setTranslation(null)}
+        />
+      </Sheet>
       <Sheet
         visible={exitConfirmation}
         title="Leave without saving these changes?"

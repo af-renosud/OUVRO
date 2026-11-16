@@ -26,12 +26,14 @@ export function SignoffForm({
   busy,
   addFile,
   takePhoto,
+  translateDescription,
 }: {
   draft: SignoffDraft;
   change: (draft: SignoffDraft) => void;
   busy: boolean;
   addFile: () => void;
   takePhoto: () => void;
+  translateDescription: () => void;
 }) {
   const { theme } = useTheme();
   const [picker, setPicker] = useState<"recipients" | "ff" | null>(null);
@@ -119,6 +121,16 @@ export function SignoffForm({
         />
         <ThemedText style={s.small}>
           {p.description.length} / 30,000 · plain text
+        </ThemedText>
+        <Action
+          secondary
+          label="Translate to French"
+          disabled={busy || !p.description.trim()}
+          onPress={translateDescription}
+        />
+        <ThemedText style={s.small}>
+          Requires a connection. Review the translation before replacing your
+          description. Nothing is sent to the recipient.
         </ThemedText>
       </Section>
       <Section title="02 / Recipient">
