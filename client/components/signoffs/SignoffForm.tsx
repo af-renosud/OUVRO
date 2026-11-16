@@ -5,6 +5,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { BrandColors } from "@/constants/theme";
 import { signoffApi } from "@/lib/signoff-api";
+import { filterSignoffRecipients } from "@/lib/signoff-recipient-search";
 import type { SignoffDraft } from "@/lib/signoff-store";
 import { fetchFF } from "@/lib/ff-api";
 import { ffTitle } from "@/lib/ff-filters";
@@ -34,6 +35,7 @@ export function SignoffForm({
 }) {
   const { theme } = useTheme();
   const [picker, setPicker] = useState<"recipients" | "ff" | null>(null);
+  const [recipientSearch, setRecipientSearch] = useState("");
   const directory = useQuery({
     queryKey: ["signoff-recipients", draft.projectId],
     queryFn: () => signoffApi.recipients(draft.projectId),
@@ -46,6 +48,10 @@ export function SignoffForm({
     retry: false,
   });
   const p = draft.payload;
+  const recipients = filterSignoffRecipients(
+    directory.data ?? [],
+    recipientSearch,
+  );
   const patch = (values: Partial<typeof p>) =>
     change({ ...draft, payload: { ...p, ...values } });
   const inputStyle = [
@@ -124,7 +130,10 @@ export function SignoffForm({
               ? `${selectedCompany?.name ?? p.contractor_id}${selectedContact ? ` · ${selectedContact.name}` : ""}\n${p.recipient_email}`
               : "Choose a company or contact"
           }
-          onPress={() => setPicker("recipients")}
+          onPress={() => {
+            setRecipientSearch("");
+            setPicker("recipients");
+          }}
         />
         <ThemedText style={s.small}>
           Choose the company email or a named contact. Email addresses cannot be
@@ -219,6 +228,20 @@ export function SignoffForm({
         visible={picker === "recipients"}
         title="Company or contact email"
         onClose={() => setPicker(null)}
+        header={
+          <TextInput
+            value={recipientSearch}
+            onChangeText={setRecipientSearch}
+            placeholder="Search company, contact or email"
+            placeholderTextColor={theme.textSecondary}
+            accessibilityLabel="Search recipients"
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            returnKeyType="search"
+            style={inputStyle}
+          />
+        }
       >
         {directory.isLoading ? <LoadingRows /> : null}
         {directory.isError ? (
@@ -237,13 +260,16 @@ export function SignoffForm({
             text="Add an active company with an email in ARCHIDOC, then retry."
           />
         ) : null}
-        {directory.data?.map((company) => (
+        {!!directory.data?.length && recipients.length === 0 ? (
+          <Notice
+            title="No matching recipients"
+            text="Try another company, contact name or email address."
+          />
+        ) : null}
+        {recipients.map((company) => (
           <View key={company.id} style={{ gap: 8 }}>
             <ThemedText style={s.heading}>{company.name}</ThemedText>
-            {[
-              { id: null, name: "Company email", email: company.email },
-              ...company.contacts,
-            ].map((contact) => {
+            {company.options.map((contact) => {
               const selected =
                 p.contractor_id === company.id &&
                 p.contractor_contact_id === contact.id;

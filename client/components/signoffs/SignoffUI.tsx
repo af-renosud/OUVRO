@@ -1,5 +1,12 @@
 import React, { type PropsWithChildren } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { BrandColors } from "@/constants/theme";
@@ -93,10 +100,12 @@ export function Sheet({
   title,
   onClose,
   children,
+  header,
 }: PropsWithChildren<{
   visible: boolean;
   title: string;
   onClose: () => void;
+  header?: React.ReactNode;
 }>) {
   const { theme } = useTheme();
   return (
@@ -106,12 +115,17 @@ export function Sheet({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={s.overlay}>
+      <KeyboardAvoidingView
+        style={s.overlay}
+        enabled={!!header}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <View
           accessibilityViewIsModal
           style={[s.dialog, { backgroundColor: theme.backgroundDefault }]}
         >
           <ThemedText style={s.heading}>{title}</ThemedText>
+          {header}
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 12 }}
@@ -120,7 +134,7 @@ export function Sheet({
           </ScrollView>
           <Action label="Close" secondary onPress={onClose} />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
