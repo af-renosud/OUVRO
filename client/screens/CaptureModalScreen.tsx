@@ -364,7 +364,7 @@ export default function CaptureModalScreen() {
                     color={BrandColors.accent}
                   />
                 </View>
-                <ThemedText style={styles.captureLabel}>Action</ThemedText>
+                <ThemedText style={styles.captureLabel}>Task</ThemedText>
               </Pressable>
             </View>
             <Pressable
