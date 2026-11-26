@@ -3359,9 +3359,241 @@ notesRouter.post(
   }
 );
 
-// server/routes/project-files.ts
+// server/routes/plan-changes.ts
 import {
   Router as Router14
+} from "express";
+
+// shared/plan-change.ts
+var PLAN_CHANGE_MAX_PHOTOS = 10;
+var PLAN_CHANGE_MAX_PHOTO_BYTES = 20 * 1024 * 1024;
+var PLAN_CHANGE_MAX_TITLE = 500;
+var PLAN_CHANGE_MAX_DESCRIPTION = 3e4;
+function normalizePlanChangeMime(mimeType, fileName) {
+  const raw = (mimeType ?? "").toLowerCase().trim();
+  if (raw === "image/jpeg" || raw === "image/jpg") return "image/jpeg";
+  if (raw === "image/png") return "image/png";
+  if (raw === "image/heic" || raw === "image/heif") return "image/heic";
+  if (raw) return void 0;
+  const ext = (fileName ?? "").toLowerCase().split(".").pop();
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "heic" || ext === "heif") return "image/heic";
+  return void 0;
+}
+function validatePlanChangeContent(input) {
+  const title = input.title?.trim() ?? "";
+  const description = input.description?.trim() ?? "";
+  if (!title && !description && input.photoCount === 0)
+    return "Ajoutez au moins une photo, un titre ou une description.";
+  if (input.photoCount > PLAN_CHANGE_MAX_PHOTOS)
+    return `${PLAN_CHANGE_MAX_PHOTOS} photos maximum.`;
+  if (title.length > PLAN_CHANGE_MAX_TITLE)
+    return `Le titre doit faire ${PLAN_CHANGE_MAX_TITLE} caract\xE8res maximum.`;
+  if (description.length > PLAN_CHANGE_MAX_DESCRIPTION)
+    return `La description doit faire ${PLAN_CHANGE_MAX_DESCRIPTION} caract\xE8res maximum.`;
+  return null;
+}
+
+// server/routes/plan-changes.ts
+var PLAN_CHANGE_TIMEOUT_MS = 3e4;
+var MAX_ROOM_LENGTH = 500;
+async function defaultForward(archidocApiUrl, payload, headers) {
+  const response = await archidocFetch(
+    `${archidocApiUrl}/api/ouvro/plan-changes`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      timeout: PLAN_CHANGE_TIMEOUT_MS
+    }
+  );
+  return { status: response.status, bodyText: await response.text() };
+}
+function parseJson(text) {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+  } catch {
+    return void 0;
+  }
+}
+var str = (v) => typeof v === "string" && v.trim() ? v.trim() : void 0;
+function missingObjectPaths(body) {
+  const out = /* @__PURE__ */ new Set();
+  const visit = (v) => {
+    if (typeof v === "string" && v.trim()) out.add(v.trim());
+    else if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === "object") {
+      const o = v;
+      visit(o.objectPath);
+      visit(o.objectPaths);
+    }
+  };
+  visit(body.objectPath);
+  visit(body.objectPaths);
+  visit(body.missing);
+  visit(body.photos);
+  visit(body.details);
+  return Array.from(out);
+}
+function validatePlanChangeBody(body) {
+  const localId = str(body.localId);
+  if (!localId) return { error: "Missing required field: localId" };
+  const projectId = str(body.projectId);
+  if (!projectId) return { error: "Missing required field: projectId" };
+  for (const key of ["title", "description", "room", "capturedBy"]) {
+    if (body[key] !== void 0 && typeof body[key] !== "string")
+      return { error: `${key} must be a string` };
+  }
+  const title = str(body.title);
+  const description = str(body.description);
+  const room = str(body.room);
+  if (room && room.length > MAX_ROOM_LENGTH)
+    return { error: `room exceeds ${MAX_ROOM_LENGTH} characters` };
+  if (body.photos !== void 0 && !Array.isArray(body.photos))
+    return { error: "photos must be an array" };
+  const rawPhotos = body.photos ?? [];
+  if (rawPhotos.length > PLAN_CHANGE_MAX_PHOTOS)
+    return { error: `At most ${PLAN_CHANGE_MAX_PHOTOS} photos are allowed` };
+  const photos = [];
+  for (const raw of rawPhotos) {
+    if (!raw || typeof raw !== "object")
+      return { error: "Each photo must be an object" };
+    const p = raw;
+    const objectPath = str(p.objectPath);
+    if (!objectPath) return { error: "photo.objectPath is required" };
+    const mimeType = normalizePlanChangeMime(str(p.mimeType));
+    if (!mimeType)
+      return {
+        error: "photo.mimeType must be image/jpeg, image/png or image/heic"
+      };
+    const fileName = str(p.fileName);
+    photos.push({ objectPath, mimeType, ...fileName ? { fileName } : {} });
+  }
+  const contentError = validatePlanChangeContent({
+    title,
+    description,
+    photoCount: photos.length
+  });
+  if (contentError)
+    return {
+      error: title || description || photos.length ? contentError : "At least one of photos, title or description is required"
+    };
+  let capturedAt;
+  if (body.capturedAt !== void 0) {
+    const parsed = typeof body.capturedAt === "string" ? Date.parse(body.capturedAt) : NaN;
+    if (Number.isNaN(parsed))
+      return { error: "capturedAt must be an ISO 8601 date" };
+    capturedAt = new Date(parsed).toISOString();
+  }
+  const capturedBy = str(body.capturedBy);
+  return {
+    payload: {
+      localId,
+      projectId,
+      ...title ? { title } : {},
+      ...description ? { description } : {},
+      photos,
+      ...room ? { room } : {},
+      ...capturedAt ? { capturedAt } : {},
+      ...capturedBy ? { capturedBy } : {}
+    }
+  };
+}
+function createPlanChangesRouter(deps = {}) {
+  const router = Router14();
+  const forward = deps.forward ?? defaultForward;
+  const authHeaders = deps.authHeaders ?? (() => archidocAuthHeaders("Plan Change"));
+  const validate2 = deps.validateArchidocUrl ?? requireArchidocUrl;
+  router.post(
+    "/plan-changes/submit",
+    validate2,
+    async (req, res) => {
+      const body = req.body ?? {};
+      const localId = str(body.localId) ?? "unknown";
+      const fail = (status2, f) => res.status(status2).json({
+        success: false,
+        localId,
+        ...f
+      });
+      const checked = validatePlanChangeBody(body);
+      if ("error" in checked)
+        return fail(400, { error: checked.error, code: "VALIDATION_FAILED" });
+      const headers = authHeaders();
+      if (!headers)
+        return fail(500, {
+          error: "Server misconfigured: OUVRO_API_KEY is not set",
+          code: "MISSING_API_KEY"
+        });
+      try {
+        const { status: status2, bodyText } = await forward(
+          res.locals.archidocApiUrl,
+          checked.payload,
+          headers
+        );
+        const data = parseJson(bodyText);
+        if (status2 >= 200 && status2 < 300) {
+          const id = data && (typeof data.id === "number" ? String(data.id) : str(data.id));
+          const reference = data ? str(data.reference) : void 0;
+          const duplicate = data?.duplicate === true;
+          if (!id && !reference && !duplicate) {
+            return fail(502, {
+              error: "ARCHIDOC response did not contain a plan-change reference.",
+              code: "SUBMISSION_UNCONFIRMED"
+            });
+          }
+          console.log(
+            `[Plan Change] localId=${localId} \u2014 ${duplicate ? "duplicate" : "created"} ${reference ?? id ?? ""}`
+          );
+          return res.status(200).json({
+            success: true,
+            localId,
+            ...id ? { id } : {},
+            ...reference ? { reference } : {},
+            duplicate
+          });
+        }
+        if (looksLikeRouteNotDeployed(status2, bodyText)) {
+          console.warn(
+            `[Plan Change] localId=${localId} \u2014 ARCHIDOC plan-changes route not deployed (HTML 404)`
+          );
+          return fail(503, {
+            error: "ARCHIDOC n'a pas encore activ\xE9 les modifications de plan. La capture reste en attente.",
+            code: "ENDPOINT_NOT_LIVE"
+          });
+        }
+        const rawError = data ? str(data.error) : void 0;
+        const code = (data ? str(data.code) : void 0) ?? (rawError && /^[A-Z][A-Z0-9_]+$/.test(rawError) ? rawError : void 0);
+        const message = (data ? str(data.message) : void 0) ?? (rawError && rawError !== code ? rawError : void 0) ?? `ARCHIDOC error ${status2}`;
+        console.error(
+          `[Plan Change] localId=${localId} \u2014 ARCHIDOC ${status2} ${code ?? ""}: ${message.slice(0, 300)}`
+        );
+        if (status2 === 422 && code === "PHOTO_NOT_FOUND")
+          return fail(422, {
+            error: message,
+            code,
+            missingObjectPaths: data ? missingObjectPaths(data) : []
+          });
+        return fail(status2 >= 400 && status2 < 600 ? status2 : 502, {
+          error: message,
+          ...code ? { code } : {}
+        });
+      } catch (error) {
+        const { status: status2, message } = formatServerError(error, "Plan Change");
+        return fail(status2 === 503 || status2 === 504 ? status2 : 502, {
+          error: message
+        });
+      }
+    }
+  );
+  return router;
+}
+var planChangesRouter = createPlanChangesRouter();
+
+// server/routes/project-files.ts
+import {
+  Router as Router15
 } from "express";
 var PROJECT_FILES_TIMEOUT_MS = 15e3;
 function buildAuthHeaders3() {
@@ -3417,7 +3649,7 @@ function createProjectFilesRouter(deps = {}) {
   const effectiveValidate = deps.validateArchidocUrl ?? requireArchidocUrl;
   const effectiveList = deps.listLive ?? defaultListLive3;
   const effectiveDownloadUrl = deps.downloadUrlLive ?? defaultDownloadUrlLive;
-  const router = Router14();
+  const router = Router15();
   router.get(
     "/project-files",
     effectiveValidate,
@@ -3477,9 +3709,9 @@ function createProjectFilesRouter(deps = {}) {
 var projectFilesRouter = createProjectFilesRouter();
 
 // server/routes/ff.ts
-import { Router as Router15 } from "express";
+import { Router as Router16 } from "express";
 function createFfRouter(transport = fetch) {
-  const router = Router15();
+  const router = Router16();
   const segment = (value) => typeof value === "string" && value.length > 0 && value.length <= 500 && value !== "." && value !== ".." && !/[\x00-\x20/\\?#]/.test(value);
   async function read(base, path2) {
     const headers = archidocAuthHeaders("F&F");
@@ -3574,10 +3806,10 @@ function createFfRouter(transport = fetch) {
 var ffRouter = createFfRouter();
 
 // server/routes/project-rooms-key.ts
-import { Router as Router16 } from "express";
+import { Router as Router17 } from "express";
 var PROJECT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 function createProjectRoomsKeyRouter(upstream = (url, headers) => archidocFetch(url, { method: "GET", headers })) {
-  const router = Router16();
+  const router = Router17();
   router.get(
     "/project-rooms/key",
     requireArchidocUrl,
@@ -3641,7 +3873,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 };
 
 // server/oauth/dev-capture.ts
-import { Router as Router17 } from "express";
+import { Router as Router18 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -3812,7 +4044,7 @@ function publicState(state) {
   };
 }
 function createDevCaptureRouter(options = {}) {
-  const router = Router17(), persistence = options.store || store;
+  const router = Router18(), persistence = options.store || store;
   const transport = options.transport || fetch;
   const handler = (action) => async (req, res) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
@@ -3939,11 +4171,11 @@ function createDevCaptureRouter(options = {}) {
 var devCaptureRouter = createDevCaptureRouter();
 
 // server/oauth/pilot-page.ts
-import { Router as Router18 } from "express";
+import { Router as Router19 } from "express";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 function createPilotPageRouter() {
-  const router = Router18();
+  const router = Router19();
   router.get("/archidoc-pilot", (_req, res) => {
     res.set({
       "Cache-Control": "no-store",
@@ -3962,9 +4194,9 @@ function createPilotPageRouter() {
 }
 
 // server/oauth/normal-voice.ts
-import { Router as Router19 } from "express";
+import { Router as Router20 } from "express";
 function createNormalVoiceRouter(options) {
-  const router = Router19();
+  const router = Router20();
   const authorize = async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -3982,7 +4214,7 @@ function createNormalVoiceRouter(options) {
 }
 
 // server/routes/signoffs.ts
-import express, { Router as Router20 } from "express";
+import express, { Router as Router21 } from "express";
 import { z as z6 } from "zod";
 
 // shared/signoffs.ts
@@ -4160,7 +4392,7 @@ function fileSignatureMatches(bytes, mime) {
   }
 }
 function createSignoffsRouter(deps = {}) {
-  const router = Router20();
+  const router = Router21();
   const authorize = deps.authorize ?? authorizeSignoff;
   const transport = deps.transport ?? fetch;
   const authority = deps.authority ?? createAuthorityCodec();
@@ -4432,6 +4664,7 @@ async function registerRoutes(app2) {
   app2.use("/api", projectRoomsKeyRouter);
   app2.use("/api", voiceRouter);
   app2.use("/api", notesRouter);
+  app2.use("/api", planChangesRouter);
   app2.use("/api", projectFilesRouter);
   const httpServer = createServer(app2);
   return httpServer;

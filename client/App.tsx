@@ -22,6 +22,7 @@ import { DQESyncProvider } from "@/hooks/useDQESync";
 import { SnagSyncProvider } from "@/hooks/useSnagSync";
 import { SiteRemindersProvider } from "@/hooks/useSiteReminders";
 import { offlineNoteService } from "@/lib/offline-notes";
+import { offlinePlanChangeService } from "@/lib/offline-plan-changes";
 import { offlineVoiceCommandService } from "@/lib/offline-voice-commands";
 
 const defaultHandler = (ErrorUtils as any).getGlobalHandler?.();
@@ -48,6 +49,8 @@ export default function App() {
     // Voice commands recorded offline are surfaced in the sync queue too,
     // so their store must load at startup — not only on the voice screen.
     offlineVoiceCommandService.initialize();
+    // Queued plan changes send in order whenever the app is open and online.
+    offlinePlanChangeService.initialize();
   }, []);
 
   return (

@@ -24,6 +24,7 @@ import SnagDetailsScreen from "@/screens/SnagDetailsScreen";
 import SiteRemindersScreen from "@/screens/SiteRemindersScreen";
 import VoiceCommandScreen from "@/screens/VoiceCommandScreen";
 import SignoffScreen from "@/screens/SignoffScreen";
+import PlanChangeScreen from "@/screens/PlanChangeScreen";
 
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { HeaderTitle } from "@/components/HeaderTitle";
@@ -54,6 +55,7 @@ export type RootStackParamList = {
   AudioCapture: { projectId: string; projectName?: string };
   TaskCapture: { projectId: string; projectName: string };
   Signoff: { projectId: string; projectName: string };
+  PlanChange: { projectId: string; projectName: string };
   VoiceCommand: {
     projectId: string;
     projectName: string;
@@ -174,6 +176,11 @@ export default function RootStackNavigator() {
       <Stack.Screen
         name="Signoff"
         component={SignoffScreen}
+        options={{ presentation: "fullScreenModal", headerShown: false }}
+      />
+      <Stack.Screen
+        name="PlanChange"
+        component={PlanChangeScreen}
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen

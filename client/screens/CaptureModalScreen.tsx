@@ -70,12 +70,25 @@ export default function CaptureModalScreen() {
   };
 
   const handleButtonPress = (
-    type: "photo" | "video" | "audio" | "action" | "dqe" | "signoff",
+    type:
+      | "photo"
+      | "video"
+      | "audio"
+      | "action"
+      | "dqe"
+      | "signoff"
+      | "planChange",
   ) => {
     const project = getProject();
     if (!project) return;
 
     switch (type) {
+      case "planChange":
+        navigation.navigate("PlanChange", {
+          projectId: project.id,
+          projectName: project.name,
+        });
+        break;
       case "signoff":
         navigation.navigate("Signoff", {
           projectId: project.id,
@@ -382,6 +395,21 @@ export default function CaptureModalScreen() {
                 color={BrandColors.accent}
               />
               <ThemedText style={styles.captureLabel}>Site sign-off</ThemedText>
+            </Pressable>
+            <Pressable
+              testID="capture-plan-change"
+              accessibilityRole="button"
+              accessibilityLabel="Modification de plan"
+              style={({ pressed }) => [
+                styles.signoffButton,
+                pressed ? styles.pressed : null,
+              ]}
+              onPress={() => handleButtonPress("planChange")}
+            >
+              <Feather name="layers" size={22} color={BrandColors.accent} />
+              <ThemedText style={styles.captureLabel}>
+                Modification de plan
+              </ThemedText>
             </Pressable>
           </View>
         </View>

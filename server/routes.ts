@@ -18,6 +18,7 @@ import {
 } from "./oauth/normal-write-policy";
 import { voiceRouter } from "./routes/voice";
 import { notesRouter } from "./routes/notes";
+import { planChangesRouter } from "./routes/plan-changes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
 import { ffRouter } from "./routes/ff";
@@ -100,6 +101,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", projectRoomsKeyRouter);
   app.use("/api", voiceRouter);
   app.use("/api", notesRouter);
+  app.use("/api", planChangesRouter);
   app.use("/api", projectFilesRouter);
 
   const httpServer = createServer(app);

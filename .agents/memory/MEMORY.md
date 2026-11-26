@@ -32,3 +32,4 @@
 - [Site sign-off safety](site-signoff-safety.md) — company Bearer authority, no individual session gate; preserve frozen attribution and explicit reviewed sends.
 - [Native navigation exits](native-navigation-exits.md) — an empty iOS back-button capsule trapped the owner; keep essential screen exits explicit and independent of data.
 - [Native multipart compatibility](native-multipart-compatibility.md) — Expo native fetch rejects legacy URI-only file parts; browser upload tests cannot establish native compatibility.
+- [Plan changes intake](plan-changes-intake.md) — ARCHIDOC plan-changes route was undeployed on 2026-11-26; empty-body probe is safe; FIFO + stable localId rules.
