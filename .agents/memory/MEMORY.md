@@ -33,3 +33,4 @@
 - [Native navigation exits](native-navigation-exits.md) — an empty iOS back-button capsule trapped the owner; keep essential screen exits explicit and independent of data.
 - [Native multipart compatibility](native-multipart-compatibility.md) — Expo native fetch rejects legacy URI-only file parts; browser upload tests cannot establish native compatibility.
 - [Plan changes intake](plan-changes-intake.md) — ARCHIDOC plan-changes route was undeployed on 2026-11-26; empty-body probe is safe; FIFO + stable localId rules.
+- [Publish depends on Expo servers](publish-expo-manifest-dependency.md) — manifest HTTP 500 with working bundles = Expo outage; retry before changing code.

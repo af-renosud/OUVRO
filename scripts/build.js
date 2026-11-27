@@ -219,7 +219,29 @@ async function downloadBundle(platform, timestamp) {
   console.log(`${platform} bundle ready`);
 }
 
+// Metro builds the manifest by calling Expo's servers (account/signing). A
+// brief Expo-side outage surfaces as HTTP 5xx ("upstream connect error"), so
+// retry those a few times before failing the publish.
+const MANIFEST_RETRY_DELAYS_MS = [10_000, 20_000, 40_000];
+
 async function downloadManifest(platform) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await downloadManifestOnce(platform);
+    } catch (error) {
+      const retryable = error.retryable === true;
+      const delay = MANIFEST_RETRY_DELAYS_MS[attempt];
+      if (!retryable || delay === undefined) throw error;
+      console.warn(
+        `${platform} manifest failed (${error.message}); retrying in ${delay / 1000}s ` +
+          `(attempt ${attempt + 2}/${MANIFEST_RETRY_DELAYS_MS.length + 1})...`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function downloadManifestOnce(platform) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 300_000);
 
@@ -231,7 +253,14 @@ async function downloadManifest(platform) {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      const detail = (await response.text().catch(() => ""))
+        .replace(/\s+/g, " ")
+        .slice(0, 200);
+      const error = new Error(
+        `HTTP ${response.status}${detail ? ` — ${detail}` : ""}`,
+      );
+      error.retryable = response.status >= 500;
+      throw error;
     }
 
     const manifest = await response.json();
