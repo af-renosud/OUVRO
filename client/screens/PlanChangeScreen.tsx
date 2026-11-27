@@ -32,20 +32,32 @@ import {
 } from "@/lib/offline-plan-changes";
 import {
   PLAN_CHANGE_MAX_DESCRIPTION,
-  PLAN_CHANGE_MAX_PHOTOS,
+  PLAN_CHANGE_MAX_MEDIA,
   PLAN_CHANGE_MAX_TITLE,
+  isPlanChangeVideo,
   normalizePlanChangeMime,
   planChangeRoomLabel,
   validatePlanChangeContent,
-  validatePlanChangePhoto,
+  validatePlanChangeMedia,
 } from "@shared/plan-change";
 
-type DraftPhoto = {
+type DraftMedia = {
   uri: string;
   mimeType: string;
   fileName?: string;
   fileSize?: number;
+  /** Video duration in milliseconds, when the picker reports it. */
+  duration?: number;
 };
+
+/** Recordings are capped so they stay well under ARCHIDOC's 100 MB video limit. */
+const MAX_RECORDING_SECONDS = 180;
+
+function formatDuration(ms?: number): string {
+  if (!ms || ms <= 0) return "";
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 function statusLabel(c: PendingPlanChange): string {
   switch (c.syncState) {
@@ -56,7 +68,7 @@ function statusLabel(c: PendingPlanChange): string {
           ? "Envoyé (déjà reçu par ARCHIDOC)"
           : "Envoyé";
     case "uploading":
-      return "Envoi des photos…";
+      return "Envoi des fichiers…";
     case "sending":
       return "Envoi à ARCHIDOC…";
     case "failed":
@@ -89,7 +101,7 @@ export default function PlanChangeScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "PlanChange">>();
   const { projectId, projectName } = route.params;
 
-  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [media, setMedia] = useState<DraftMedia[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [roomSelection, setRoomSelection] = useState<RoomSelection>();
@@ -111,16 +123,19 @@ export default function PlanChangeScreen() {
   });
   const rooms = roomsError ? [] : (roomsResult?.rooms ?? []);
 
-  const remaining = PLAN_CHANGE_MAX_PHOTOS - photos.length;
+  const remaining = PLAN_CHANGE_MAX_MEDIA - media.length;
 
   const addAssets = (assets: ImagePicker.ImagePickerAsset[]) => {
-    const accepted: DraftPhoto[] = [];
+    const accepted: DraftMedia[] = [];
     const problems = new Set<string>();
     for (const asset of assets) {
-      const mimeType = normalizePlanChangeMime(asset.mimeType, asset.fileName);
-      const problem = validatePlanChangePhoto(mimeType, asset.fileSize);
+      const mimeType = normalizePlanChangeMime(
+        asset.mimeType ?? asset.type,
+        asset.fileName ?? asset.uri,
+      );
+      const problem = validatePlanChangeMedia(mimeType, asset.fileSize);
       if (problem || !mimeType) {
-        problems.add(problem ?? "Photo invalide.");
+        problems.add(problem ?? "Fichier invalide.");
         continue;
       }
       accepted.push({
@@ -128,42 +143,51 @@ export default function PlanChangeScreen() {
         mimeType,
         fileName: asset.fileName ?? undefined,
         fileSize: asset.fileSize ?? undefined,
+        duration: asset.duration ?? undefined,
       });
     }
-    const room = PLAN_CHANGE_MAX_PHOTOS - photos.length;
+    const room = PLAN_CHANGE_MAX_MEDIA - media.length;
     if (accepted.length > room)
-      problems.add(`${PLAN_CHANGE_MAX_PHOTOS} photos maximum.`);
-    setPhotos((prev) => [...prev, ...accepted.slice(0, room)]);
+      problems.add(`${PLAN_CHANGE_MAX_MEDIA} photos ou vidéos maximum.`);
+    setMedia((prev) => [...prev, ...accepted.slice(0, room)]);
     if (problems.size)
-      Alert.alert("Photo non ajoutée", Array.from(problems).join("\n"));
+      Alert.alert("Fichier non ajouté", Array.from(problems).join("\n"));
   };
 
-  const takePhoto = async () => {
+  const openCamera = async (kind: "photo" | "video") => {
     if (remaining <= 0) return;
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(
         "Appareil photo désactivé",
-        "Autorisez l'appareil photo pour OUVRO dans les Réglages, ou choisissez une photo dans la bibliothèque.",
+        "Autorisez l'appareil photo pour OUVRO dans les Réglages, ou choisissez un fichier dans la bibliothèque.",
       );
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-      exif: false,
-    });
+    const result = await ImagePicker.launchCameraAsync(
+      kind === "photo"
+        ? { mediaTypes: ["images"], quality: 0.85, exif: false }
+        : {
+            mediaTypes: ["videos"],
+            videoMaxDuration: MAX_RECORDING_SECONDS,
+            // 640×480 keeps a 3-minute recording far below 100 MB on iOS.
+            videoQuality:
+              ImagePicker.UIImagePickerControllerQualityType.VGA640x480,
+          },
+    );
     if (!result.canceled) addAssets(result.assets);
   };
 
   const pickFromLibrary = async () => {
     if (remaining <= 0) return;
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+      mediaTypes: ["images", "videos"],
       allowsMultipleSelection: true,
       selectionLimit: remaining,
       quality: 0.85,
       exif: false,
+      // iOS re-encodes picked videos to 720p H.264 so most fit under 100 MB.
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
     });
     if (!result.canceled) addAssets(result.assets);
   };
@@ -171,7 +195,7 @@ export default function PlanChangeScreen() {
   const contentError = validatePlanChangeContent({
     title,
     description,
-    photoCount: photos.length,
+    mediaCount: media.length,
   });
 
   const send = async () => {
@@ -187,10 +211,10 @@ export default function PlanChangeScreen() {
         title,
         description,
         room: roomSelection ? planChangeRoomLabel(roomSelection) : undefined,
-        photos,
+        media,
       });
       setLastLocalId(localId);
-      setPhotos([]);
+      setMedia([]);
       setTitle("");
       setDescription("");
       setRoomSelection(undefined);
@@ -234,7 +258,7 @@ export default function PlanChangeScreen() {
         <View style={{ flex: 1 }}>
           {!prominent ? (
             <ThemedText style={styles.statusTitle} numberOfLines={1}>
-              {c.title || c.description || `${c.photos.length} photo(s)`}
+              {c.title || c.description || `${c.media.length} fichier(s)`}
             </ThemedText>
           ) : null}
           <ThemedText
@@ -282,23 +306,49 @@ export default function PlanChangeScreen() {
         {lastCapture ? renderStatus(lastCapture, true) : null}
 
         <View style={styles.sectionHeader}>
-          <ThemedText style={styles.label}>Photos</ThemedText>
+          <ThemedText style={styles.label}>Photos et vidéos</ThemedText>
           <ThemedText style={[styles.counter, { color: theme.textTertiary }]}>
-            {photos.length}/{PLAN_CHANGE_MAX_PHOTOS}
+            {media.length}/{PLAN_CHANGE_MAX_MEDIA}
           </ThemedText>
         </View>
-        {photos.length ? (
+        {media.length ? (
           <View style={styles.photoGrid}>
-            {photos.map((p, index) => (
+            {media.map((p, index) => (
               <View key={`${p.uri}-${index}`} style={styles.thumbWrap}>
-                <Image source={{ uri: p.uri }} style={styles.thumb} />
+                {isPlanChangeVideo(p.mimeType) ? (
+                  <View
+                    style={[
+                      styles.thumb,
+                      styles.videoThumb,
+                      { backgroundColor: theme.backgroundSecondary },
+                    ]}
+                  >
+                    <Feather
+                      name="video"
+                      size={22}
+                      color={BrandColors.accent}
+                    />
+                    <ThemedText style={styles.videoMeta}>
+                      {[
+                        formatDuration(p.duration),
+                        p.fileSize
+                          ? `${Math.max(1, Math.round(p.fileSize / 1024 / 1024))} Mo`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </ThemedText>
+                  </View>
+                ) : (
+                  <Image source={{ uri: p.uri }} style={styles.thumb} />
+                )}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Retirer la photo ${index + 1}`}
+                  accessibilityLabel={`Retirer le fichier ${index + 1}`}
                   style={styles.removeThumb}
                   hitSlop={8}
                   onPress={() =>
-                    setPhotos((prev) => prev.filter((_, i) => i !== index))
+                    setMedia((prev) => prev.filter((_, i) => i !== index))
                   }
                 >
                   <Feather name="x" size={14} color="#FFFFFF" />
@@ -312,7 +362,7 @@ export default function PlanChangeScreen() {
             testID="plan-change-take-photo"
             accessibilityRole="button"
             disabled={remaining <= 0 || saving}
-            onPress={takePhoto}
+            onPress={() => openCamera("photo")}
             style={[
               styles.secondaryButton,
               {
@@ -323,9 +373,25 @@ export default function PlanChangeScreen() {
             ]}
           >
             <Feather name="camera" size={18} color={BrandColors.accent} />
-            <ThemedText style={styles.secondaryText}>
-              Prendre une photo
-            </ThemedText>
+            <ThemedText style={styles.secondaryText}>Photo</ThemedText>
+          </Pressable>
+          <Pressable
+            testID="plan-change-record-video"
+            accessibilityRole="button"
+            accessibilityLabel="Filmer une vidéo"
+            disabled={remaining <= 0 || saving}
+            onPress={() => openCamera("video")}
+            style={[
+              styles.secondaryButton,
+              {
+                borderColor: theme.border,
+                backgroundColor: theme.backgroundDefault,
+              },
+              (remaining <= 0 || saving) && styles.disabled,
+            ]}
+          >
+            <Feather name="video" size={18} color={BrandColors.accent} />
+            <ThemedText style={styles.secondaryText}>Vidéo</ThemedText>
           </Pressable>
           <Pressable
             testID="plan-change-pick-library"
@@ -418,8 +484,9 @@ export default function PlanChangeScreen() {
           )}
         </Pressable>
         <ThemedText style={[styles.hint, { color: theme.textTertiary }]}>
-          Hors connexion, la capture est conservée et envoyée automatiquement
-          dans l’ordre.
+          Photos 20 Mo max, vidéos 100 Mo max (3 min en tournage). Hors
+          connexion, la capture est conservée et envoyée automatiquement dans
+          l’ordre.
         </ThemedText>
 
         {earlier.length ? (
@@ -451,6 +518,8 @@ const styles = StyleSheet.create({
   photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   thumbWrap: { width: 76, height: 76 },
   thumb: { width: 76, height: 76, borderRadius: BorderRadius.sm },
+  videoThumb: { alignItems: "center", justifyContent: "center", gap: 4 },
+  videoMeta: { fontSize: 11 },
   removeThumb: {
     position: "absolute",
     top: 4,

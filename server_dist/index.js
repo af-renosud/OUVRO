@@ -3365,34 +3365,47 @@ import {
 } from "express";
 
 // shared/plan-change.ts
-var PLAN_CHANGE_MAX_PHOTOS = 10;
-var PLAN_CHANGE_MAX_PHOTO_BYTES = 20 * 1024 * 1024;
+var PLAN_CHANGE_MAX_MEDIA = 10;
+var PLAN_CHANGE_MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+var PLAN_CHANGE_MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 var PLAN_CHANGE_MAX_TITLE = 500;
 var PLAN_CHANGE_MAX_DESCRIPTION = 3e4;
+var PLAN_CHANGE_MEDIA_NOT_FOUND_CODES = [
+  "MEDIA_NOT_FOUND",
+  "PHOTO_NOT_FOUND"
+];
 function normalizePlanChangeMime(mimeType, fileName) {
   const raw = (mimeType ?? "").toLowerCase().trim();
   if (raw === "image/jpeg" || raw === "image/jpg") return "image/jpeg";
   if (raw === "image/png") return "image/png";
   if (raw === "image/heic" || raw === "image/heif") return "image/heic";
-  if (raw) return void 0;
+  if (raw === "video/quicktime" || raw === "video/mov")
+    return "video/quicktime";
+  if (raw === "video/mp4" || raw === "video/x-m4v") return "video/mp4";
+  if (raw && raw !== "video" && raw !== "image") return void 0;
   const ext = (fileName ?? "").toLowerCase().split(".").pop();
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
   if (ext === "png") return "image/png";
   if (ext === "heic" || ext === "heif") return "image/heic";
+  if (ext === "mov") return "video/quicktime";
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
   return void 0;
 }
 function validatePlanChangeContent(input) {
   const title = input.title?.trim() ?? "";
   const description = input.description?.trim() ?? "";
-  if (!title && !description && input.photoCount === 0)
-    return "Ajoutez au moins une photo, un titre ou une description.";
-  if (input.photoCount > PLAN_CHANGE_MAX_PHOTOS)
-    return `${PLAN_CHANGE_MAX_PHOTOS} photos maximum.`;
+  if (!title && !description && input.mediaCount === 0)
+    return "Ajoutez au moins une photo ou vid\xE9o, un titre ou une description.";
+  if (input.mediaCount > PLAN_CHANGE_MAX_MEDIA)
+    return `${PLAN_CHANGE_MAX_MEDIA} photos ou vid\xE9os maximum.`;
   if (title.length > PLAN_CHANGE_MAX_TITLE)
     return `Le titre doit faire ${PLAN_CHANGE_MAX_TITLE} caract\xE8res maximum.`;
   if (description.length > PLAN_CHANGE_MAX_DESCRIPTION)
     return `La description doit faire ${PLAN_CHANGE_MAX_DESCRIPTION} caract\xE8res maximum.`;
   return null;
+}
+function isPlanChangeTooLargeMessage(message) {
+  return !!message && /larger than/i.test(message);
 }
 
 // server/routes/plan-changes.ts
@@ -3433,6 +3446,7 @@ function missingObjectPaths(body) {
   visit(body.objectPath);
   visit(body.objectPaths);
   visit(body.missing);
+  visit(body.media);
   visit(body.photos);
   visit(body.details);
   return Array.from(out);
@@ -3451,34 +3465,38 @@ function validatePlanChangeBody(body) {
   const room = str(body.room);
   if (room && room.length > MAX_ROOM_LENGTH)
     return { error: `room exceeds ${MAX_ROOM_LENGTH} characters` };
-  if (body.photos !== void 0 && !Array.isArray(body.photos))
-    return { error: "photos must be an array" };
-  const rawPhotos = body.photos ?? [];
-  if (rawPhotos.length > PLAN_CHANGE_MAX_PHOTOS)
-    return { error: `At most ${PLAN_CHANGE_MAX_PHOTOS} photos are allowed` };
-  const photos = [];
-  for (const raw of rawPhotos) {
+  const field = body.media !== void 0 ? "media" : "photos";
+  const rawValue = body[field];
+  if (rawValue !== void 0 && !Array.isArray(rawValue))
+    return { error: `${field} must be an array` };
+  const rawMedia = rawValue ?? [];
+  if (rawMedia.length > PLAN_CHANGE_MAX_MEDIA)
+    return {
+      error: `At most ${PLAN_CHANGE_MAX_MEDIA} photos or videos are allowed`
+    };
+  const media = [];
+  for (const raw of rawMedia) {
     if (!raw || typeof raw !== "object")
-      return { error: "Each photo must be an object" };
+      return { error: `Each ${field} item must be an object` };
     const p = raw;
     const objectPath = str(p.objectPath);
-    if (!objectPath) return { error: "photo.objectPath is required" };
+    if (!objectPath) return { error: `${field}.objectPath is required` };
     const mimeType = normalizePlanChangeMime(str(p.mimeType));
     if (!mimeType)
       return {
-        error: "photo.mimeType must be image/jpeg, image/png or image/heic"
+        error: `${field}.mimeType must be image/jpeg, image/png, image/heic, video/quicktime or video/mp4`
       };
     const fileName = str(p.fileName);
-    photos.push({ objectPath, mimeType, ...fileName ? { fileName } : {} });
+    media.push({ objectPath, mimeType, ...fileName ? { fileName } : {} });
   }
   const contentError = validatePlanChangeContent({
     title,
     description,
-    photoCount: photos.length
+    mediaCount: media.length
   });
   if (contentError)
     return {
-      error: title || description || photos.length ? contentError : "At least one of photos, title or description is required"
+      error: title || description || media.length ? contentError : "At least one of media, title or description is required"
     };
   let capturedAt;
   if (body.capturedAt !== void 0) {
@@ -3494,7 +3512,7 @@ function validatePlanChangeBody(body) {
       projectId,
       ...title ? { title } : {},
       ...description ? { description } : {},
-      photos,
+      media,
       ...room ? { room } : {},
       ...capturedAt ? { capturedAt } : {},
       ...capturedBy ? { capturedBy } : {}
@@ -3569,12 +3587,16 @@ function createPlanChangesRouter(deps = {}) {
         console.error(
           `[Plan Change] localId=${localId} \u2014 ARCHIDOC ${status2} ${code ?? ""}: ${message.slice(0, 300)}`
         );
-        if (status2 === 422 && code === "PHOTO_NOT_FOUND")
+        if (status2 === 422 && PLAN_CHANGE_MEDIA_NOT_FOUND_CODES.includes(
+          code ?? ""
+        ))
           return fail(422, {
             error: message,
             code,
             missingObjectPaths: data ? missingObjectPaths(data) : []
           });
+        if (status2 === 400 && (isPlanChangeTooLargeMessage(message) || isPlanChangeTooLargeMessage(rawError)))
+          return fail(400, { error: message, code: "FILE_TOO_LARGE" });
         return fail(status2 >= 400 && status2 < 600 ? status2 : 502, {
           error: message,
           ...code ? { code } : {}

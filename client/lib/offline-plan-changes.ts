@@ -8,11 +8,14 @@ import { legacyCaptureDispatchAllowed } from "./capture-dispatch-policy";
 import { uploadLocalMedia } from "./upload-local-media";
 import { clientVersionHeaders } from "./client-version";
 import {
-  PLAN_CHANGE_MAX_PHOTOS,
+  PLAN_CHANGE_MAX_MEDIA,
+  PLAN_CHANGE_MEDIA_NOT_FOUND_CODES,
+  isPlanChangeTooLargeMessage,
+  isPlanChangeVideo,
   normalizePlanChangeMime,
   planChangeExtension,
   validatePlanChangeContent,
-  validatePlanChangePhoto,
+  validatePlanChangeMedia,
   type PlanChangePayload,
   type PlanChangeSubmitSuccess,
 } from "../../shared/plan-change";
@@ -30,7 +33,7 @@ export type PlanChangeSyncState =
   | "complete"
   | "failed";
 
-export type PendingPlanChangePhoto = {
+export type PendingPlanChangeMedia = {
   localUri: string;
   fileName: string;
   mimeType: string;
@@ -46,7 +49,7 @@ export type PendingPlanChange = {
   title?: string;
   description?: string;
   room?: string;
-  photos: PendingPlanChangePhoto[];
+  media: PendingPlanChangeMedia[];
   capturedAt: string;
   capturedBy: string;
   syncState: PlanChangeSyncState;
@@ -68,7 +71,7 @@ export type AddPlanChangeParams = {
   title?: string;
   description?: string;
   room?: string;
-  photos?: {
+  media?: {
     uri: string;
     mimeType: string;
     fileName?: string;
@@ -88,6 +91,20 @@ export class PlanChangeError extends Error {
     this.name = "PlanChangeError";
   }
 
+  get isMediaNotFound(): boolean {
+    return (PLAN_CHANGE_MEDIA_NOT_FOUND_CODES as readonly string[]).includes(
+      this.code ?? "",
+    );
+  }
+
+  get isTooLarge(): boolean {
+    return (
+      this.httpStatus === 400 &&
+      (this.code === "FILE_TOO_LARGE" ||
+        isPlanChangeTooLargeMessage(this.message))
+    );
+  }
+
   /** 400/401/404 need a person; everything else stays queued. */
   get isPermanent(): boolean {
     return [400, 401, 403, 404].includes(this.httpStatus);
@@ -99,12 +116,14 @@ export function planChangeErrorMessage(err: unknown): string {
     return err instanceof Error
       ? `${err.message} — nouvel essai automatique.`
       : "Échec de l'envoi — nouvel essai automatique.";
+  if (err.isTooLarge)
+    return "Fichier trop volumineux (photos 20 Mo, vidéos 100 Mo maximum). Non renvoyé automatiquement.";
   if (err.httpStatus === 400) return `Refusé par ARCHIDOC : ${err.message}`;
   if (err.httpStatus === 401 || err.httpStatus === 403)
     return "Clé API OUVRO refusée ou absente côté ARCHIDOC (401). Contactez l'administrateur.";
   if (err.httpStatus === 404) return "Ce projet n'existe plus dans ARCHIDOC.";
-  if (err.code === "PHOTO_NOT_FOUND")
-    return "ARCHIDOC n'a pas trouvé une photo — elle sera renvoyée.";
+  if (err.isMediaNotFound)
+    return "ARCHIDOC n'a pas trouvé un fichier — il sera renvoyé.";
   if (err.code === "ENDPOINT_NOT_LIVE") return err.message;
   if (err.code === "MISSING_API_KEY")
     return "Configuration serveur manquante (clé API). Nouvel essai automatique.";
@@ -205,6 +224,12 @@ export class OfflinePlanChangeService {
     for (const capture of await this.store.load()) {
       if (capture.syncState === "uploading" || capture.syncState === "sending")
         capture.syncState = "pending";
+      // Captures queued before videos were supported stored `photos`.
+      const legacy = capture as PendingPlanChange & {
+        photos?: PendingPlanChangeMedia[];
+      };
+      if (!Array.isArray(legacy.media)) legacy.media = legacy.photos ?? [];
+      delete legacy.photos;
       this.captures.set(capture.localId, capture);
     }
     this.emit("stateChanged");
@@ -242,50 +267,47 @@ export class OfflinePlanChangeService {
       params.projectId,
       "modification de plan",
     );
-    const inputPhotos = params.photos ?? [];
+    const inputMedia = params.media ?? [];
     const title = params.title?.trim() || undefined;
     const description = params.description?.trim() || undefined;
     const contentError = validatePlanChangeContent({
       title,
       description,
-      photoCount: inputPhotos.length,
+      mediaCount: inputMedia.length,
     });
     if (contentError) throw new Error(contentError);
-    if (inputPhotos.length > PLAN_CHANGE_MAX_PHOTOS)
-      throw new Error(`${PLAN_CHANGE_MAX_PHOTOS} photos maximum.`);
+    if (inputMedia.length > PLAN_CHANGE_MAX_MEDIA)
+      throw new Error(`${PLAN_CHANGE_MAX_MEDIA} photos ou vidéos maximum.`);
 
     const localId = `pc_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     const now = new Date().toISOString();
-    const photos: PendingPlanChangePhoto[] = [];
+    const media: PendingPlanChangeMedia[] = [];
     const copied: string[] = [];
     try {
-      for (const [index, photo] of inputPhotos.entries()) {
-        const mimeType = normalizePlanChangeMime(
-          photo.mimeType,
-          photo.fileName,
-        );
-        const photoError = validatePlanChangePhoto(mimeType, photo.fileSize);
-        if (photoError || !mimeType)
-          throw new Error(photoError ?? "Photo invalide");
+      for (const [index, item] of inputMedia.entries()) {
+        const mimeType = normalizePlanChangeMime(item.mimeType, item.fileName);
+        const itemError = validatePlanChangeMedia(mimeType, item.fileSize);
+        if (itemError || !mimeType)
+          throw new Error(itemError ?? "Fichier invalide");
         const fileName =
-          photo.fileName?.trim() ||
+          item.fileName?.trim() ||
           `plan-change-${index + 1}.${planChangeExtension(mimeType)}`;
-        // Native: the photo must survive app restarts, so a failed copy is fatal.
+        // Native: the file must survive app restarts, so a failed copy is fatal.
         const localUri =
           Platform.OS === "web"
-            ? photo.uri
-            : await this.store.copyToDurableStorage(photo.uri, fileName, {
+            ? item.uri
+            : await this.store.copyToDurableStorage(item.uri, fileName, {
                 strict: true,
               });
-        if (localUri !== photo.uri) copied.push(localUri);
-        let fileSize = photo.fileSize;
+        if (localUri !== item.uri) copied.push(localUri);
+        let fileSize = item.fileSize;
         if (Platform.OS !== "web") {
           const info = await FileSystem.getInfoAsync(localUri);
           if (info.exists && !info.isDirectory) fileSize = info.size;
         }
-        const sizeError = validatePlanChangePhoto(mimeType, fileSize);
+        const sizeError = validatePlanChangeMedia(mimeType, fileSize);
         if (sizeError) throw new Error(sizeError);
-        photos.push({
+        media.push({
           localUri,
           fileName,
           mimeType,
@@ -305,7 +327,7 @@ export class OfflinePlanChangeService {
       title,
       description,
       room: params.room?.trim() || undefined,
-      photos,
+      media,
       capturedAt: now,
       capturedBy: params.capturedBy || "OUVRO Field User",
       syncState: "pending",
@@ -359,33 +381,37 @@ export class OfflinePlanChangeService {
   async removeCapture(localId: string): Promise<void> {
     const capture = this.captures.get(localId);
     if (!capture) return;
-    for (const p of capture.photos) await this.store.deleteFile(p.localUri);
+    for (const m of capture.media) await this.store.deleteFile(m.localUri);
     this.captures.delete(localId);
     await this.persist();
     this.emit("stateChanged");
   }
 
-  private async uploadPhoto(
+  /** Same path as snag photos: request-url, then PUT with the real Content-Type. */
+  private async uploadMedia(
     capture: PendingPlanChange,
-    photo: PendingPlanChangePhoto,
+    item: PendingPlanChangeMedia,
   ): Promise<void> {
-    let size = photo.fileSize ?? 0;
+    let size = item.fileSize ?? 0;
     try {
-      const info = await FileSystem.getInfoAsync(photo.localUri);
+      const info = await FileSystem.getInfoAsync(item.localUri);
       if (info.exists && !info.isDirectory) size = info.size;
       else if (!info.exists)
-        throw new PlanChangeError("Photo introuvable sur l'appareil", 400);
+        throw new PlanChangeError(
+          `${isPlanChangeVideo(item.mimeType) ? "Vidéo" : "Photo"} introuvable sur l'appareil`,
+          400,
+        );
     } catch (error) {
       if (error instanceof PlanChangeError) throw error;
     }
     const { uploadURL, objectPath } = await requestPlanChangeUploadUrl(
-      photo.fileName,
-      photo.mimeType,
+      item.fileName,
+      item.mimeType,
       size,
     );
-    await uploadLocalMedia(uploadURL, photo.localUri, photo.mimeType);
-    photo.objectPath = objectPath;
-    photo.uploaded = true;
+    await uploadLocalMedia(uploadURL, item.localUri, item.mimeType);
+    item.objectPath = objectPath;
+    item.uploaded = true;
     capture.modifiedAt = new Date().toISOString();
     await this.persist();
   }
@@ -396,9 +422,9 @@ export class OfflinePlanChangeService {
     capture.syncState = "uploading";
     await this.persist();
     this.emit("stateChanged");
-    for (const photo of capture.photos)
-      if (!photo.uploaded || !photo.objectPath)
-        await this.uploadPhoto(capture, photo);
+    for (const item of capture.media)
+      if (!item.uploaded || !item.objectPath)
+        await this.uploadMedia(capture, item);
 
     capture.syncState = "sending";
     await this.persist();
@@ -408,7 +434,7 @@ export class OfflinePlanChangeService {
       projectId: capture.projectId,
       ...(capture.title ? { title: capture.title } : {}),
       ...(capture.description ? { description: capture.description } : {}),
-      photos: capture.photos.map((p) => ({
+      media: capture.media.map((p) => ({
         objectPath: p.objectPath as string,
         fileName: p.fileName,
         mimeType: p.mimeType,
@@ -419,15 +445,15 @@ export class OfflinePlanChangeService {
     });
   }
 
-  private markPhotosForReupload(
+  private markMediaForReupload(
     capture: PendingPlanChange,
     missing: string[],
   ): void {
-    const matched = capture.photos.filter(
+    const matched = capture.media.filter(
       (p) => p.objectPath && missing.includes(p.objectPath),
     );
-    // If ARCHIDOC did not say which photo, re-upload them all.
-    for (const p of matched.length ? matched : capture.photos) {
+    // If ARCHIDOC did not say which file, re-upload them all.
+    for (const p of matched.length ? matched : capture.media) {
       p.uploaded = false;
       p.objectPath = undefined;
     }
@@ -441,12 +467,9 @@ export class OfflinePlanChangeService {
       try {
         result = await this.uploadAndSend(capture);
       } catch (error) {
-        if (
-          !(error instanceof PlanChangeError) ||
-          error.code !== "PHOTO_NOT_FOUND"
-        )
+        if (!(error instanceof PlanChangeError) || !error.isMediaNotFound)
           throw error;
-        this.markPhotosForReupload(capture, error.missingObjectPaths);
+        this.markMediaForReupload(capture, error.missingObjectPaths);
         result = await this.uploadAndSend(capture);
       }
       capture.syncState = "complete";
@@ -463,8 +486,8 @@ export class OfflinePlanChangeService {
       return true;
     } catch (error) {
       const permanent = error instanceof PlanChangeError && error.isPermanent;
-      if (error instanceof PlanChangeError && error.code === "PHOTO_NOT_FOUND")
-        this.markPhotosForReupload(capture, error.missingObjectPaths);
+      if (error instanceof PlanChangeError && error.isMediaNotFound)
+        this.markMediaForReupload(capture, error.missingObjectPaths);
       capture.syncState = permanent ? "failed" : "pending";
       capture.retryCount += 1;
       capture.lastSyncError = planChangeErrorMessage(error);

@@ -12,7 +12,9 @@ import {
 } from "./archidoc-helpers";
 import { looksLikeRouteNotDeployed } from "./notes";
 import {
-  PLAN_CHANGE_MAX_PHOTOS,
+  PLAN_CHANGE_MAX_MEDIA,
+  PLAN_CHANGE_MEDIA_NOT_FOUND_CODES,
+  isPlanChangeTooLargeMessage,
   normalizePlanChangeMime,
   validatePlanChangeContent,
   type PlanChangePayload,
@@ -21,9 +23,11 @@ import {
 } from "../../shared/plan-change";
 
 /**
- * BFF proxy for ARCHIDOC "Plan Changes" (Modification de plan). Photos are
- * uploaded beforehand through /api/uploads/request-url exactly as for snags;
- * this route only forwards the record with the server-held Bearer key.
+ * BFF proxy for ARCHIDOC "Plan Changes" (Modification de plan). Photos and
+ * videos are uploaded beforehand through /api/uploads/request-url exactly as
+ * for snags; this route only forwards the record with the server-held Bearer
+ * key. Clients send `media` (older builds send `photos`); ARCHIDOC always
+ * receives `media`.
  */
 
 const PLAN_CHANGE_TIMEOUT_MS = 30_000;
@@ -94,6 +98,7 @@ function missingObjectPaths(body: Record<string, unknown>): string[] {
   visit(body.objectPath);
   visit(body.objectPaths);
   visit(body.missing);
+  visit(body.media);
   visit(body.photos);
   visit(body.details);
   return Array.from(out);
@@ -115,37 +120,41 @@ export function validatePlanChangeBody(
   const room = str(body.room);
   if (room && room.length > MAX_ROOM_LENGTH)
     return { error: `room exceeds ${MAX_ROOM_LENGTH} characters` };
-  if (body.photos !== undefined && !Array.isArray(body.photos))
-    return { error: "photos must be an array" };
-  const rawPhotos = (body.photos as unknown[] | undefined) ?? [];
-  if (rawPhotos.length > PLAN_CHANGE_MAX_PHOTOS)
-    return { error: `At most ${PLAN_CHANGE_MAX_PHOTOS} photos are allowed` };
-  const photos: PlanChangePayload["photos"] = [];
-  for (const raw of rawPhotos) {
+  const field = body.media !== undefined ? "media" : "photos";
+  const rawValue = body[field];
+  if (rawValue !== undefined && !Array.isArray(rawValue))
+    return { error: `${field} must be an array` };
+  const rawMedia = (rawValue as unknown[] | undefined) ?? [];
+  if (rawMedia.length > PLAN_CHANGE_MAX_MEDIA)
+    return {
+      error: `At most ${PLAN_CHANGE_MAX_MEDIA} photos or videos are allowed`,
+    };
+  const media: PlanChangePayload["media"] = [];
+  for (const raw of rawMedia) {
     if (!raw || typeof raw !== "object")
-      return { error: "Each photo must be an object" };
+      return { error: `Each ${field} item must be an object` };
     const p = raw as Record<string, unknown>;
     const objectPath = str(p.objectPath);
-    if (!objectPath) return { error: "photo.objectPath is required" };
+    if (!objectPath) return { error: `${field}.objectPath is required` };
     const mimeType = normalizePlanChangeMime(str(p.mimeType));
     if (!mimeType)
       return {
-        error: "photo.mimeType must be image/jpeg, image/png or image/heic",
+        error: `${field}.mimeType must be image/jpeg, image/png, image/heic, video/quicktime or video/mp4`,
       };
     const fileName = str(p.fileName);
-    photos.push({ objectPath, mimeType, ...(fileName ? { fileName } : {}) });
+    media.push({ objectPath, mimeType, ...(fileName ? { fileName } : {}) });
   }
   const contentError = validatePlanChangeContent({
     title,
     description,
-    photoCount: photos.length,
+    mediaCount: media.length,
   });
   if (contentError)
     return {
       error:
-        title || description || photos.length
+        title || description || media.length
           ? contentError
-          : "At least one of photos, title or description is required",
+          : "At least one of media, title or description is required",
     };
   let capturedAt: string | undefined;
   if (body.capturedAt !== undefined) {
@@ -162,7 +171,7 @@ export function validatePlanChangeBody(
       projectId,
       ...(title ? { title } : {}),
       ...(description ? { description } : {}),
-      photos,
+      media,
       ...(room ? { room } : {}),
       ...(capturedAt ? { capturedAt } : {}),
       ...(capturedBy ? { capturedBy } : {}),
@@ -265,12 +274,23 @@ export function createPlanChangesRouter(
         console.error(
           `[Plan Change] localId=${localId} — ARCHIDOC ${status} ${code ?? ""}: ${message.slice(0, 300)}`,
         );
-        if (status === 422 && code === "PHOTO_NOT_FOUND")
+        if (
+          status === 422 &&
+          (PLAN_CHANGE_MEDIA_NOT_FOUND_CODES as readonly string[]).includes(
+            code ?? "",
+          )
+        )
           return fail(422, {
             error: message,
             code,
             missingObjectPaths: data ? missingObjectPaths(data) : [],
           });
+        if (
+          status === 400 &&
+          (isPlanChangeTooLargeMessage(message) ||
+            isPlanChangeTooLargeMessage(rawError))
+        )
+          return fail(400, { error: message, code: "FILE_TOO_LARGE" });
         // 400/401/404 pass through; 5xx keep their status so the client retries.
         return fail(status >= 400 && status < 600 ? status : 502, {
           error: message,
