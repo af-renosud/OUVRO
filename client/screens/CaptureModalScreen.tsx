@@ -9,6 +9,8 @@ import {
   FlatList,
   ActivityIndicator,
   ScrollView,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -25,9 +27,50 @@ import { useProjectLock } from "@/hooks/useProjectLock";
 import { useCaptureModeLock } from "@/hooks/useCaptureModeLock";
 import type { SnagType } from "@/lib/archidoc-types";
 
+function CaptureButton({
+  icon,
+  label,
+  size,
+  width,
+  onPress,
+  circleStyle,
+  testID,
+}: {
+  icon: React.ComponentProps<typeof Feather>["name"];
+  label: string;
+  size: number;
+  width: number;
+  onPress: () => void;
+  circleStyle?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.captureCardWrapper,
+        { width },
+        pressed ? styles.pressed : null,
+      ]}
+      onPress={onPress}
+    >
+      <View
+        style={[styles.iconCircle, { width: size, height: size }, circleStyle]}
+      >
+        <Feather name={icon} size={size * 0.38} color={BrandColors.accent} />
+      </View>
+      <ThemedText style={styles.captureLabel} numberOfLines={2}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 export default function CaptureModalScreen() {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { lockedProject, isLocked } = useProjectLock();
@@ -128,7 +171,16 @@ export default function CaptureModalScreen() {
     }
   };
 
-  const buttonSize = Math.max(64, Math.min((height - 200) / 5, 100));
+  // Three buttons per row; size follows both screen width and height.
+  // Screen padding (lg each side) and two row gaps (md) leave room for 3 cells.
+  const cellWidth = Math.min(
+    120,
+    (width - Spacing.lg * 2 - Spacing.md * 2) / 3,
+  );
+  const buttonSize = Math.max(
+    60,
+    Math.min(cellWidth - Spacing.md, (height - 260) / 5, 92),
+  );
 
   const handleModePill = async (next: SnagType) => {
     if (captureMode === next) {
@@ -270,52 +322,32 @@ export default function CaptureModalScreen() {
         <View style={styles.captureArea}>
           <View style={styles.captureGrid}>
             <View style={styles.captureRow}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.captureCardWrapper,
-                  pressed ? styles.pressed : null,
-                ]}
+              <CaptureButton
+                icon="camera"
+                label="Photo"
+                size={buttonSize}
+                width={cellWidth}
                 onPress={() => handleButtonPress("photo")}
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { width: buttonSize, height: buttonSize },
-                  ]}
-                >
-                  <Feather
-                    name="camera"
-                    size={buttonSize * 0.38}
-                    color={BrandColors.accent}
-                  />
-                </View>
-                <ThemedText style={styles.captureLabel}>Photo</ThemedText>
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.captureCardWrapper,
-                  pressed ? styles.pressed : null,
-                ]}
+              />
+              <CaptureButton
+                icon="video"
+                label="Video"
+                size={buttonSize}
+                width={cellWidth}
                 onPress={() => handleButtonPress("video")}
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { width: buttonSize, height: buttonSize },
-                  ]}
-                >
-                  <Feather
-                    name="video"
-                    size={buttonSize * 0.38}
-                    color={BrandColors.accent}
-                  />
-                </View>
-                <ThemedText style={styles.captureLabel}>Video</ThemedText>
-              </Pressable>
+              />
+              <CaptureButton
+                icon="mic"
+                label="Audio"
+                size={buttonSize}
+                width={cellWidth}
+                onPress={() => handleButtonPress("audio")}
+              />
             </View>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="DQE, capture vidéo"
               style={({ pressed }) => [
                 styles.dqeCardWrapper,
                 pressed ? styles.pressed : null,
@@ -335,82 +367,30 @@ export default function CaptureModalScreen() {
             </Pressable>
 
             <View style={styles.captureRow}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.captureCardWrapper,
-                  pressed ? styles.pressed : null,
-                ]}
-                onPress={() => handleButtonPress("audio")}
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { width: buttonSize, height: buttonSize },
-                  ]}
-                >
-                  <Feather
-                    name="mic"
-                    size={buttonSize * 0.38}
-                    color={BrandColors.accent}
-                  />
-                </View>
-                <ThemedText style={styles.captureLabel}>Audio</ThemedText>
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.captureCardWrapper,
-                  pressed ? styles.pressed : null,
-                ]}
+              <CaptureButton
+                icon="clipboard"
+                label="Task"
+                size={buttonSize}
+                width={cellWidth}
+                circleStyle={styles.actionIconCircle}
                 onPress={() => handleButtonPress("action")}
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    styles.actionIconCircle,
-                    { width: buttonSize, height: buttonSize },
-                  ]}
-                >
-                  <Feather
-                    name="clipboard"
-                    size={buttonSize * 0.38}
-                    color={BrandColors.accent}
-                  />
-                </View>
-                <ThemedText style={styles.captureLabel}>Task</ThemedText>
-              </Pressable>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Site sign-off"
-              style={({ pressed }) => [
-                styles.signoffButton,
-                pressed ? styles.pressed : null,
-              ]}
-              onPress={() => handleButtonPress("signoff")}
-            >
-              <Feather
-                name="check-square"
-                size={22}
-                color={BrandColors.accent}
               />
-              <ThemedText style={styles.captureLabel}>Site sign-off</ThemedText>
-            </Pressable>
-            <Pressable
-              testID="capture-plan-change"
-              accessibilityRole="button"
-              accessibilityLabel="Modification de plan"
-              style={({ pressed }) => [
-                styles.signoffButton,
-                pressed ? styles.pressed : null,
-              ]}
-              onPress={() => handleButtonPress("planChange")}
-            >
-              <Feather name="layers" size={22} color={BrandColors.accent} />
-              <ThemedText style={styles.captureLabel}>
-                Modification de plan
-              </ThemedText>
-            </Pressable>
+              <CaptureButton
+                icon="check-square"
+                label="Site sign-off"
+                size={buttonSize}
+                width={cellWidth}
+                onPress={() => handleButtonPress("signoff")}
+              />
+              <CaptureButton
+                testID="capture-plan-change"
+                icon="layers"
+                label="Modification de plan"
+                size={buttonSize}
+                width={cellWidth}
+                onPress={() => handleButtonPress("planChange")}
+              />
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -516,30 +496,16 @@ const styles = StyleSheet.create({
   captureGrid: {
     flexDirection: "column",
     alignItems: "center",
-    gap: Spacing.lg,
-    paddingHorizontal: Spacing.md,
-  },
-  signoffButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: BrandColors.accent,
-    borderRadius: BorderRadius.md,
-    minHeight: 52,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    gap: Spacing.xl,
   },
   captureRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "center",
-    gap: Spacing.xl,
+    gap: Spacing.md,
   },
   captureCardWrapper: {
     alignItems: "center",
-    width: 100,
     gap: Spacing.sm,
   },
   dqeCardWrapper: {
@@ -547,7 +513,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   captureLabel: {
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: "600",
     color: "#FFFFFF",
     textAlign: "center",
