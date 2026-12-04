@@ -24,6 +24,7 @@ const floors = {
   ajv: { 6: "6.14.0" },
   "body-parser": { 1: "1.20.9" },
   compression: { 1: "1.8.2" },
+  "cross-spawn": { 7: "7.1.2" },
   "brace-expansion": { 1: "1.1.21", 2: "2.1.7", 5: "5.0.12" },
   "decode-uri-component": { 0: "0.5.0" },
   "drizzle-orm": { 0: "0.45.2" },
@@ -39,8 +40,9 @@ const floors = {
   "proxy-addr": { 2: "2.0.8" },
   "shell-quote": { 1: "1.9.0" },
   "source-map-js": { 1: "1.2.2" },
+  terser: { 5: "5.51.4" },
   uuid: { 11: "11.1.1" },
-  ws: { 7: "7.5.11", 8: "8.21.0" },
+  ws: { 7: "7.5.14", 8: "8.23.1" },
   yaml: { 2: "2.8.3" },
   zod: { 4: "4.6.7" },
 };
