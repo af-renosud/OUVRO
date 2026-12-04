@@ -14,32 +14,35 @@ const lock = JSON.parse(
   fs.readFileSync(path.join(root, "package-lock.json"), "utf8"),
 );
 
-// Check every locked instance, not only the hoisted copy. Stay within each
-// supported API major rather than forcing old consumers onto a new API.
+// Check every locked instance, not only the hoisted copy. The newer glob,
+// minimatch and Zod majors are intentional: older majors have no published fix.
+// Their consumers and CommonJS interfaces are exercised below.
 const floors = {
   "@babel/core": { 7: "7.29.6" },
   "@humanfs/node": { 0: "0.16.8" },
   "@xmldom/xmldom": { 0: "0.8.15" },
   ajv: { 6: "6.14.0" },
-  "body-parser": { 1: "1.20.6" },
+  "body-parser": { 1: "1.20.9" },
   compression: { 1: "1.8.2" },
   "brace-expansion": { 1: "1.1.21", 2: "2.1.7", 5: "5.0.12" },
   "decode-uri-component": { 0: "0.5.0" },
   "drizzle-orm": { 0: "0.45.2" },
   esbuild: { 0: "0.25.0" },
   flatted: { 3: "3.4.2" },
+  glob: { 14: "14.0.6" },
   "js-yaml": { 4: "4.3.2" },
-  minimatch: { 3: "3.1.4", 8: "8.0.6", 9: "9.0.7", 10: "10.2.4" },
-  "node-forge": { 1: "1.4.2" },
+  minimatch: { 3: "3.1.4", 11: "11.0.10" },
+  "node-forge": { 1: "1.4.4" },
   "path-to-regexp": { 0: "0.1.13" },
   picomatch: { 2: "2.3.2", 4: "4.0.4" },
-  qs: { 6: "6.16.0" },
+  qs: { 6: "6.17.1" },
   "proxy-addr": { 2: "2.0.8" },
   "shell-quote": { 1: "1.9.0" },
   "source-map-js": { 1: "1.2.2" },
   uuid: { 11: "11.1.1" },
   ws: { 7: "7.5.11", 8: "8.21.0" },
   yaml: { 2: "2.8.3" },
+  zod: { 4: "4.6.7" },
 };
 
 function atLeast(actual, minimum) {
@@ -63,6 +66,10 @@ describe("dependency security versions and installation", () => {
         atLeast(pkg.version, minimum),
         `${location}: ${pkg.version} must be >= ${minimum}`,
       );
+      const installed = JSON.parse(
+        fs.readFileSync(path.join(root, location, "package.json"), "utf8"),
+      );
+      assert.equal(installed.version, pkg.version, location);
     }
   });
 
@@ -102,6 +109,326 @@ describe("dependency security versions and installation", () => {
         .readdirSync(path.join(root, "patches"))
         .some((name) => name.startsWith("node-forge+")),
       false,
+    );
+  });
+});
+
+describe("upgraded validation and glob consumers", () => {
+  it("rejects oversized constrained Zod arrays before validating their elements", async () => {
+    const { z } = require("zod");
+    let visits = 0;
+    const schema = z.array(z.string().superRefine(() => visits++)).max(2);
+    for (const parse of [
+      () => schema.safeParse(Array(10000).fill("x")),
+      () => schema.safeParseAsync(Array(10000).fill("x")),
+    ]) {
+      const result = await parse();
+      assert.equal(result.success, false);
+      assert.equal(result.error.issues.length, 1);
+      assert.equal(result.error.issues[0].code, "too_big");
+    }
+    assert.equal(visits, 0);
+    assert.deepEqual(schema.parse(["a", "b"]), ["a", "b"]);
+    assert.equal(visits, 2);
+  });
+
+  it("keeps React Hooks' Zod error formatting compatible", () => {
+    const { z } = require("zod/v4");
+    const { fromZodError } = require("zod-validation-error/v4");
+    const result = z.union([z.string(), z.number()]).safeParse(null);
+    assert.match(fromZodError(result.error).message, /string|number/);
+    assert.ok(require("eslint-plugin-react-hooks").rules);
+  });
+
+  it("bounds minimatch optimization without breaking normal matching", () => {
+    const globRequire = require("node:module").createRequire(
+      require.resolve("glob"),
+    );
+    const { Minimatch, minimatch } = globRequire("minimatch");
+    const payload = Array.from(
+      { length: 8 },
+      (_, i) => `**/../x${i}/y${i}`,
+    ).join("/");
+    assert.throws(
+      () =>
+        new Minimatch(payload, { optimizationLevel: 2, braceExpandMax: 64 }),
+      /too many patterns/,
+    );
+    assert.equal(minimatch("client/index.js", "**/*.{js,ts}"), true);
+    assert.equal(minimatch("client/index.css", "**/*.{js,ts}"), false);
+  });
+
+  it("does no filesystem work for an already cancelled glob", async () => {
+    const { glob, globStream } = require("glob");
+    const controller = new AbortController();
+    controller.abort(new Error("security-test-abort"));
+    let reads = 0;
+    const options = {
+      cwd: root,
+      signal: controller.signal,
+      fs: {
+        readdir(...args) {
+          reads++;
+          return fs.readdir(...args);
+        },
+        readdirSync(...args) {
+          reads++;
+          return fs.readdirSync(...args);
+        },
+      },
+    };
+    await assert.rejects(glob("**/*", options), /security-test-abort/);
+    await assert.rejects(async () => {
+      for await (const entry of globStream("**/*", options)) {
+        assert.fail(`Cancelled glob yielded ${entry}`);
+      }
+    }, /security-test-abort/);
+    assert.equal(reads, 0);
+  });
+
+  it("stops recursive filesystem work when an active glob is cancelled", async () => {
+    const { glob, globStream } = require("glob");
+    for (const stream of [false, true]) {
+      const controller = new AbortController();
+      let reads = 0;
+      const options = {
+        cwd: root,
+        signal: controller.signal,
+        fs: {
+          readdir(directory, options, callback) {
+            reads++;
+            return fs.readdir(directory, options, (error, entries) => {
+              controller.abort(new Error("active-security-test-abort"));
+              callback(error, entries);
+            });
+          },
+        },
+      };
+      await assert.rejects(async () => {
+        if (stream) {
+          for await (const entry of globStream("**/*", options)) {
+            assert.fail(`Cancelled glob yielded ${entry}`);
+          }
+        } else {
+          await glob("**/*", options);
+        }
+      }, /active-security-test-abort/);
+      const readsAtRejection = reads;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      assert.equal(readsAtRejection, 1);
+      assert.equal(reads, readsAtRejection, "no traversal after cancellation");
+    }
+  });
+
+  it("preserves glob's CommonJS interface used by Babel and rimraf", async () => {
+    const glob = require("glob");
+    assert.equal(glob.hasMagic("client/*.js"), true);
+    assert.deepEqual(glob.sync("client/index.js", { cwd: root }), [
+      "client/index.js",
+    ]);
+    assert.deepEqual(await glob.glob("client/index.js", { cwd: root }), [
+      "client/index.js",
+    ]);
+    const babel = require("@babel/core");
+    const output = babel.transformSync('import value from "@shared/schema";', {
+      configFile: false,
+      babelrc: false,
+      plugins: [
+        [
+          "module-resolver",
+          { root: ["./client/*"], alias: { "@shared": "./shared" } },
+        ],
+      ],
+    });
+    assert.match(output.code, /\.\/shared\/schema/);
+    const { createRequire } = require("node:module");
+    const authRequire = createRequire(require.resolve("google-auth-library"));
+    const gaxiosRequire = createRequire(authRequire.resolve("gaxios"));
+    const { rimraf } = gaxiosRequire("rimraf");
+    const temp = fs.mkdtempSync(
+      path.join(require("node:os").tmpdir(), "security-rimraf-"),
+    );
+    try {
+      fs.writeFileSync(path.join(temp, "remove.txt"), "");
+      assert.equal(
+        await rimraf(path.join(temp, "*.txt"), { glob: true }),
+        true,
+      );
+      assert.deepEqual(fs.readdirSync(temp), []);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("qs comma serialization regression", () => {
+  it("handles objects with non-callable or absent toString safely", () => {
+    const qs = require("qs");
+    for (const encodeValuesOnly of [false, true]) {
+      for (const data of [
+        JSON.parse('{"a":[{"toString":"x"}]}'),
+        qs.parse("a[0][toString]=x", { allowPrototypes: true }),
+        qs.parse("a[][b]=c", { plainObjects: true }),
+        { a: [[{ toString: "x" }]] },
+      ]) {
+        assert.doesNotThrow(() =>
+          qs.stringify(data, { arrayFormat: "comma", encodeValuesOnly }),
+        );
+      }
+    }
+    assert.equal(
+      qs.stringify({ a: ["x", "y"] }, { arrayFormat: "comma" }),
+      "a=x%2Cy",
+    );
+  });
+});
+
+describe("body-parser compressed request regression", () => {
+  it("survives trailing compressed bytes and still parses ordinary requests", () => {
+    // Isolate uncaught decompressor errors so a regression cannot kill the test runner.
+    const result = require("node:child_process").spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `
+      const assert = require("node:assert/strict");
+      const http = require("node:http");
+      const zlib = require("node:zlib");
+      const express = require("express");
+      const app = express();
+      app.use(express.json());
+      app.use(express.urlencoded({ extended: true }));
+      app.post("/", (req, res) => res.json(req.body));
+      app.use((error, req, res, next) => res.status(400).end());
+      const server = app.listen(0, "127.0.0.1", async () => {
+        const send = (body, headers) => new Promise((resolve, reject) => {
+          const req = http.request({ host: "127.0.0.1", port: server.address().port,
+            method: "POST", headers }, res => {
+            let text = "";
+            res.on("data", data => text += data);
+            res.on("end", () => resolve({ status: res.statusCode, text }));
+          });
+          req.on("error", reject);
+          req.end(body);
+        });
+        try {
+          for (const [encoding, compress] of [["gzip", zlib.gzipSync], ["deflate", zlib.deflateSync]]) {
+            const headers = { "content-type": "application/json", "content-encoding": encoding };
+            const valid = await send(compress('{"ok":true}'), headers);
+            assert.equal(valid.status, 200);
+            assert.equal(JSON.parse(valid.text).ok, true);
+            await send(Buffer.concat([compress('{"ok":true}'), Buffer.from("trailing garbage")]), headers);
+            await new Promise(resolve => setTimeout(resolve, 30));
+          }
+          const form = await send("a[b]=value", { "content-type": "application/x-www-form-urlencoded" });
+          assert.deepEqual(JSON.parse(form.text), { a: { b: "value" } });
+        } finally {
+          server.closeAllConnections();
+          server.close();
+        }
+      });
+    `,
+      ],
+      { cwd: root, encoding: "utf8", timeout: 10000 },
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+  });
+});
+
+describe("node-forge TLS, HTTP and Ed25519 regressions", () => {
+  const connection = (errors = []) =>
+    forge.tls.createConnection({
+      server: false,
+      connected() {},
+      tlsDataReady() {},
+      dataReady() {},
+      closed() {},
+      error: (_connection, error) => errors.push(error),
+    });
+
+  it("ignores ServerHello before handshake and after close", () => {
+    const hello = forge.util.hexToBytes("160301000402000000");
+    const client = connection();
+    assert.doesNotThrow(() => client.process(hello));
+    client.handshake();
+    client.process(forge.util.hexToBytes("15030100020100"));
+    assert.doesNotThrow(() => client.process(hello));
+    const closedClient = connection();
+    closedClient.handshake();
+    closedClient.close();
+    assert.doesNotThrow(() => closedClient.process(hello));
+  });
+
+  it("rejects an unsupported ServerHello compression method via its error callback", () => {
+    for (const compression of [1, 255]) {
+      const errors = [];
+      const client = connection(errors);
+      client.handshake();
+      const body = Buffer.concat([
+        Buffer.from([3, 3]),
+        Buffer.alloc(32),
+        Buffer.from([0, 0, 47, compression]),
+      ]);
+      const handshake = Buffer.concat([
+        Buffer.from([2, 0, 0, body.length]),
+        body,
+      ]);
+      const record = Buffer.concat([
+        Buffer.from([22, 3, 3, 0, handshake.length]),
+        handshake,
+      ]);
+      assert.doesNotThrow(() => client.process(record.toString("binary")));
+      assert.ok(
+        errors.some((error) =>
+          /Unsupported compression method/.test(error.message),
+        ),
+      );
+    }
+  });
+
+  it("trims large HTTP headers and cookies without quadratic regular expressions", () => {
+    require("node-forge/lib/http");
+    const value = "a" + "\t ".repeat(40000) + "X";
+    const response = forge.http.createResponse();
+    assert.equal(
+      response.readHeader(
+        forge.util.createBuffer(
+          "HTTP/1.1 200 OK\r\nX-A: " +
+            value +
+            "  \r\nSet-Cookie: name=value  \r\n\r\n",
+        ),
+      ),
+      true,
+    );
+    assert.equal(response.getField("X-A"), value);
+    assert.equal(response.getCookies()[0].value, "value");
+  });
+
+  it("rejects identity-key Ed25519 forgeries while accepting valid signatures", () => {
+    const publicKey = Buffer.alloc(32);
+    publicKey[0] = 1;
+    const signature = Buffer.alloc(64);
+    signature[0] = 1;
+    assert.equal(
+      forge.ed25519.verify({
+        message: "admin=true",
+        encoding: "utf8",
+        publicKey,
+        signature,
+      }),
+      false,
+    );
+    const keys = forge.ed25519.generateKeyPair();
+    const message = Buffer.from("dependency-security-test");
+    const valid = forge.ed25519.sign({ message, privateKey: keys.privateKey });
+    assert.equal(
+      forge.ed25519.verify({
+        message,
+        signature: valid,
+        publicKey: keys.publicKey,
+      }),
+      true,
     );
   });
 });
