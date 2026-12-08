@@ -18,6 +18,7 @@ const options = {
     "PhotoCapture",
     "ObservationDetails",
     "SnagDetails",
+    "PlanChange",
     "Annotation",
   ],
   routeParamList: {},
@@ -190,3 +191,71 @@ test("all callers supply route identity and observation never consults locked pr
     /useProjectLock|lockedProject/,
   );
 });
+
+function setupPlanChange() {
+  let state = router.getInitialState(options);
+  state = router.getStateForAction(
+    state,
+    StackActions.push("PlanChange", {
+      projectId: "original-project",
+      projectName: "Original",
+    }),
+    options,
+  )!;
+  const caller = state.routes[state.index];
+  state = router.getStateForAction(
+    state,
+    StackActions.push("Annotation"),
+    options,
+  )!;
+  const context: AnnotationReturnContext = {
+    returnScreen: "PlanChange",
+    returnRouteKey: caller.key,
+    projectId: "original-project",
+    mediaIndex: 2,
+    mediaSourceUri: "file:draft.jpg",
+  };
+  return { state, caller, context };
+}
+
+test("PlanChange: returns the annotated photo to the same draft with its source URI", () => {
+  let { state, caller, context } = setupPlanChange();
+  const action = annotationReturnAction(
+    state,
+    state.routes[state.index].key,
+    context,
+    "file:annotated.jpg",
+  )!;
+  state = router.getStateForAction(state, action, options)!;
+  assert.equal(state.routes.length, 2);
+  assert.equal(state.routes[state.index].key, caller.key);
+  const params = state.routes[state.index].params as Record<string, any>;
+  assert.equal(params.projectId, "original-project");
+  assert.deepEqual(params.annotatedMedia, {
+    index: 2,
+    uri: "file:annotated.jpg",
+    sourceUri: "file:draft.jpg",
+  });
+});
+
+for (const patch of [
+  { mediaIndex: undefined },
+  { mediaIndex: -1 },
+  { mediaSourceUri: undefined },
+  { projectId: "other-project" },
+  { returnRouteKey: "gone" },
+] as Partial<AnnotationReturnContext>[]) {
+  test(`PlanChange: rejects stale context ${JSON.stringify(patch)}`, () => {
+    const { state, context } = setupPlanChange();
+    assert.throws(
+      () =>
+        annotationReturnAction(
+          state,
+          state.routes[state.index].key,
+          { ...context, ...patch },
+          "file:new.jpg",
+        ),
+      /Go back/,
+    );
+  });
+}

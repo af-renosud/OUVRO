@@ -1,9 +1,15 @@
 import { CommonActions, type NavigationState } from "@react-navigation/routers";
 
 export type AnnotationReturnContext = {
-  returnScreen?: "PhotoCapture" | "ObservationDetails" | "SnagDetails";
+  returnScreen?:
+    | "PhotoCapture"
+    | "ObservationDetails"
+    | "SnagDetails"
+    | "PlanChange";
   returnRouteKey?: string;
   mediaIndex?: number;
+  /** PlanChange keeps its draft in screen state; the screen re-checks this URI. */
+  mediaSourceUri?: string;
   projectId: string;
 };
 
@@ -18,7 +24,13 @@ export function annotationReturnAction(
   context: AnnotationReturnContext,
   uri: string,
 ) {
-  const { returnScreen, returnRouteKey, mediaIndex, projectId } = context;
+  const {
+    returnScreen,
+    returnRouteKey,
+    mediaIndex,
+    mediaSourceUri,
+    projectId,
+  } = context;
   if (
     returnScreen === undefined &&
     returnRouteKey === undefined &&
@@ -43,7 +55,13 @@ export function annotationReturnAction(
       "The original form is no longer available. Go back and reopen the photo from your form to annotate it.",
     );
   }
-  if (returnScreen !== "PhotoCapture") {
+  if (returnScreen === "PlanChange") {
+    if (!Number.isInteger(mediaIndex) || mediaIndex! < 0 || !mediaSourceUri) {
+      throw new Error(
+        "The original photo is no longer available. Go back and select the photo again.",
+      );
+    }
+  } else if (returnScreen !== "PhotoCapture") {
     const items = (caller.params as { mediaItems?: { type: string }[] })
       .mediaItems;
     if (
@@ -63,7 +81,15 @@ export function annotationReturnAction(
       params:
         returnScreen === "PhotoCapture"
           ? { annotatedPhoto: uri }
-          : { annotatedMedia: { index: mediaIndex!, uri } },
+          : returnScreen === "PlanChange"
+            ? {
+                annotatedMedia: {
+                  index: mediaIndex!,
+                  uri,
+                  sourceUri: mediaSourceUri!,
+                },
+              }
+            : { annotatedMedia: { index: mediaIndex!, uri } },
       merge: true,
       pop: true,
     }),

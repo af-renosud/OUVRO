@@ -55,7 +55,11 @@ export type RootStackParamList = {
   AudioCapture: { projectId: string; projectName?: string };
   TaskCapture: { projectId: string; projectName: string };
   Signoff: { projectId: string; projectName: string };
-  PlanChange: { projectId: string; projectName: string };
+  PlanChange: {
+    projectId: string;
+    projectName: string;
+    annotatedMedia?: { index: number; uri: string; sourceUri: string };
+  };
   VoiceCommand: {
     projectId: string;
     projectName: string;
@@ -95,9 +99,14 @@ export type RootStackParamList = {
     signedUrl: string;
     projectId: string;
     projectName?: string;
-    returnScreen?: "SnagDetails" | "ObservationDetails" | "PhotoCapture";
+    returnScreen?:
+      | "SnagDetails"
+      | "ObservationDetails"
+      | "PhotoCapture"
+      | "PlanChange";
     returnRouteKey?: string;
     mediaIndex?: number;
+    mediaSourceUri?: string;
   };
   ProjectFiles: { projectId: string; projectName: string };
   DQEBrowser: { projectId: string; projectName: string };

@@ -48,6 +48,7 @@ type DraftMedia = {
   fileSize?: number;
   /** Video duration in milliseconds, when the picker reports it. */
   duration?: number;
+  annotated?: boolean;
 };
 
 /** Recordings are capped so they stay well under ARCHIDOC's 100 MB video limit. */
@@ -108,6 +109,57 @@ export default function PlanChangeScreen() {
   const [saving, setSaving] = useState(false);
   const [lastLocalId, setLastLocalId] = useState<string>();
   const captures = useProjectPlanChanges(projectId);
+
+  // The annotation screen returns the edited JPEG for one draft photo. Apply it
+  // only if that slot still holds the photo that was opened for annotation.
+  const annotatedMedia = route.params.annotatedMedia;
+  const [appliedAnnotation, setAppliedAnnotation] =
+    useState<typeof annotatedMedia>();
+  if (appliedAnnotation !== annotatedMedia) {
+    setAppliedAnnotation(annotatedMedia);
+    if (annotatedMedia)
+      setMedia((prev) =>
+        prev.map((m, i) =>
+          i === annotatedMedia.index &&
+          m.uri === annotatedMedia.sourceUri &&
+          !isPlanChangeVideo(m.mimeType)
+            ? {
+                uri: annotatedMedia.uri,
+                mimeType: "image/jpeg",
+                fileName: `plan-change-annotated-${Date.now()}.jpg`,
+                fileSize: undefined,
+                annotated: true,
+              }
+            : m,
+        ),
+      );
+  }
+  useEffect(() => {
+    if (annotatedMedia) navigation.setParams({ annotatedMedia: undefined });
+  }, [annotatedMedia, navigation]);
+
+  const annotatePhoto = (item: DraftMedia, index: number) => {
+    if (isPlanChangeVideo(item.mimeType) || saving) return;
+    navigation.navigate("Annotation", {
+      file: {
+        objectId: `local-plan-change-photo-${index}`,
+        objectName: `plan-change-photo-${index}.jpg`,
+        originalName: `Photo ${index + 1}`,
+        contentType: item.mimeType,
+        size: item.fileSize ?? 0,
+        projectId,
+        category: "photos",
+        createdAt: new Date().toISOString(),
+      },
+      signedUrl: item.uri,
+      projectId,
+      projectName,
+      returnScreen: "PlanChange",
+      returnRouteKey: route.key,
+      mediaIndex: index,
+      mediaSourceUri: item.uri,
+    });
+  };
   const lastCapture = captures.find((c) => c.localId === lastLocalId);
   const earlier = captures.filter((c) => c.localId !== lastLocalId).slice(0, 5);
 
@@ -340,7 +392,23 @@ export default function PlanChangeScreen() {
                     </ThemedText>
                   </View>
                 ) : (
-                  <Image source={{ uri: p.uri }} style={styles.thumb} />
+                  <Pressable
+                    testID={`plan-change-annotate-${index}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Annoter la photo ${index + 1}`}
+                    disabled={saving}
+                    onPress={() => annotatePhoto(p, index)}
+                  >
+                    <Image source={{ uri: p.uri }} style={styles.thumb} />
+                    <View
+                      style={[
+                        styles.annotateBadge,
+                        p.annotated && { backgroundColor: BrandColors.accent },
+                      ]}
+                    >
+                      <Feather name="edit-2" size={12} color="#FFFFFF" />
+                    </View>
+                  </Pressable>
                 )}
                 <Pressable
                   accessibilityRole="button"
@@ -356,6 +424,11 @@ export default function PlanChangeScreen() {
               </View>
             ))}
           </View>
+        ) : null}
+        {media.some((m) => !isPlanChangeVideo(m.mimeType)) ? (
+          <ThemedText style={[styles.hint, { color: theme.textTertiary }]}>
+            Touchez une photo pour l’annoter.
+          </ThemedText>
         ) : null}
         <View style={styles.photoButtons}>
           <Pressable
@@ -524,6 +597,17 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 4,
     right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  annotateBadge: {
+    position: "absolute",
+    bottom: 4,
+    left: 4,
     width: 22,
     height: 22,
     borderRadius: 11,
