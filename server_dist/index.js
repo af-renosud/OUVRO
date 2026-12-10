@@ -3827,11 +3827,146 @@ function createFfRouter(transport = fetch) {
 }
 var ffRouter = createFfRouter();
 
-// server/routes/project-rooms-key.ts
+// server/routes/pv-items.ts
 import { Router as Router17 } from "express";
+
+// shared/pv-items.ts
+var PV_ITEM_TYPES = ["reserve", "defaut"];
+var PV_ITEM_SCOPES = ["open", "all"];
+var PV_ITEM_SEVERITIES = ["minor", "major", "critical"];
+var PV_STATUS_GROUPS = ["open", "to_verify", "lifted"];
+var PV_MEDIA_TYPES = ["photo", "video", "audio"];
+var isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var optString = (v) => v == null || typeof v === "string";
+var oneOf = (list, v) => typeof v === "string" && list.includes(v);
+function validMedia(m) {
+  return isRecord(m) && Number.isSafeInteger(m.index) && m.index >= 0 && oneOf(PV_MEDIA_TYPES, m.media_type) && optString(m.file_name) && optString(m.mime_type) && (m.duration_seconds == null || typeof m.duration_seconds === "number" && m.duration_seconds >= 0) && (m.size_bytes == null || typeof m.size_bytes === "number" && m.size_bytes >= 0);
+}
+function validItem(i) {
+  return isRecord(i) && Number.isSafeInteger(i.id) && oneOf(PV_ITEM_TYPES, i.type) && typeof i.title === "string" && typeof i.status === "string" && oneOf(PV_STATUS_GROUPS, i.status_group) && (i.severity == null || oneOf(PV_ITEM_SEVERITIES, i.severity)) && (i.in_formal_pv == null || typeof i.in_formal_pv === "boolean") && (i.origin == null || oneOf(["ouvro", "archidoc"], i.origin)) && [
+    "description",
+    "location",
+    "lot_code",
+    "lot_name",
+    "contractor_name",
+    "due_date",
+    "legal_deadline",
+    "created_at",
+    "updated_at",
+    "local_id"
+  ].every((k) => optString(i[k])) && (i.contractor_id == null || typeof i.contractor_id === "string" || typeof i.contractor_id === "number") && Array.isArray(i.media) && i.media.every(validMedia);
+}
+function isValidPvItemsBody(body, projectId) {
+  return isRecord(body) && body.version === 1 && String(body.project_id) === projectId && Array.isArray(body.items) && body.total === body.items.length && optString(body.generated_at) && body.items.every(validItem);
+}
+function parsePvMediaLink(body) {
+  if (!isRecord(body) || typeof body.url !== "string") return null;
+  try {
+    const url = new URL(body.url);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password)
+      return null;
+  } catch {
+    return null;
+  }
+  return {
+    url: body.url,
+    expiresInSeconds: typeof body.expires_in_seconds === "number" ? body.expires_in_seconds : null
+  };
+}
+
+// server/routes/pv-items.ts
+function createPvItemsRouter(transport = fetch) {
+  const router = Router17();
+  const segment = (value) => typeof value === "string" && value.length > 0 && value.length <= 500 && value !== "." && value !== ".." && !/[\x00-\x20/\\?#%]/.test(value);
+  async function read(base, path2) {
+    const headers = archidocAuthHeaders("PV items");
+    if (!headers)
+      return { status: 503, body: { error: "PV_ITEMS_UNAVAILABLE" } };
+    const response = await transport(`${base.replace(/\/$/, "")}${path2}`, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(15e3)
+    });
+    const isJson = (response.headers.get("content-type") ?? "").toLowerCase().includes("json");
+    const body = isJson ? await response.json().catch(() => null) : null;
+    if (!response.ok) {
+      if (response.status === 404)
+        return {
+          status: 404,
+          body: {
+            error: body ? "PV_ITEMS_NOT_FOUND" : "PV_ITEMS_NOT_DEPLOYED"
+          }
+        };
+      if (response.status === 401)
+        return { status: 401, body: { error: "PV_ITEMS_UNAUTHORIZED" } };
+      return { status: 503, body: { error: "PV_ITEMS_UNAVAILABLE" } };
+    }
+    if (!body) return { status: 502, body: { error: "PV_ITEMS_INVALID" } };
+    return { status: 200, body };
+  }
+  router.get("/pv-items/:projectId", requireArchidocUrl, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { projectId } = req.params;
+    if (!segment(projectId))
+      return res.status(400).json({ error: "INVALID_PROJECT_ID" });
+    const { type, scope } = req.query;
+    if (type !== void 0 && !PV_ITEM_TYPES.includes(type))
+      return res.status(400).json({ error: "INVALID_TYPE" });
+    if (scope !== void 0 && !PV_ITEM_SCOPES.includes(scope))
+      return res.status(400).json({ error: "INVALID_SCOPE" });
+    const query = new URLSearchParams();
+    if (type) query.set("type", type);
+    if (scope) query.set("scope", scope);
+    const qs = query.toString();
+    try {
+      const result = await read(
+        res.locals.archidocApiUrl,
+        `/api/ouvro/projects/${encodeURIComponent(projectId)}/pv-items${qs ? `?${qs}` : ""}`
+      );
+      if (result.status !== 200)
+        return res.status(result.status).json(result.body);
+      if (!isValidPvItemsBody(result.body, projectId))
+        return res.status(502).json({ error: "PV_ITEMS_INVALID" });
+      return res.json(result.body);
+    } catch {
+      return res.status(503).json({ error: "PV_ITEMS_UNAVAILABLE" });
+    }
+  });
+  router.get(
+    "/pv-items/:projectId/:itemId/media/:index",
+    requireArchidocUrl,
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const { projectId, itemId, index } = req.params;
+      if (!segment(projectId) || !/^\d{1,15}$/.test(itemId) || !/^\d{1,4}$/.test(index))
+        return res.status(400).json({ error: "INVALID_MEDIA_ID" });
+      try {
+        const result = await read(
+          res.locals.archidocApiUrl,
+          `/api/ouvro/projects/${encodeURIComponent(projectId)}/pv-items/${itemId}/media/${index}`
+        );
+        if (result.status !== 200)
+          return res.status(result.status).json(result.body);
+        const link = parsePvMediaLink(result.body);
+        if (!link) return res.status(502).json({ error: "PV_ITEMS_INVALID" });
+        return res.json({
+          url: link.url,
+          expires_in_seconds: link.expiresInSeconds
+        });
+      } catch {
+        return res.status(503).json({ error: "PV_ITEMS_UNAVAILABLE" });
+      }
+    }
+  );
+  return router;
+}
+var pvItemsRouter = createPvItemsRouter();
+
+// server/routes/project-rooms-key.ts
+import { Router as Router18 } from "express";
 var PROJECT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 function createProjectRoomsKeyRouter(upstream = (url, headers) => archidocFetch(url, { method: "GET", headers })) {
-  const router = Router17();
+  const router = Router18();
   router.get(
     "/project-rooms/key",
     requireArchidocUrl,
@@ -3895,7 +4030,7 @@ var pilotLegacyBoundary = (_req, res, next) => {
 };
 
 // server/oauth/dev-capture.ts
-import { Router as Router18 } from "express";
+import { Router as Router19 } from "express";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -4066,7 +4201,7 @@ function publicState(state) {
   };
 }
 function createDevCaptureRouter(options = {}) {
-  const router = Router18(), persistence = options.store || store;
+  const router = Router19(), persistence = options.store || store;
   const transport = options.transport || fetch;
   const handler = (action) => async (req, res) => {
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
@@ -4193,11 +4328,11 @@ function createDevCaptureRouter(options = {}) {
 var devCaptureRouter = createDevCaptureRouter();
 
 // server/oauth/pilot-page.ts
-import { Router as Router19 } from "express";
+import { Router as Router20 } from "express";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 function createPilotPageRouter() {
-  const router = Router19();
+  const router = Router20();
   router.get("/archidoc-pilot", (_req, res) => {
     res.set({
       "Cache-Control": "no-store",
@@ -4216,9 +4351,9 @@ function createPilotPageRouter() {
 }
 
 // server/oauth/normal-voice.ts
-import { Router as Router20 } from "express";
+import { Router as Router21 } from "express";
 function createNormalVoiceRouter(options) {
-  const router = Router20();
+  const router = Router21();
   const authorize = async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -4236,7 +4371,7 @@ function createNormalVoiceRouter(options) {
 }
 
 // server/routes/signoffs.ts
-import express, { Router as Router21 } from "express";
+import express, { Router as Router22 } from "express";
 import { z as z6 } from "zod";
 
 // shared/signoffs.ts
@@ -4414,7 +4549,7 @@ function fileSignatureMatches(bytes, mime) {
   }
 }
 function createSignoffsRouter(deps = {}) {
-  const router = Router21();
+  const router = Router22();
   const authorize = deps.authorize ?? authorizeSignoff;
   const transport = deps.transport ?? fetch;
   const authority = deps.authority ?? createAuthorityCodec();
@@ -4674,6 +4809,7 @@ async function registerRoutes(app2) {
   });
   app2.use("/api", pilotLegacyBoundary);
   app2.use("/api", ffRouter);
+  app2.use("/api", pvItemsRouter);
   app2.use("/api", devCaptureRouter);
   app2.use("/api", aiRouter);
   app2.use("/api", archidocRouter);
@@ -4784,7 +4920,7 @@ function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
     const path2 = req.path;
-    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2.startsWith("/api/ff/") || path2.startsWith("/api/signoffs/") || path2 === "/api/project-rooms";
+    const sensitive = pilotBoundaryEnabled() && path2.startsWith("/api") || path2.startsWith("/api/auth/archidoc") || path2.startsWith("/api/capture-pilot") || path2.startsWith("/api/ff/") || path2.startsWith("/api/pv-items/") || path2.startsWith("/api/signoffs/") || path2 === "/api/project-rooms";
     let capturedJsonResponse = void 0;
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {

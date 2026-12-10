@@ -17,6 +17,9 @@ import ProjectLinksScreen from "@/screens/ProjectLinksScreen";
 import PlansScreen from "@/screens/PlansScreen";
 import DocsScreen from "@/screens/DocsScreen";
 import FichesScreen from "@/screens/FichesScreen";
+import PvItemsScreen from "@/screens/PvItemsScreen";
+import PvItemDetailScreen from "@/screens/PvItemDetailScreen";
+import type { PvItem } from "@shared/pv-items";
 import TaskCaptureScreen from "@/screens/TaskCaptureScreen";
 import DQECaptureScreen from "@/screens/DQECaptureScreen";
 import DQECaptureReviewScreen from "@/screens/DQECaptureReviewScreen";
@@ -119,6 +122,8 @@ export type RootStackParamList = {
   PlansScreen: { projectId: string; projectName: string };
   DocsScreen: { projectId: string; projectName: string };
   FichesScreen: { projectId: string; projectName: string };
+  PvItems: { projectId: string; projectName: string };
+  PvItemDetail: { projectId: string; projectName: string; item: PvItem };
 };
 
 export type MediaItem = {
@@ -249,6 +254,16 @@ export default function RootStackNavigator() {
       <Stack.Screen name="PlansScreen" component={PlansScreen} />
       <Stack.Screen name="DocsScreen" component={DocsScreen} />
       <Stack.Screen name="FichesScreen" component={FichesScreen} />
+      <Stack.Screen
+        name="PvItems"
+        component={PvItemsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="PvItemDetail"
+        component={PvItemDetailScreen}
+        options={{ headerShown: false }}
+      />
     </Stack.Navigator>
   );
 }

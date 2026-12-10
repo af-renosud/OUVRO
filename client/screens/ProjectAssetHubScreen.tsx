@@ -91,6 +91,13 @@ const assetButtons: AssetButtonConfig[] = [
     bgColor: BUTTON_BG_COLOR,
   },
   {
+    id: "pv",
+    label: "R&D",
+    icon: "alert-triangle",
+    color: BUTTON_ICON_COLOR,
+    bgColor: BUTTON_BG_COLOR,
+  },
+  {
     id: "reminders",
     label: "POINTS",
     icon: "check-square",
@@ -271,6 +278,12 @@ export default function ProjectAssetHubScreen() {
         break;
       case "fiches":
         navigation.navigate("FichesScreen", {
+          projectId: project.id,
+          projectName: project.name,
+        });
+        break;
+      case "pv":
+        navigation.navigate("PvItems", {
           projectId: project.id,
           projectName: project.name,
         });

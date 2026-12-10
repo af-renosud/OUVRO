@@ -22,6 +22,7 @@ import { planChangesRouter } from "./routes/plan-changes";
 import { projectFilesRouter } from "./routes/project-files";
 import { oauthRouter } from "./oauth/router";
 import { ffRouter } from "./routes/ff";
+import { pvItemsRouter } from "./routes/pv-items";
 import { projectRoomsKeyRouter } from "./routes/project-rooms-key";
 import {
   pilotBoundaryEnabled,
@@ -89,6 +90,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   app.use("/api", pilotLegacyBoundary);
   app.use("/api", ffRouter);
+  app.use("/api", pvItemsRouter);
   app.use("/api", devCaptureRouter);
   app.use("/api", aiRouter);
   app.use("/api", archidocRouter);

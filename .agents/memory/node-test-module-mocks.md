@@ -33,3 +33,5 @@ variable does not change its fields. Raw-text guards can fail on safe refactors.
 **How to apply:** Resolve payload declarations and inspect object fields; match
 property-access identifiers structurally. Continue rejecting unexpected fields
 and synchronous native media loading rather than removing those assertions.
+Client tests are transformed to CommonJS by tsx, so top-level `await import(...)` fails to compile; load mocked modules inside each test (or an async helper).
+**Why:** a new test file failed with "Top-level await is currently not supported with the cjs output format".
